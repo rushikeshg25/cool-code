@@ -64,7 +64,7 @@ func compileGitIgnorePattern(pattern string) *regexp.Regexp {
 		escaped += "(/.*)?$"
 	}
 
-	if isAbsolute || strings.Contains(pattern, "/") {
+	if isAbsolute || strings.Contains(strings.TrimSuffix(pattern, "/"), "/") {
 		escaped = "^" + escaped
 	} else {
 		escaped = "(^|/)" + escaped

@@ -45,3 +45,12 @@ func TestGlobstarMatchesZeroDirectories(t *testing.T) {
 		}
 	}
 }
+
+func TestUnanchoredDirectoryPatternsMatchNestedFolders(t *testing.T) {
+	if !compileGitIgnorePattern("dist/").MatchString("packages/app/dist/index.js") {
+		t.Fatal("nested build output was included")
+	}
+	if compileGitIgnorePattern("/dist/").MatchString("packages/app/dist/index.js") {
+		t.Fatal("root-only pattern matched a nested folder")
+	}
+}
