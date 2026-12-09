@@ -34,3 +34,14 @@ func TestGitIgnoreMissingFile(t *testing.T) {
 		t.Error("no .gitignore should match nothing")
 	}
 }
+
+func TestGlobstarMatchesZeroDirectories(t *testing.T) {
+	for _, pattern := range []string{"**/secrets.json", "src/**/generated.go"} {
+		re := compileGitIgnorePattern(pattern)
+		for _, path := range map[string][]string{"**/secrets.json": {"secrets.json", "a/secrets.json", "a/b/secrets.json"}, "src/**/generated.go": {"src/generated.go", "src/a/generated.go", "src/a/b/generated.go"}}[pattern] {
+			if !re.MatchString(path) {
+				t.Errorf("%q must match %q", pattern, path)
+			}
+		}
+	}
+}

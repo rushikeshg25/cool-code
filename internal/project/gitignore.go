@@ -51,10 +51,12 @@ func compileGitIgnorePattern(pattern string) *regexp.Regexp {
 	}
 
 	escaped := reEscape.ReplaceAllString(pattern, `\$0`)
+	escaped = strings.ReplaceAll(escaped, "**/", "\x01")
 	escaped = strings.ReplaceAll(escaped, "**", "\x00")
 	escaped = strings.ReplaceAll(escaped, "*", "[^/]*")
 	escaped = strings.ReplaceAll(escaped, "\x00", ".*")
 	escaped = strings.ReplaceAll(escaped, "?", "[^/]")
+	escaped = strings.ReplaceAll(escaped, "\x01", "(.*/)?")
 
 	if strings.HasSuffix(pattern, "/") {
 		escaped = strings.TrimSuffix(escaped, "/") + "(/.*)?$"
