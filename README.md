@@ -33,6 +33,8 @@ Cool-Code combines large language models with a comprehensive set of development
 go install github.com/rushikeshg25/cool-code@latest
 ```
 
+Build with Go 1.27.4 or later. This minimum includes the `net/http` fix for GO-2026-6859 and is used by CI through `go.mod`.
+
 This places a `cool-code` binary in your `$GOBIN` (usually `~/go/bin` - make sure it's on your `PATH`).
 
 ### Build from source
