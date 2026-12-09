@@ -33,6 +33,8 @@ Cool-Code combines large language models with a comprehensive set of development
 go install github.com/rushikeshg25/cool-code@latest
 ```
 
+Build with Go 1.27.4 or later. This minimum includes the `net/http` fix for GO-2026-6859 and is used by CI through `go.mod`.
+
 This places a `cool-code` binary in your `$GOBIN` (usually `~/go/bin` - make sure it's on your `PATH`).
 
 ### Build from source
@@ -376,7 +378,7 @@ against a guess.
 
 - **Canonical path jail** - reads, searches, writes, pins, and added directories are restricted to explicitly granted roots. Paths are resolved component by component, the way the kernel does, so `..` after a symlink cannot escape, and tools act on the resolved path rather than the string they were given.
 - **Protected paths** - tools cannot write inside `.git` or `.coolcode`, where a hook or config would become code execution.
-- **Read guardrails** - `blockReadPatterns` applies to reads, edits, searches, pins, context trees, git diffs, and subagents. `.gitignore` is respected by trees and searches.
+- **Read guardrails** - `blockReadPatterns` applies to reads, edits, searches, pins, context trees, git diffs, and subagents. `.gitignore` is respected by trees and searches. Project inspection handles zero-or-more directory segments in `**/` and nested directory patterns such as `dist/`; `/dist/` stays root-only. Its lightweight matcher does not implement negation rules (`!`) or nested `.gitignore` files.
 - **Trusted endpoints** - repositories cannot select proxy hosts, credential variables, guardrails, or bypass flags. Remote proxies require HTTPS and cross-origin redirects are disabled.
 - **Command isolation** - every arbitrary shell command and project-code execution (`run_tests`, `lint_fix`, `format_file`, `add_script`) requires confirmation by default. Commands assembled from model- or repository-controlled values run as argv with no shell, so a crafted search pattern or filename cannot inject. Child processes receive a small environment allowlist without API keys, tokens, cookies, or cloud credentials. Shell, test, and lint commands whose executable text would be hidden by credential redaction are refused.
 - **Network isolation** - web fetches require HTTPS and reject loopback, private, carrier-grade NAT, reserved, link-local, multicast, NAT64, and cloud metadata addresses, including after redirects and DNS resolution.
