@@ -3,6 +3,7 @@ package project
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -52,5 +53,27 @@ func TestUnanchoredDirectoryPatternsMatchNestedFolders(t *testing.T) {
 	}
 	if compileGitIgnorePattern("/dist/").MatchString("packages/app/dist/index.js") {
 		t.Fatal("root-only pattern matched a nested folder")
+	}
+}
+
+func TestEmbeddedGlobstarKeepsDirectorySeparator(t *testing.T) {
+	re := compileGitIgnorePattern("cache**/secret.txt")
+	if re.MatchString("cachesecret.txt") {
+		t.Fatal("embedded stars removed the required directory separator")
+	}
+	if !re.MatchString("cache-v2/secret.txt") {
+		t.Fatal("matching directory was not excluded")
+	}
+}
+
+func TestAdjacentGlobstarsCanBothMatchZeroDirectories(t *testing.T) {
+	for _, pattern := range []string{"**/**/file.txt", "a/**/**/file.txt"} {
+		path := "file.txt"
+		if strings.HasPrefix(pattern, "a/") {
+			path = "a/file.txt"
+		}
+		if !compileGitIgnorePattern(pattern).MatchString(path) {
+			t.Fatalf("%s did not match %s", pattern, path)
+		}
 	}
 }

@@ -51,7 +51,20 @@ func compileGitIgnorePattern(pattern string) *regexp.Regexp {
 	}
 
 	escaped := reEscape.ReplaceAllString(pattern, `\$0`)
-	escaped = strings.ReplaceAll(escaped, "**/", "\x01")
+	// Only a complete ** path component may consume zero directories.
+	parts := strings.Split(escaped, "/")
+	var glob strings.Builder
+	for i, part := range parts {
+		if part == "**" && i < len(parts)-1 {
+			glob.WriteString("\x01")
+			continue
+		}
+		glob.WriteString(part)
+		if i < len(parts)-1 {
+			glob.WriteByte('/')
+		}
+	}
+	escaped = glob.String()
 	escaped = strings.ReplaceAll(escaped, "**", "\x00")
 	escaped = strings.ReplaceAll(escaped, "*", "[^/]*")
 	escaped = strings.ReplaceAll(escaped, "\x00", ".*")
