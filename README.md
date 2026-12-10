@@ -417,7 +417,7 @@ make vet     # go vet ./...
 make fmt     # gofmt -w .
 ```
 
-Requires Go 1.27.3+ (or a newer supported, patched Go release). External tools used at runtime when present: `git`, `rg` (ripgrep, for `find_symbol`), `bash`, and `npx prettier` (for `format_file`).
+Requires Go 1.27.4+ (or a newer supported, patched Go release). External tools used at runtime when present: `git`, `rg` (ripgrep, for `find_symbol`), `bash`, and `npx prettier` (for `format_file`).
 
 ## Future scope
 
@@ -428,6 +428,19 @@ Requires Go 1.27.3+ (or a newer supported, patched Go release). External tools u
 - **`@file` mentions** - the composer already completes paths; it does not yet attach the file's contents.
 
 ## Changelog
+
+### 2.5.0: Safer file tools and reliable verification (2026-12-10)
+
+- Preserve command results and incomplete tool calls across context compaction so
+  the agent can distinguish completed work from work that still needs checks.
+- Bound file reads with continuation ranges; add literal and case-insensitive
+  grep, sorted glob pagination, and read-only patch validation.
+- Refuse accidental file overwrites and ambiguous edits, preserve CRLF line
+  endings, and clamp command timeouts before converting them to durations.
+- Correct gitignore globstars, including zero-directory matches and nested build
+  directories, without treating embedded globstars as directory separators.
+- Build with the patched Go 1.27.4 toolchain and update terminal, glob, network,
+  and release-tool dependencies. CLI commands remain compatible.
 
 ### 2.4.1: Terminal input, follow-ups, and approval fixes (2026-11-01)
 
