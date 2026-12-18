@@ -28,3 +28,26 @@ func TestScanFrameworks(t *testing.T) {
 		}
 	}
 }
+
+func TestScanOnlyUsesRegularProjectFiles(t *testing.T) {
+	root := t.TempDir()
+	for _, name := range []string{"main.go", "README.md", "tsconfig.json", "next.config.ts", "astro.config.js"} {
+		if err := os.Mkdir(filepath.Join(root, name), 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	outside := filepath.Join(t.TempDir(), "package.json")
+	if err := os.WriteFile(outside, []byte(`{"scripts":{"outside":"test"}}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, filepath.Join(root, "package.json")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "index.js"), nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	s := ScanProject(root)
+	if !slices.Equal(s.Entrypoints, []string{"index.js"}) || s.HasReadme || s.HasTsConfig || s.IsAstro || s.IsNextJS || len(s.Scripts) != 0 {
+		t.Fatalf("invalid project markers: %+v", s)
+	}
+}
