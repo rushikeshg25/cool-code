@@ -77,7 +77,7 @@ func yesno(b bool) string {
 	return "no"
 }
 
-const scanCacheName = ".coolcode.scan.json"
+const scanCacheName = project.ScanCacheName
 
 func readScanCache(rootDir string) ([]byte, error) {
 	root, err := os.OpenRoot(rootDir)

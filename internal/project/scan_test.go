@@ -51,3 +51,21 @@ func TestScanOnlyUsesRegularProjectFiles(t *testing.T) {
 		t.Fatalf("invalid project markers: %+v", s)
 	}
 }
+
+func TestLanguageScanIgnoresItsOwnCache(t *testing.T) {
+	root := t.TempDir()
+	for _, name := range []string{"main.go", ".coolcode.scan.json"} {
+		if err := os.WriteFile(filepath.Join(root, name), nil, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := ScanProject(root).Languages; !slices.Equal(got, []string{"Go"}) {
+		t.Errorf("languages after refresh: %v", got)
+	}
+	if err := os.WriteFile(filepath.Join(root, "data.json"), nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if got := ScanProject(root).Languages; !slices.Equal(got, []string{"Go", "JSON"}) {
+		t.Errorf("languages with real JSON: %v", got)
+	}
+}

@@ -8,6 +8,9 @@ import (
 	"time"
 )
 
+// ScanCacheName identifies generated scan output, excluded from language counts.
+const ScanCacheName = ".coolcode.scan.json"
+
 // Scan is a summary of the project's shape.
 type Scan struct {
 	RootDir     string   `json:"rootDir"`
@@ -149,6 +152,9 @@ func detectLanguages(rootDir string) []string {
 			if d.Name() == "node_modules" || d.Name() == ".git" {
 				return filepath.SkipDir
 			}
+			return nil
+		}
+		if d.Name() == ScanCacheName {
 			return nil
 		}
 		if lang, ok := extLangMap[filepath.Ext(path)]; ok {
