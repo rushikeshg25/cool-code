@@ -46,3 +46,40 @@ func TestGrepBoundsLongLine(t *testing.T) {
 		t.Fatal("unbounded output")
 	}
 }
+
+func TestGrepLineBoundaries(t *testing.T) {
+	root := t.TempDir()
+	path := filepath.Join(root, "lines.txt")
+	for _, tc := range []struct{ body, pattern, want string }{
+		{"", "^$", "No matches found."},
+		{"one\n", "^$", "No matches found."},
+		{"first\r\n\r\nlast\r\n", "^$", path + ":2: "},
+		{"one\r\nlast\r\n", "^last$", path + ":2: last"},
+		{"one\nlast", "^last$", path + ":2: last"},
+	} {
+		if err := os.WriteFile(path, []byte(tc.body), 0600); err != nil {
+			t.Fatal(err)
+		}
+		r := grepTool.Execute(testCtx(root), args(t, map[string]any{"pattern": tc.pattern}))
+		if r.Failed || r.LLMResult != tc.want {
+			t.Errorf("grep %q in %q: got %q, want %q", tc.pattern, tc.body, r.LLMResult, tc.want)
+		}
+	}
+}
+
+func BenchmarkGrepDenseLines(b *testing.B) {
+	root := b.TempDir()
+	data := []byte(strings.Repeat("hit\n", 1<<20))
+	if err := os.WriteFile(filepath.Join(root, "dense.txt"), data, 0600); err != nil {
+		b.Fatal(err)
+	}
+	ctx := testCtx(root)
+	raw := []byte(`{"pattern":"hit","limit":1}`)
+	b.ReportAllocs()
+	for b.Loop() {
+		r := grepTool.Execute(ctx, raw)
+		if r.Failed || !strings.Contains(r.LLMResult, "Results truncated") {
+			b.Fatal(r)
+		}
+	}
+}

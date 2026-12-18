@@ -179,18 +179,26 @@ var grepTool = Tool{
 			if err != nil || isBinary(raw) {
 				return
 			}
-			for i, line := range strings.Split(string(raw), "\n") {
-				if re.MatchString(line) {
+			lineNo := 0
+			for data := range bytes.Lines(raw) {
+				lineNo++
+				if ctx.Context().Err() != nil {
+					return
+				}
+				if len(data) > 0 && data[len(data)-1] == '\n' {
+					data = bytes.TrimSuffix(data[:len(data)-1], []byte{'\r'})
+				}
+				if re.Match(data) {
 					if len(matches) == limit {
 						truncated = true
 						return
 					}
-					line = security.Redact(line)
+					line := security.Redact(string(data))
 					preview := truncateRunes(line, 1000)
 					if len(preview) < len(line) {
 						preview += " [line truncated]"
 					}
-					matches = append(matches, file+":"+itoa(i+1)+": "+preview)
+					matches = append(matches, file+":"+itoa(lineNo)+": "+preview)
 				}
 			}
 		}
