@@ -131,7 +131,9 @@ cool-code skill install https://github.com/user/some-skill.git --global
 `scan` reuses a cache with the current project path and a valid timestamp.
 Use `--refresh` after editing files or dependencies. The scan excludes its own
 cache from language counts and checks project markers and package manifests
-as regular files within the project root.
+as regular files within the project root. Scans and globs skip absolute
+symlinks, including links to files inside the project. Use relative links
+for project files. Recursive globs skip symlinked directories.
 
 ### Agent modes
 
