@@ -30,6 +30,7 @@ var commonEntrypoints = []string{
 }
 
 var frameworkMap = map[string][]string{
+	"Astro":    {"astro"},
 	"NextJS":   {"next"},
 	"React":    {"react", "react-dom"},
 	"Vue":      {"vue"},
@@ -95,8 +96,8 @@ func ScanProject(rootDir string) Scan {
 		Languages:   detectLanguages(rootDir),
 		HasTsConfig: exists("tsconfig.json"),
 		HasReadme:   exists("README.md"),
-		IsNextJS:    frameworkSet["NextJS"] || exists("next.config.js") || exists("next.config.mjs"),
-		IsAstro:     frameworkSet["Astro"] || exists("astro.config.mjs"),
+		IsNextJS:    frameworkSet["NextJS"] || exists("next.config.js") || exists("next.config.mjs") || exists("next.config.ts"),
+		IsAstro:     frameworkSet["Astro"] || exists("astro.config.mjs") || exists("astro.config.js") || exists("astro.config.ts"),
 	}
 }
 
