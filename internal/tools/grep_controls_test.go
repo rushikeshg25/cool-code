@@ -105,3 +105,28 @@ func TestGrepDirectoryAlias(t *testing.T) {
 		t.Fatal(r)
 	}
 }
+
+func BenchmarkGrepLimitedWalk(b *testing.B) {
+	root := b.TempDir()
+	if err := os.WriteFile(filepath.Join(root, "a.txt"), []byte("hit\nhit\n"), 0600); err != nil {
+		b.Fatal(err)
+	}
+	for i := 0; i < 128; i++ {
+		dir := filepath.Join(root, "z"+itoa(i))
+		if err := os.Mkdir(dir, 0700); err != nil {
+			b.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "extra.txt"), nil, 0600); err != nil {
+			b.Fatal(err)
+		}
+	}
+	ctx := testCtx(root)
+	raw := []byte(`{"pattern":"hit","limit":1}`)
+	b.ReportAllocs()
+	for b.Loop() {
+		r := grepTool.Execute(ctx, raw)
+		if r.Failed || !strings.Contains(r.LLMResult, "Results truncated") {
+			b.Fatal(r)
+		}
+	}
+}

@@ -212,19 +212,20 @@ var grepTool = Tool{
 			return fail("Error while searching", "Error reading path: "+err.Error())
 		}
 		if info.IsDir() {
-			walkFiles(resolved, func(path string, _ os.DirEntry) {
+			walkFiles(ctx.Context(), resolved, func(path string) bool {
 				if includeRe == nil || includeRe.MatchString(filepath.Base(path)) {
 					// Preserve the requested spelling for guardrails and displayed results.
 					if searchPath != resolved {
 						rel, err := filepath.Rel(resolved, path)
 						if err != nil {
-							return
+							return true
 						}
 						sep := string(filepath.Separator)
 						path = strings.TrimSuffix(searchPath, sep) + sep + rel
 					}
 					search(path)
 				}
+				return !truncated
 			})
 		} else {
 			if includeRe == nil || includeRe.MatchString(filepath.Base(searchPath)) {

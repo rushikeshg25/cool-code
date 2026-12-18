@@ -1,6 +1,7 @@
 package tools
 
 import (
+	"context"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -85,10 +86,12 @@ func matchesAny(rel string, patterns []string) bool {
 	return false
 }
 
-// walkFiles walks rootDir invoking fn for each regular file, skipping the
-// standard ignore directories.
-func walkFiles(rootDir string, fn func(path string, d fs.DirEntry)) {
+// walkFiles stops on cancellation or when visit returns false.
+func walkFiles(ctx context.Context, rootDir string, visit func(path string) bool) {
 	_ = filepath.WalkDir(rootDir, func(path string, d fs.DirEntry, err error) error {
+		if ctx.Err() != nil {
+			return filepath.SkipAll
+		}
 		if err != nil {
 			return nil
 		}
@@ -99,7 +102,9 @@ func walkFiles(rootDir string, fn func(path string, d fs.DirEntry)) {
 			}
 			return nil
 		}
-		fn(path, d)
+		if !visit(path) {
+			return filepath.SkipAll
+		}
 		return nil
 	})
 }
