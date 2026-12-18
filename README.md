@@ -128,6 +128,11 @@ cool-code skill install ./path/to/skill
 cool-code skill install https://github.com/user/some-skill.git --global
 ```
 
+`scan` reuses a cache with the current project path and a valid timestamp.
+Use `--refresh` after editing files or dependencies. The scan excludes its own
+cache from language counts and checks project markers and package manifests
+as regular files within the project root.
+
 ### Agent modes
 
 1. **Plan** - investigates with read-only tools and produces a detailed, file-level plan plus a task breakdown, without touching your code. When ready, offers **Start implementation** or **Keep planning**.
