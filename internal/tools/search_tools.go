@@ -151,13 +151,20 @@ var grepTool = Tool{
 		if searchPath == "" {
 			searchPath = ctx.RootDir
 		}
-		if reason := EnsureAbsoluteWithinRoots(searchPath, ctx.Roots()); reason != "" {
+		resolved, reason := ResolveReadPath(searchPath, ctx)
+		if reason != "" {
 			return fail("Search blocked", reason)
 		}
-		if info, err := os.Stat(searchPath); err == nil && !info.IsDir() {
-			if reason := ValidateReadPath(searchPath, ctx); reason != "" {
-				return fail("Search blocked", reason)
+		root, err := canonicalPath(ctx.RootDir)
+		if err != nil {
+			return fail("Search blocked", err.Error())
+		}
+		ignored := func(base, path string) bool {
+			if ctx.GitIgnore == nil {
+				return false
 			}
+			rel, err := filepath.Rel(base, path)
+			return err == nil && ctx.GitIgnore(rel)
 		}
 		var matches []string
 		truncated := false
@@ -165,17 +172,15 @@ var grepTool = Tool{
 			if truncated || ctx.Context().Err() != nil {
 				return
 			}
-			if ValidateReadPath(file, ctx) != "" {
+			canonical, reason := ResolveReadPath(file, ctx)
+			if reason != "" || ignored(ctx.RootDir, file) || ((file != canonical || root != ctx.RootDir) && ignored(root, canonical)) {
 				return
 			}
-			if rel, err := filepath.Rel(ctx.RootDir, file); err == nil && ctx.GitIgnore != nil && ctx.GitIgnore(rel) {
+			info, err := os.Stat(canonical)
+			if err != nil || !info.Mode().IsRegular() || info.Size() > maxGrepFileSize {
 				return
 			}
-			info, err := os.Stat(file)
-			if err != nil || info.Size() > maxGrepFileSize {
-				return
-			}
-			raw, err := os.ReadFile(file)
+			raw, err := os.ReadFile(canonical)
 			if err != nil || isBinary(raw) {
 				return
 			}
@@ -202,13 +207,22 @@ var grepTool = Tool{
 				}
 			}
 		}
-		info, err := os.Stat(searchPath)
+		info, err := os.Stat(resolved)
 		if err != nil {
 			return fail("Error while searching", "Error reading path: "+err.Error())
 		}
 		if info.IsDir() {
-			walkFiles(searchPath, func(path string, _ os.DirEntry) {
+			walkFiles(resolved, func(path string, _ os.DirEntry) {
 				if includeRe == nil || includeRe.MatchString(filepath.Base(path)) {
+					// Preserve the requested spelling for guardrails and displayed results.
+					if searchPath != resolved {
+						rel, err := filepath.Rel(resolved, path)
+						if err != nil {
+							return
+						}
+						sep := string(filepath.Separator)
+						path = strings.TrimSuffix(searchPath, sep) + sep + rel
+					}
 					search(path)
 				}
 			})

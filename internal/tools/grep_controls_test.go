@@ -83,3 +83,25 @@ func BenchmarkGrepDenseLines(b *testing.B) {
 		}
 	}
 }
+
+func TestGrepDirectoryAlias(t *testing.T) {
+	ctx, root := guardCtx(t)
+	dir, alias := filepath.Join(root, "src"), filepath.Join(root, "alias")
+	if err := os.Mkdir(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(dir, alias); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"visible.txt", "ignored.txt", "blocked.txt"} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte("match"), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ctx.GitIgnore = func(rel string) bool { return filepath.ToSlash(rel) == "src/ignored.txt" }
+	ctx.Config.Guardrails.BlockReadPatterns = append(ctx.Config.Guardrails.BlockReadPatterns, "alias/blocked.txt")
+	r := grepTool.Execute(ctx, args(t, map[string]any{"pattern": "match", "path": alias}))
+	if r.Failed || r.LLMResult != filepath.Join(alias, "visible.txt")+":1: match" {
+		t.Fatal(r)
+	}
+}
