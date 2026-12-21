@@ -1,6 +1,7 @@
 package tools
 
 import (
+	"context"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -13,6 +14,24 @@ var defaultIgnores = []string{
 	"**/node_modules/**", "**/.git/**", "**/dist/**", "**/build/**",
 }
 
+// globFS skips excluded subtrees before doublestar reads their entries.
+// Literal patterns can bypass ReadDir, so callers still filter final matches.
+type globFS struct {
+	fs.FS
+	ignores []string
+}
+
+func (g globFS) ReadDir(name string) ([]fs.DirEntry, error) {
+	if hasDotComponent(name) || matchesAny(name, g.ignores) {
+		return nil, nil
+	}
+	return fs.ReadDir(g.FS, name)
+}
+
+func (g globFS) Stat(name string) (fs.FileInfo, error) {
+	return fs.Stat(g.FS, name)
+}
+
 // globFiles returns absolute file paths (no directories) under rootDir matching
 // the include pattern, skipping dotfiles and any of the ignore globs.
 func globFiles(rootDir, include string, extraIgnore ...string) []string {
@@ -22,8 +41,13 @@ func globFiles(rootDir, include string, extraIgnore ...string) []string {
 	ignores := append([]string{}, defaultIgnores...)
 	ignores = append(ignores, extraIgnore...)
 
-	fsys := os.DirFS(rootDir)
-	matches, err := doublestar.Glob(fsys, include)
+	root, err := os.OpenRoot(rootDir)
+	if err != nil {
+		return nil
+	}
+	defer root.Close()
+	fsys := globFS{root.FS(), defaultIgnores}
+	matches, err := doublestar.Glob(fsys, include, doublestar.WithNoFollow(), doublestar.WithNoHidden())
 	if err != nil {
 		return nil
 	}
@@ -35,12 +59,11 @@ func globFiles(rootDir, include string, extraIgnore ...string) []string {
 		if matchesAny(rel, ignores) {
 			continue
 		}
-		abs := filepath.Join(rootDir, rel)
-		info, err := os.Stat(abs)
-		if err != nil || info.IsDir() {
+		info, err := root.Stat(filepath.FromSlash(rel))
+		if err != nil || !info.Mode().IsRegular() {
 			continue
 		}
-		out = append(out, abs)
+		out = append(out, filepath.Join(rootDir, rel))
 	}
 	return out
 }
@@ -85,10 +108,12 @@ func matchesAny(rel string, patterns []string) bool {
 	return false
 }
 
-// walkFiles walks rootDir invoking fn for each regular file, skipping the
-// standard ignore directories.
-func walkFiles(rootDir string, fn func(path string, d fs.DirEntry)) {
+// walkFiles stops on cancellation or when visit returns false.
+func walkFiles(ctx context.Context, rootDir string, visit func(path string) bool) {
 	_ = filepath.WalkDir(rootDir, func(path string, d fs.DirEntry, err error) error {
+		if ctx.Err() != nil {
+			return filepath.SkipAll
+		}
 		if err != nil {
 			return nil
 		}
@@ -99,7 +124,9 @@ func walkFiles(rootDir string, fn func(path string, d fs.DirEntry)) {
 			}
 			return nil
 		}
-		fn(path, d)
+		if !visit(path) {
+			return filepath.SkipAll
+		}
 		return nil
 	})
 }

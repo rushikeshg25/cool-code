@@ -149,8 +149,15 @@ func TestBackgroundApprovalAndPathValidation(t *testing.T) {
 		t.Fatal(err)
 	}
 	var a backgroundArgs
-	_ = json.Unmarshal(args, &a)
-	if a.Directory != root || DangerReason("background_process", args) == "" {
+	if err := json.Unmarshal(args, &a); err != nil {
+		t.Fatal(err)
+	}
+	// Temporary directories may use a symlinked prefix such as /var on macOS.
+	want, err := filepath.EvalSymlinks(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a.Directory != want || !strings.Contains(DangerReason("background_process", args), fmt.Sprintf("Directory: %q", want)) {
 		t.Fatal("approval not bound to directory")
 	}
 	for _, bad := range []string{`{"action":"start","command":"echo password=literal-secret"}`, `{"action":"start","command":"true","directory":".."}`} {
