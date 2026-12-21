@@ -33,7 +33,7 @@ Cool-Code combines large language models with a comprehensive set of development
 go install github.com/rushikeshg25/cool-code@latest
 ```
 
-Build with Go 1.27.4 or later. This minimum includes the `net/http` fix for GO-2026-6859 and is used by CI through `go.mod`.
+Build with Go 1.27.5 or later. CI uses the minimum in `go.mod`, which includes security fixes for HTTP and JSON handling.
 
 This places a `cool-code` binary in your `$GOBIN` (usually `~/go/bin` - make sure it's on your `PATH`).
 
@@ -127,6 +127,13 @@ cool-code config set llm.maxTokens 2048
 cool-code skill install ./path/to/skill
 cool-code skill install https://github.com/user/some-skill.git --global
 ```
+
+`scan` reuses a cache with the current project path and a valid timestamp.
+Use `--refresh` after editing files or dependencies. The scan excludes its own
+cache from language counts and checks project markers and package manifests
+as regular files within the project root. Scans and globs skip absolute
+symlinks, including links to files inside the project. Use relative links
+for project files. Recursive globs skip symlinked directories.
 
 ### Agent modes
 
@@ -417,7 +424,7 @@ make vet     # go vet ./...
 make fmt     # gofmt -w .
 ```
 
-Requires Go 1.27.4+ (or a newer supported, patched Go release). External tools used at runtime when present: `git`, `rg` (ripgrep, for `find_symbol`), `bash`, and `npx prettier` (for `format_file`).
+Requires Go 1.27.5+ (or a newer supported, patched Go release). External tools used at runtime when present: `git`, `rg` (ripgrep, for `find_symbol`), `bash`, and `npx prettier` (for `format_file`).
 
 ## Future scope
 
