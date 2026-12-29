@@ -184,6 +184,7 @@ func (r shellResult) evidence(command, dir string) string {
 
 // Keep arbitrary command output in the model evidence. Only lift a bounded
 // test count into the transcript, never a raw command, secret or stderr line.
+var goTestFailure = regexp.MustCompile(`(?m)^--- FAIL: Test[^[:space:]]+ [(]`)
 var testCount = regexp.MustCompile(`(?m)^Ran ([0-9]{1,9}) tests? in [0-9.]+s[\r]?$`)
 
 func (r shellResult) summary(label string) string {
@@ -204,6 +205,18 @@ func (r shellResult) summary(label string) string {
 			result += " · check execute permissions"
 		case 127:
 			result += " · check the command name and PATH"
+		}
+	}
+	if !r.success {
+		// Go indents subtest failures. Count only the top-level failures.
+		n := len(goTestFailure.FindAllStringIndex(r.stdout, 100))
+		switch {
+		case n == 1:
+			return result + " · 1 failing Go test"
+		case n == 100:
+			return result + " · 100+ failing Go tests"
+		case n > 1:
+			return result + " · " + strconv.Itoa(n) + " failing Go tests"
 		}
 	}
 	for _, out := range []string{r.stderr, r.stdout} {
