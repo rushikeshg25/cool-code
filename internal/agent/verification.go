@@ -91,13 +91,17 @@ func (p *Processor) checkedAnswer(ctx context.Context, v turnChecks, draft strin
 	return note + "\n\n" + draft, nil
 }
 
-// A sole, successful final test may supply its own brief conclusion. Require
-// separate operator verification before skipping the last model round.
+// An explicit conditional reply can accompany a final test or a completed
+// task list. The latter uses existing evidence without repeating a test.
 func (p *Processor) finishSummary(v turnChecks, calls []llm.ToolCall, results []*types.ToolResult, executed []bool) string {
-	if p.checks.verify == "" || !v.edited || !v.tested || len(v.failed) > 0 || len(calls) != 1 || calls[0].Name != "run_tests" || !executed[0] || results[0] == nil || results[0].Failed || p.PendingMessageCount() > 0 {
+	if p.checks.verify == "" || !v.edited || !v.tested || len(v.failed) > 0 || len(calls) != 1 || results[0] == nil || results[0].Failed || p.PendingMessageCount() > 0 {
 		return ""
 	}
-	var a struct{ FinishSummary, Command string }
+	var a struct {
+		FinishSummary string
+		Command       string
+		Items         []types.TaskItem
+	}
 	if json.Unmarshal(calls[0].Arguments, &a) != nil {
 		return ""
 	}
@@ -105,7 +109,24 @@ func (p *Processor) finishSummary(v turnChecks, calls []llm.ToolCall, results []
 	if text == "" || len(text) > 1200 {
 		return ""
 	}
-	return security.Redact(text + "\n\n" + results[0].Display + " · " + strconv.Quote(security.SanitizeLine(a.Command)))
+	switch calls[0].Name {
+	case "run_tests":
+		if !executed[0] {
+			return ""
+		}
+		return security.Redact(text + "\n\n" + results[0].Display + " · " + strconv.Quote(security.SanitizeLine(a.Command)))
+	case updateTaskListTool:
+		if len(a.Items) == 0 {
+			return ""
+		}
+		for _, item := range a.Items {
+			if item.Status != types.TaskDone {
+				return ""
+			}
+		}
+		return security.Redact(text + "\n\nTest command passed · " + strconv.Quote(security.SanitizeLine(v.lastTest)))
+	}
+	return ""
 }
 
 var boundaryNumber = regexp.MustCompile("(?i)\\b(?:width|length|size|limit|maximum|minimum|threshold|capacity|count)\\s*(?:of\\s+|is\\s+|[=:]\\s*)?([0-9]{1,8})\\b")
@@ -122,12 +143,12 @@ func edgeCases(query string) string {
 		}
 		return false
 	}
-	lines := []string{"Choose relevant regression cases. Cross input classes with boundaries. State expected behavior before running tests."}
+	lines := []string{"Pick a minimal set of regression cases that distinguish behaviors. Extend existing tables. Avoid exhaustive combinations and cases already covered. State expected behavior before running tests."}
 	if match := boundaryNumber.FindStringSubmatch(q); match != nil {
 		n, _ := strconv.Atoi(match[1])
 		lines = append(lines, fmt.Sprintf("Check values %d, %d and %d where valid.", n-1, n, n+1))
-	} else {
-		lines = append(lines, "Try just below, at and above the limit.")
+	} else if matches("limit", "threshold", "width", "length", "size", "capacity") {
+		lines = append(lines, "Try just below, at and above the relevant limit.")
 	}
 	if matches("wrap", "spacing", "whitespace", "line break", "newline", "string", "paragraph") {
 		lines = append(lines, "Combine empty, spaces-only, tabs, trailing newlines and ordinary text with each relevant size.")
@@ -136,7 +157,7 @@ func edgeCases(query string) string {
 		lines = append(lines, "Exercise absent, single and duplicate matches, precedence across sources, and empty primary or fallback collections.")
 	}
 	if matches("list", "array", "slice", "collection", "index") {
-		lines = append(lines, "Cover empty, singleton and multiple elements, especially the first and last positions.")
+		lines = append(lines, "Consider empty or multiple elements where iteration order matters.")
 	}
 	return strings.Join(lines, " ")
 }
@@ -159,7 +180,7 @@ func (p *Processor) testGuidance(messages []llm.Message) string {
 		guidance += "\nThe operator enabled automatic tests after each edit batch. Use the returned results instead of repeating the same test."
 	}
 	if p.checks.verify != "" {
-		guidance += "\nA separate operator check runs before completion. On a sole final run_tests request, use finishSummary for a short conditional final answer if no other steps remain."
+		guidance += "\nA separate operator check runs before completion. When all tests have passed, answer directly or include the final answer as finishSummary on the last update_task_list marking all tasks done. Never repeat a test to attach a summary. If a test is still needed as the sole last action, run_tests can carry finishSummary instead."
 	}
 	return guidance
 }

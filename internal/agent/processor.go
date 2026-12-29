@@ -151,7 +151,8 @@ func (p *Processor) buildToolDefs() {
 		Parameters: map[string]any{
 			"type": "object",
 			"properties": map[string]any{
-				"goal": map[string]any{"type": "string", "description": "The overall goal."},
+				"goal":          map[string]any{"type": "string", "description": "The overall goal."},
+				"finishSummary": map[string]any{"type": "string", "description": "Optional final answer when all tasks are done, tests passed after edits and an independent check is configured. No extra test call needed."},
 				"items": map[string]any{
 					"type":        "array",
 					"description": "Ordered task items.",
