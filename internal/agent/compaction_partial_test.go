@@ -14,7 +14,7 @@ func TestCompactionRetainsIncompleteToolCalls(t *testing.T) {
 	for i := 0; i < 20; i++ {
 		c.addUser("recent")
 	}
-	got := c.transcriptForSummary(24000)
+	got := c.summaryInput().transcript(24000)
 	for _, want := range []string{"interrupted edit", "partial-1", "edit_file", "{"} {
 		if !strings.Contains(got, want) {
 			t.Fatalf("lost %s in summary input", want)

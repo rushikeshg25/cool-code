@@ -208,9 +208,9 @@ func (p *Processor) ProcessQuery(ctx context.Context, query string, reporter Rep
 		if reporter != nil {
 			reporter.Status(waitingLabel())
 		}
+		system, messages := p.ctxMgr.requestContext()
 		req := llm.Request{
-			System:      p.ctxMgr.buildSystem(),
-			Messages:    p.ctxMgr.window(),
+			System: system, Messages: messages,
 			Tools:       p.availableTools(),
 			Temperature: p.cfg.LLM.Temperature,
 		}
@@ -494,42 +494,6 @@ func (p *Processor) summarize(ctx context.Context) string {
 	return p.compact(ctx, false)
 }
 
-// compact summarizes and trims the conversation. When manual, it runs
-// regardless of the threshold and reports the outcome.
-func (p *Processor) compact(ctx context.Context, manual bool) string {
-	before, _ := p.ctxMgr.stats()
-	if before <= keepRecentMessages {
-		return "Nothing to compact yet."
-	}
-
-	var b strings.Builder
-	if prior := p.ctxMgr.currentSummary(); prior != "" {
-		b.WriteString("Summary of the conversation before this excerpt:\n" + prior + "\n\n")
-	}
-	b.WriteString(p.ctxMgr.transcriptForSummary(summaryInputBudget))
-
-	resp, err := p.provider.Complete(ctx, llm.Request{
-		System:    compactionPrompt,
-		MaxTokens: 2048,
-		Messages:  []llm.Message{{Role: llm.RoleUser, Text: b.String()}},
-	})
-	if err != nil {
-		if manual {
-			return "Compaction failed: " + err.Error()
-		}
-		return ""
-	}
-	if resp.Text == "" {
-		if manual {
-			return "Compaction produced no summary; history left as is."
-		}
-		return ""
-	}
-	p.ctxMgr.applySummary(security.Redact(resp.Text))
-	after, _ := p.ctxMgr.stats()
-	return fmt.Sprintf("Compacted %d messages into a summary; %d kept.", before-after, after)
-}
-
 // Compact runs compaction on demand, for the /compact command.
 func (p *Processor) Compact(ctx context.Context) string {
 	return p.compact(ctx, true)
@@ -648,6 +612,8 @@ func (p *Processor) ConfigureLLM(llmCfg config.LLM) error {
 	if err != nil {
 		return err
 	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
 	p.cfg.LLM = llmCfg
 	p.provider = provider
 	p.setupError = nil

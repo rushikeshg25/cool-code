@@ -80,8 +80,9 @@ func (p *openaiProvider) buildBody(req Request) (map[string]any, map[string]stri
 	if req.Temperature != nil {
 		body["temperature"] = *req.Temperature
 	}
-	if p.maxTokens > 0 {
-		body["max_completion_tokens"] = p.maxTokens
+	limit := p.outputLimit(req)
+	if limit > 0 {
+		body["max_completion_tokens"] = limit
 	}
 	if p.reasoningEffort != "" {
 		body["reasoning_effort"] = p.reasoningEffort
@@ -90,8 +91,8 @@ func (p *openaiProvider) buildBody(req Request) (map[string]any, map[string]stri
 	if p.Name() == "openrouter" {
 		delete(body, "max_completion_tokens")
 		delete(body, "reasoning_effort")
-		if p.maxTokens > 0 {
-			body["max_tokens"] = p.maxTokens
+		if limit > 0 {
+			body["max_tokens"] = limit
 		}
 		if p.reasoningEffort != "" {
 			body["reasoning"] = map[string]any{"effort": p.reasoningEffort}

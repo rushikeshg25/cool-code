@@ -256,3 +256,12 @@ type baseProvider struct {
 }
 
 func (b baseProvider) Model() string { return b.model }
+
+// outputLimit allows a bounded task such as compaction to request less than
+// the configured maximum without ever raising the user's limit.
+func (b baseProvider) outputLimit(req Request) int {
+	if req.MaxTokens > 0 && (b.maxTokens <= 0 || req.MaxTokens < b.maxTokens) {
+		return req.MaxTokens
+	}
+	return b.maxTokens
+}
