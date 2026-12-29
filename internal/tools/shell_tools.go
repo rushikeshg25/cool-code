@@ -44,13 +44,7 @@ var shellCommandTool = Tool{
 			dir = resolved
 		}
 		res := execCommand(ctx.Context(), a.Command, dir, commandTimeout(a.Timeout))
-		display := "Command executed successfully (exit code: " + itoa(res.exitCode) + ")"
-		if !res.success {
-			display = "Command failed (exit code: " + itoa(res.exitCode) + ")"
-			if res.errMsg != "" {
-				display += ": " + res.errMsg
-			}
-		}
+		display := res.summary("Command")
 		return types.ToolResult{Display: display, LLMResult: res.evidence(a.Command, dir), Failed: !res.success}
 	},
 }
@@ -79,10 +73,7 @@ var runTestsTool = Tool{
 			return fail("No test command found", "No test command found. Provide a command explicitly.")
 		}
 		res := execCommand(ctx.Context(), command, ctx.RootDir, commandTimeout(a.Timeout))
-		display := "Tests completed successfully"
-		if !res.success {
-			display = "Tests failed"
-		}
+		display := res.summary("Tests")
 		return types.ToolResult{Display: display, LLMResult: res.evidence(command, ctx.RootDir), Failed: !res.success}
 	},
 }
@@ -111,10 +102,7 @@ var lintFixTool = Tool{
 			return fail("No lint/format command found", "No lint/format command found. Provide a command explicitly.")
 		}
 		res := execCommand(ctx.Context(), command, ctx.RootDir, commandTimeout(a.Timeout))
-		display := "Lint/format completed successfully"
-		if !res.success {
-			display = "Lint/format failed"
-		}
+		display := res.summary("Lint/format")
 		return types.ToolResult{Display: display, LLMResult: res.evidence(command, ctx.RootDir), Failed: !res.success}
 	},
 }

@@ -7,6 +7,8 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -178,4 +180,39 @@ func (r shellResult) evidence(command, dir string) string {
 		Stderr      string `json:"stderr"`
 	}{security.Redact(command), security.Redact(dir), "harness host", r.success, r.exitCode, r.timedOut, r.cancelled, truncated, security.Redact(r.errMsg), security.Redact(out), security.Redact(errOut)})
 	return string(raw)
+}
+
+// Keep arbitrary command output in the model evidence. Only lift a bounded
+// test count into the transcript, never a raw command, secret or stderr line.
+var testCount = regexp.MustCompile(`(?m)^Ran ([0-9]{1,9}) tests? in [0-9.]+s[\r]?$`)
+
+func (r shellResult) summary(label string) string {
+	if r.timedOut || r.cancelled {
+		return r.errMsg
+	}
+	if r.exitCode < 0 {
+		return label + " could not start · " + security.SanitizeLine(security.Redact(r.errMsg))
+	}
+	result := label + " passed"
+	if label == "Command" {
+		result = "Command completed"
+	}
+	if !r.success {
+		result = label + " failed · exit " + strconv.Itoa(r.exitCode)
+		switch r.exitCode {
+		case 126:
+			result += " · check execute permissions"
+		case 127:
+			result += " · check the command name and PATH"
+		}
+	}
+	for _, out := range []string{r.stderr, r.stdout} {
+		if match := testCount.FindStringSubmatch(out); match != nil {
+			if match[1] == "1" {
+				return result + " · 1 test run"
+			}
+			return result + " · " + match[1] + " tests run"
+		}
+	}
+	return result
 }

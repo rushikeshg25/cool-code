@@ -28,10 +28,16 @@ func (m *model) View() string {
 	m.clampConfirmOffset()
 	footer := m.footer()
 	l := computeLayout(m.width, m.height, lipgloss.Height(footer), m.hasOverlay(), m.hasSidebarContent())
+	columnChanged := l.transcriptWidth != m.layout.transcriptWidth
 	m.layout = l
 
 	m.vp.Height = l.transcriptHeight
 	m.vp.Width = l.transcriptWidth
+	// Tasks and approvals change the transcript width without resizing the terminal.
+	if columnChanged {
+		m.rerenderHistory()
+		m.syncViewport()
+	}
 	if m.followOutput {
 		m.vp.GotoBottom()
 	}
@@ -110,9 +116,7 @@ func padLines(lines []string, n, width int) []string {
 	return out
 }
 
-// renderHeader is the one row that never scrolls away. It carries identity
-// only: the session's mode, model and effort live in the status bar, beside the
-// composer where they are read.
+// renderHeader shows the application version and the current approval policy.
 //
 // Measured against the transcript column, which is the whole width when there
 // is no sidebar, so the header never runs under the panel.
@@ -120,11 +124,12 @@ func (m *model) renderHeader(l layout) string {
 	width := l.transcriptWidth
 	left := headerName.Render("◆ cool-code") + headerStyle.Render(" v"+m.version)
 
-	gap := width - ansi.StringWidth(left) - 1
-	if gap < 1 {
+	right := m.permissionBadge()
+	gap := width - ansi.StringWidth(left) - ansi.StringWidth(right) - 2
+	if gap < 2 {
 		return ansi.Truncate(left, maxInt(1, width), "…")
 	}
-	return left + " " + headerRule.Render(strings.Repeat("─", gap))
+	return left + " " + headerRule.Render(strings.Repeat("─", gap)) + " " + right
 }
 
 // renderSidebar lists the task items and any running subagents. The old task
@@ -178,7 +183,7 @@ func (m *model) footer() string {
 	if !m.hasOverlay() && (m.processing || m.status != "") {
 		sections = append(sections, m.renderActivity())
 	}
-	if !l.showSidebar && m.tasks != nil && len(m.tasks.Items) > 0 {
+	if !m.hasOverlay() && !l.showSidebar && m.tasks != nil && len(m.tasks.Items) > 0 {
 		sections = append(sections, m.renderTasks())
 	}
 	sections = append(sections, m.renderStatusBar(l), m.renderInputRegion())
@@ -216,14 +221,15 @@ func (m *model) renderTasks() string {
 	label := m.tasks.Goal
 	if current != "" {
 		label = current
+	} else if done == len(m.tasks.Items) {
+		label = "Complete · /tasks for details"
 	}
 	line := taskStyle.Render(glyph+" Plan ") + count + taskStyle.Render("  ·  "+security.SanitizeLine(label))
 	return ansi.Truncate(line, maxInt(1, m.width), "…")
 }
 
 // renderStatusBar carries the session's state, next to the composer that acts
-// on it: mode, model, effort, size and spend. The header holds identity only,
-// so nothing here is a repeat of it.
+// on it: mode, model, effort, size and spend.
 func (m *model) renderStatusBar(l layout) string {
 	status := m.proc.GetStatus()
 	project := filepath.Base(m.rootDir)
@@ -237,18 +243,24 @@ func (m *model) renderStatusBar(l layout) string {
 	sep := sepStyle.Render("  ·  ")
 	// Ordered by what a narrow terminal should keep. Mode governs what the
 	// agent may do, so it never sheds; the message count is the first to go.
-	parts := []string{statusValue.Render(project), modeStyle(m.mode).Render(string(m.mode))}
+	parts := []string{modeStyle(m.mode).Render(string(m.mode))}
+	if m.proc.YOLO() {
+		parts = append(parts, confirmTitle.Render("YOLO"))
+	}
 	if count := m.proc.PendingMessageCount(); count > 0 {
 		parts = append(parts, statusValue.Render(fmt.Sprintf("%d queued · Alt+S send", count)))
 	}
-	if m.proc.YOLO() {
-		parts = append(parts, modeStyle(types.ModeAgent).Render("YOLO"))
+	if m.width >= 40 {
+		parts = append(parts, statusValue.Render(ansi.Truncate(security.SanitizeLine(status.Model), maxInt(12, m.width/4), "…")))
 	}
-	if m.width >= 60 {
-		parts = append(parts, statusValue.Render(status.Model))
-	}
-	if m.width >= 100 && status.Effort != "" {
-		parts = append(parts, statusBar.Render(effortMeter(status.Effort, 0)+" "+status.Effort+" effort"))
+	if status.Effort != "" {
+		label := status.Effort
+		if !m.supportsEffort() {
+			label = "effort unsupported"
+		} else if m.width >= 90 {
+			label = effortMeter(status.Effort, 0) + " " + label + " effort"
+		}
+		parts = append(parts, statusBar.Render(label))
 	}
 	if m.width >= 110 {
 		parts = append(parts, statusBar.Render(fmt.Sprintf("%d msgs", status.MessageCount)))
@@ -261,7 +273,13 @@ func (m *model) renderStatusBar(l layout) string {
 	if status.CostKnown {
 		parts = append(parts, statusValue.Render(formatCost(status.SessionCost)))
 	}
-	return ansi.Truncate(strings.Join(parts, sep), maxInt(1, m.width), "…")
+	left := strings.Join(parts, sep)
+	room := m.width - ansi.StringWidth(left) - 2
+	if room >= 6 {
+		project = ansi.Truncate(security.SanitizeLine(project), room, "…")
+		return left + strings.Repeat(" ", m.width-ansi.StringWidth(left)-ansi.StringWidth(project)) + subtleStyle.Render(project)
+	}
+	return ansi.Truncate(left, maxInt(1, m.width), "…")
 }
 
 func (m *model) renderInputRegion() string {
@@ -413,14 +431,18 @@ func (m *model) renderConfirmation() string {
 	limit := m.confirmLimit()
 	offset := minInt(m.confirmOff, maxInt(0, len(lines)-limit))
 	end := minInt(len(lines), offset+limit)
-	title := confirmTitle.Render("⚠ Confirmation required")
+	title := confirmTitle.Render("Approve this action?")
 	preview := strings.Join(lines[offset:end], "\n")
-	hint := "Y/Enter approve  ·  N decline  ·  Esc dismiss"
+	hint := "Y/Enter allow once  ·  N/Esc decline  ·  Ctrl+C cancel turn"
+	if m.width < 60 {
+		hint = "Y allow once · N/Esc decline"
+	}
 	if m.edit != nil {
 		title, hint = m.edit.controls(m.width, offset, end)
 		preview = colorizeDiff(preview)
 	} else if len(lines) > limit {
-		hint = fmt.Sprintf("↑/↓ scroll %d-%d/%d  ·  %s", offset+1, end, len(lines), hint)
+		title += subtleStyle.Render(fmt.Sprintf("  %d–%d/%d", offset+1, end, len(lines)))
+		hint += " · ↑/↓ scroll"
 	}
 	return lipgloss.JoinVertical(lipgloss.Left,
 		m.truncateToWidth(title),
@@ -540,7 +562,17 @@ func formatCost(dollars float64) string {
 // this the sidebar claimed a full-height column on an idle session in order to
 // print "No active tasks".
 func (m *model) hasSidebarContent() bool {
-	return (m.tasks != nil && len(m.tasks.Items) > 0) || len(m.subagents) > 0
+	if len(m.subagents) > 0 {
+		return true
+	}
+	if m.tasks != nil {
+		for _, item := range m.tasks.Items {
+			if item.Status != types.TaskDone {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // formatContext reports how full the context window is. A raw token count says

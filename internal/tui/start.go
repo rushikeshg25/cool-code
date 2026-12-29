@@ -35,7 +35,7 @@ func (m *model) renderStart(l layout) string {
 		types.ModePlan:  "Plan changes in read-only mode",
 	}[m.mode]
 	detail := starterPrompt(m.mode)
-	action := "Tab         Insert this prompt"
+	action := "Tab            Insert this prompt"
 	if !m.proc.Connected() {
 		heading = "Connect a provider"
 		detail = "Use /connect to choose a provider and enter your API key."
@@ -44,15 +44,22 @@ func (m *model) renderStart(l layout) string {
 		} else if err := m.proc.SetupError(); err != nil {
 			detail = security.SanitizeLine(security.Redact(err.Error()))
 		}
-		action = "Enter       Open /connect"
+		action = "Enter          Open /connect"
 	}
 	width := minInt(66, l.transcriptWidth)
-	lines := []string{menuTitle.Render(heading), promptGlyph.Render(action)}
+	lines := []string{menuTitle.Render(heading)}
 	if l.transcriptHeight >= 5 {
-		lines = append(lines, "", subtleStyle.Render(ansi.Wrap(detail, width, " ")))
+		lines = append(lines, "", menuNorm.Render(ansi.Wrap(detail, width, " ")))
 	}
+	lines = append(lines, promptGlyph.Render(action))
 	if l.transcriptHeight >= 8 {
-		lines = append(lines, "", menuNorm.Render("Shift+Tab   Switch mode"), menuNorm.Render("/sessions   Resume a chat"))
+		lines = append(lines, "", subtleStyle.Render("Shift+Tab      Switch mode"), subtleStyle.Render("/sessions      Resume a chat"))
+	}
+	if l.transcriptHeight >= 10 && m.proc.Connected() {
+		lines = append(lines, subtleStyle.Render("/permissions   Check approvals"))
+		if m.supportsEffort() {
+			lines = append(lines, subtleStyle.Render("/effort        Adjust reasoning"))
+		}
 	}
 	rows := strings.Split(strings.Join(lines, "\n"), "\n")
 	for i, row := range rows {

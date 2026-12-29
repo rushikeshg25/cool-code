@@ -34,6 +34,9 @@ func (m *model) dispatchCommand(raw string) (tea.Model, tea.Cmd) {
 		m.history = nil
 		m.invalidatePrefix()
 		m.syncViewport()
+	case "/permissions":
+		m.followOutput = true
+		m.appendSystem(m.permissionDetails())
 	case "/help":
 		m.appendSystem(m.helpText())
 	case "/send":
@@ -237,7 +240,7 @@ func (m *model) helpText() string {
 	b.WriteString("\n  Ctrl+Space / Ctrl+Backspace / Ctrl+W deletes the previous word · Ctrl+Delete / Alt+D deletes the next word")
 	b.WriteString("\n  Ctrl+Left/Right or Alt+B/F moves by word · Home/End or Ctrl+A/E moves to line ends")
 	b.WriteString("\n  Ctrl+U/K deletes to line start/end · Ctrl+Home/End moves to prompt start/end")
-	b.WriteString("\n  Approval prompts: Y/Enter approves · N declines · Esc dismisses")
+	b.WriteString("\n  Approval prompts: Y/Enter approves · N/Esc declines · Ctrl+C cancels the turn")
 	b.WriteString("\n  Edit review: ↑/↓ or PgUp/PgDn scroll · Home/End jump · Tab/Shift+Tab switch files · one decision covers the whole patch")
 	b.WriteString("\n  Esc or Ctrl+C cancels a running turn · Ctrl+C when idle quits")
 	b.WriteString("\n  Up/Down recalls input history · PgUp/PgDn or mouse wheel scrolls the transcript\n  Alt+End jumps to the latest output and resumes auto-scroll\n  Alt+S or /send sends pending follow-ups now (cancels the active turn first)")

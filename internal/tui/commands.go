@@ -28,6 +28,7 @@ var commands = []slashCommand{
 	{"/send", "Send queued follow-ups now, cancelling the active turn first"},
 	{"/usage", "Show dev token usage, request/tool timing, and log path"},
 	{"/tasks", "Show full task titles, status, and details"},
+	{"/permissions", "Show what needs approval in the current mode"},
 	{"/help", "Show available commands"},
 	{"/connect", "Connect a model provider (API key)"},
 	{"/plan", "Plan changes without editing files"},
@@ -49,6 +50,18 @@ var commands = []slashCommand{
 	{"/clear", "Clear the screen"},
 	{"/exit", "Exit the session"},
 	{"/quit", "Exit the session"},
+}
+
+func localCommand(input string) string {
+	fields := strings.Fields(input)
+	if len(fields) > 0 && strings.HasPrefix(fields[0], "/") {
+		for _, c := range commands {
+			if strings.EqualFold(fields[0], c.name) {
+				return c.name
+			}
+		}
+	}
+	return ""
 }
 
 var modeCycle = []types.AgentMode{types.ModePlan, types.ModeAgent, types.ModeAsk}

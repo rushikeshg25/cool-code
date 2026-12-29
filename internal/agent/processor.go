@@ -40,6 +40,11 @@ type liveReporter interface {
 	ToolFinished(index int, failed bool)
 }
 
+// Report blocked requests separately so they never count as executed tools.
+type blockedReporter interface {
+	ToolBlocked(reason string)
+}
+
 // Options configure a Processor.
 type Options struct {
 	Mode           types.AgentMode
@@ -158,6 +163,29 @@ func (p *Processor) buildToolDefs() {
 	p.toolDefs = defs
 }
 
+// Keep disallowed actions out of read-only requests. Dispatch still checks
+// each call because a provider can return tools outside the advertised set.
+func (p *Processor) availableTools() []llm.ToolDef {
+	if p.Mode() == types.ModeAgent {
+		return p.toolDefs
+	}
+	defs := make([]llm.ToolDef, 0, len(p.toolDefs))
+	for _, d := range p.toolDefs {
+		if !tools.IsMutating(d.Name) {
+			defs = append(defs, d)
+		}
+	}
+	return defs
+}
+
+// ApprovalChecks reports the effective gates for actions in Agent mode.
+func (p *Processor) ApprovalChecks() (actions, edits bool) {
+	if p.YOLO() {
+		return false, false
+	}
+	return !p.allowDangerous, p.confirmEdits
+}
+
 // ProcessQuery runs one user query to completion, returning the final assistant
 // text. Reporter may be nil.
 func (p *Processor) ProcessQuery(ctx context.Context, query string, reporter Reporter) (string, error) {
@@ -186,7 +214,7 @@ func (p *Processor) ProcessQuery(ctx context.Context, query string, reporter Rep
 		req := llm.Request{
 			System:      p.ctxMgr.buildSystem(),
 			Messages:    p.ctxMgr.window(),
-			Tools:       p.toolDefs,
+			Tools:       p.availableTools(),
 			Temperature: p.cfg.LLM.Temperature,
 		}
 		var resp llm.Message
@@ -251,10 +279,16 @@ func (p *Processor) ProcessQuery(ctx context.Context, query string, reporter Rep
 			case call.Name == spawnAgentTool:
 				spawnIdx = append(spawnIdx, i)
 			case p.getMode() != types.ModeAgent && tools.IsMutating(call.Name):
+				if report, ok := reporter.(blockedReporter); ok {
+					report.ToolBlocked("Read-only mode blocked " + security.Redact(call.Name) + ". Use /impl between turns for edits or commands.")
+				}
 				results[i] = &types.ToolResult{LLMResult: "[READ-ONLY MODE] Cannot execute tool '" + call.Name + "'. Switch to Agent mode to make changes or execute project code."}
 			default:
 				prepared, err := tools.PrepareCommand(toolCtx, call.Name, call.Arguments)
 				if err != nil {
+					if report, ok := reporter.(blockedReporter); ok {
+						report.ToolBlocked("Command blocked · " + security.Redact(err.Error()))
+					}
 					results[i] = &types.ToolResult{Failed: true, LLMResult: err.Error()}
 					continue
 				}
@@ -420,15 +454,16 @@ func (p *Processor) ProcessQuery(ctx context.Context, query string, reporter Rep
 // gate applies danger + edit confirmation. Returns (declined, message).
 func (p *Processor) gate(call llm.ToolCall) (bool, string) {
 	reason := tools.DangerReason(call.Name, call.Arguments)
-	if reason != "" && !p.allowDangerous && !p.YOLO() {
+	checkAction, checkEdit := p.ApprovalChecks()
+	if reason != "" && checkAction {
 		if p.confirm == nil {
 			return true, "Action requires approval, but no approval handler is available. No user decision was received."
 		}
-		if !p.confirm("Allow potentially dangerous action (" + reason + ")?") {
+		if !p.confirm(reason) {
 			return true, "User declined to run a potentially dangerous tool."
 		}
 	}
-	if p.confirmEdits && !p.YOLO() {
+	if checkEdit {
 		preview := tools.EditPreview(call.Name, call.Arguments)
 		if preview == "" {
 			return false, ""

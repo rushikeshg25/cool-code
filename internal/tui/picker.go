@@ -81,15 +81,19 @@ func (m *model) receiveCatalog(msg catalogMsg) (tea.Model, tea.Cmd) {
 var effortLevels = []string{"", "minimal", "low", "medium", "high", "xhigh"}
 var effortDescriptions = []string{"Use the provider default", "Least reasoning", "Quick responses", "Balance speed and reasoning", "More reasoning for difficult tasks", "Most reasoning; can take longer"}
 
+func (m *model) supportsEffort() bool {
+	provider := llm.ResolveProvider(m.proc.LLMConfig())
+	return provider != "google" && provider != "anthropic"
+}
+
 func (m *model) openEffortPicker() (tea.Model, tea.Cmd) {
 	m.closePicker()
 	p := &selectionPicker{kind: "effort"}
 	m.picker = p
 	current := m.proc.LLMConfig().ReasoningEffort
-	provider := llm.ResolveProvider(m.proc.LLMConfig())
 	levels := effortLevels
 	// These adapters currently do not send reasoning controls.
-	if provider == "google" || provider == "anthropic" {
+	if !m.supportsEffort() {
 		levels = effortLevels[:1]
 	}
 	for i, level := range levels {
@@ -134,7 +138,11 @@ func (m *model) setEffort(effort string) error {
 	if label == "" {
 		label = "provider default"
 	}
-	m.appendSystem("Reasoning effort: " + effortMeter(effort, 0) + " " + strings.ToUpper(label))
+	if effort != "" && !m.supportsEffort() {
+		m.appendSystem("Saved " + strings.ToUpper(label) + " for compatible models. The current provider adapter does not send effort.")
+	} else {
+		m.appendSystem("Reasoning effort: " + effortMeter(effort, 0) + " " + strings.ToUpper(label))
+	}
 	return nil
 }
 func (p *selectionPicker) filter() {
