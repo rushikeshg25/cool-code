@@ -20,6 +20,7 @@ func (m *model) forkSession() (tea.Model, tea.Cmd) {
 		m.appendError("Could not create the fork: " + err.Error())
 		return m, nil
 	}
+	m.proc.ResetSessionControls()
 	m.sessionID = child
 	m.appendSystem("Forked chat " + parent[:8] + " → " + child[:8] + ". You are now in the copy. Use /sessions to return to the original.")
 	return m, nil

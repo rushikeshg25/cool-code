@@ -65,6 +65,12 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.syncViewport()
 		return m, nil
 
+	case compactDone:
+		if m.cancelTurn != nil {
+			m.cancelTurn()
+		}
+		m.appendSystem(string(msg))
+		return m.handleDone(doneMsg{})
 	case compactedMsg:
 		m.appendSystem(msg.summary)
 		m.persist()
@@ -476,7 +482,10 @@ func (m *model) resumeSession(id string) (tea.Model, tea.Cmd) {
 		m.appendError("Saved chat is invalid: " + err.Error())
 		return m, nil
 	}
-	m.proc.Restore(messages, data.Summary, data.PinnedFiles, types.AgentMode(data.Mode))
+	if err := m.proc.RestoreConversation(messages, data.Summary, data.PinnedFiles, types.AgentMode(data.Mode), data.History); err != nil {
+		m.appendError(err.Error())
+		return m, nil
+	}
 	for _, d := range data.ExtraDirs {
 		_, _ = m.proc.AddDir(d) // dir may have been removed since; ignore
 	}

@@ -9,6 +9,7 @@ import (
 	"github.com/rushikeshg25/cool-code/internal/llm"
 	"github.com/rushikeshg25/cool-code/internal/security"
 	"github.com/rushikeshg25/cool-code/internal/tools"
+	"github.com/rushikeshg25/cool-code/internal/types"
 )
 
 const spawnAgentTool = "spawn_agent"
@@ -61,11 +62,17 @@ func (p *Processor) runSubagent(ctx context.Context, task string, report func(st
 		if err := ctx.Err(); err != nil {
 			return "[subagent cancelled] " + lastText
 		}
-		resp, err := p.provider.Complete(ctx, llm.Request{
+		req := llm.Request{
 			System:   system,
 			Messages: messages,
 			Tools:    subagentToolDefs,
-		})
+		}
+		req.Messages = append([]llm.Message(nil), messages...)
+		limit, _ := p.limits(0)
+		if trimReads(&req, limit*85/100) > limit {
+			return "[subagent stopped at input budget] " + lastText
+		}
+		resp, err := p.provider.Complete(ctx, req)
 		if err != nil {
 			return "[subagent error] " + err.Error()
 		}
@@ -77,7 +84,14 @@ func (p *Processor) runSubagent(ctx context.Context, task string, report func(st
 			return lastText
 		}
 		for _, call := range resp.ToolCalls {
-			result := tools.RunReadOnly(toolCtx, call.Name, call.Arguments)
+			if !acquire(ctx, p.readSlots) {
+				return "[subagent cancelled]"
+			}
+			result := types.ToolResult{Failed: true, LLMResult: "Tool unavailable under session permissions."}
+			if p.rules[call.Name] == "" {
+				result = tools.RunReadOnly(toolCtx, call.Name, call.Arguments)
+			}
+			<-p.readSlots
 			messages = append(messages, llm.Message{
 				Role: llm.RoleTool,
 				// Redact here as the parent loop does. These messages are
@@ -86,7 +100,7 @@ func (p *Processor) runSubagent(ctx context.Context, task string, report func(st
 				// parent's own redaction.
 				Text:       security.Redact(result.LLMResult),
 				ToolCallID: call.ID,
-				ToolName:   call.Name,
+				ToolName:   call.Name, Failed: result.Failed,
 			})
 			toolsRun++
 		}

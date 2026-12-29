@@ -115,12 +115,16 @@ and how many failed. The final transcript lists results in request order.
 | Goal | Commands |
 | --- | --- |
 | Keep a file in context | `/pin` and `/unpin` |
-| Inspect or summarize the conversation | `/context` and `/compact` |
+| Review the next request and manage history | `/context` and `/compact preview`, `draft`, `apply`, `undo` |
+| Check edits automatically | `/checks` |
+| Review or reverse the latest structured edits | `/checkpoint` |
 | Check task progress | `/tasks` |
 | Check command and edit approvals | `/permissions` |
 | Adjust reasoning effort or see estimated spend when available | `/effort` and `/cost` |
 | Find a saved conversation | `/sessions` or `/sessions parser` |
 | Quit | `/exit` |
+
+See [context, checkpoints and automatic checks](docs/context-and-checks.md) for limits and examples.
 
 `/compact` summarizes complete older turns and keeps recent conversation verbatim.
 Large tool results retain their beginning and end. If the older turns exceed the
@@ -253,6 +257,13 @@ and [verification](docs/harness-reliability.md) for tool behavior and examples.
 See the [previous README](README-v1.md) for [earlier releases](README-v1.md#changelog).
 
 <!-- The release workflow extracts notes under a heading of the form ### X.Y.Z: Title. -->
+
+### 2.8.0: Context budgets, reversible handoffs and edit checks
+
+- Budget every model round, preserve exact user statements and preview or undo compaction.
+- Focus large project maps on relevant paths and symbols, and bound parallel reads and explorers.
+- Ask or deny by tool, inspect the last edit batch, and opt into tests and Go diagnostics after edits.
+- Save sessions with atomic replacement and surface persistence errors.
 
 ### 2.7.0: Clearer approvals, safer mode switching and better errors (2026-12-29)
 

@@ -41,6 +41,7 @@ type Usage struct {
 // Message is one turn in the conversation. Assistant turns may carry ToolCalls;
 // tool turns carry a result addressed to a prior ToolCall via ToolCallID.
 type Message struct {
+	Failed     bool       `json:"failed,omitempty"`
 	Role       Role       `json:"role"`
 	Text       string     `json:"text,omitempty"`
 	ToolCalls  []ToolCall `json:"toolCalls,omitempty"`

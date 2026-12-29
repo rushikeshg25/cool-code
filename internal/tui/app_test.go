@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"github.com/rushikeshg25/cool-code/internal/session"
 	"os"
 	"strings"
 	"testing"
@@ -23,7 +24,7 @@ func newTestModel(t *testing.T) *model {
 	if err != nil {
 		t.Fatalf("agent.New: %v", err)
 	}
-	m := newModel(proc, root, "test", false, "sess-1")
+	m := newModel(proc, root, "test", false, session.NewID())
 	// Simulate an initial resize so the viewport is ready.
 	updated, _ := m.Update(tea.WindowSizeMsg{Width: 100, Height: 30})
 	return updated.(*model)

@@ -19,13 +19,16 @@ type summaryInput struct {
 	prefix []llm.Message
 	count  int
 	epoch  uint64
+	record historyRecord
+	draft  bool
+	next   *historyRecord
 }
 
 func (c *contextManager) summaryInput() *summaryInput {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	end := c.summaryEndLocked()
-	return &summaryInput{prior: c.summary, prefix: c.messages[:end:end], count: len(c.messages), epoch: c.historyEpoch}
+	return &summaryInput{record: c.history, prior: c.summary, prefix: c.messages[:end:end], count: len(c.messages), epoch: c.historyEpoch}
 }
 
 func (c *contextManager) applySummary(input *summaryInput, summary string) bool {
@@ -34,6 +37,15 @@ func (c *contextManager) applySummary(input *summaryInput, summary string) bool 
 	if len(input.prefix) == 0 || input.epoch != c.historyEpoch || input.count != len(c.messages) {
 		return false
 	}
+	if input.next == nil {
+		h, err := input.checkpoint()
+		if err != nil {
+			return false
+		}
+		input.next = &h
+	}
+	c.draft = nil
+	c.history = *input.next
 	c.historyEpoch++
 	c.summary = summary
 	c.messages = append([]llm.Message(nil), c.messages[len(input.prefix):]...)
@@ -119,7 +131,10 @@ func deniesRequirements(text string) bool {
 }
 
 func (p *Processor) compact(ctx context.Context, manual bool) string {
-	input := p.ctxMgr.summaryInput()
+	return p.compactInput(ctx, manual, p.ctxMgr.summaryInput())
+}
+
+func (p *Processor) compactInput(ctx context.Context, manual bool, input *summaryInput) string {
 	if len(input.prefix) == 0 {
 		if manual {
 			return "Nothing to compact yet. A complete recent turn must remain."
@@ -136,10 +151,18 @@ func (p *Processor) compact(ctx context.Context, manual bool) string {
 	if input.prior != "" {
 		prior = "Summary of the conversation before this excerpt:\n" + input.prior + "\n\n"
 	}
-	text := input.transcript(summaryInputBudget - estimateTokens(prior))
+	if len(input.record.Sources) > 0 {
+		prior += "Exact historical evidence. Later user corrections override earlier ones.\n" + input.record.evidence() + "\n"
+	}
+	text := input.transcript(p.summaryBudget(input))
 	if text == "" {
 		return "Compaction skipped. The oldest turn exceeds the summary budget. History unchanged."
 	}
+	h, err := input.checkpoint()
+	if err != nil {
+		return "Compaction skipped. " + err.Error() + ". History unchanged."
+	}
+	input.next = &h
 	req := llm.Request{
 		System:    compactionPrompt,
 		MaxTokens: 2048,
@@ -158,10 +181,7 @@ func (p *Processor) compact(ctx context.Context, manual bool) string {
 			return "Compaction cancelled. History unchanged."
 		}
 		if err != nil {
-			if manual {
-				return "Compaction failed. History unchanged. " + security.Redact(err.Error())
-			}
-			return ""
+			return "Compaction failed. History unchanged. " + security.Redact(err.Error())
 		}
 		summary := strings.TrimSpace(security.Redact(resp.Text))
 		if summary == "" || len(resp.ToolCalls) > 0 {
@@ -171,10 +191,43 @@ func (p *Processor) compact(ctx context.Context, manual bool) string {
 			req.System = compactionPrompt + "\n" + compactionCorrection
 			continue
 		}
+		if input.draft {
+			c := p.ctxMgr
+			c.mu.Lock()
+			c.draft = &draftSummary{input, summary}
+			c.mu.Unlock()
+			return "Draft only. Use /compact apply to accept.\n" + summary
+		}
 		if !p.ctxMgr.applySummary(input, summary) {
 			return "Compaction skipped. Conversation changed while summarizing."
 		}
 		return fmt.Sprintf("Compacted %d messages into a summary; %d kept.", len(input.prefix), input.count-len(input.prefix))
 	}
 	return "Compaction skipped. Both summaries denied user requirements. History unchanged."
+}
+
+type draftSummary struct {
+	input *summaryInput
+	text  string
+}
+
+func (p *Processor) DraftSummary(ctx context.Context) string {
+	in := p.ctxMgr.summaryInput()
+	in.draft = true
+	return p.compactInput(ctx, true, in)
+}
+
+func (p *Processor) ApplyDraft() string {
+	c := p.ctxMgr
+	c.mu.Lock()
+	draft := c.draft
+	c.draft = nil
+	c.mu.Unlock()
+	if draft == nil {
+		return "No compaction draft. Use /compact draft."
+	}
+	if !c.applySummary(draft.input, draft.text) {
+		return "Conversation changed. Generate a fresh draft."
+	}
+	return fmt.Sprintf("Compacted %d messages. Use /compact undo to restore.", len(draft.input.prefix))
 }

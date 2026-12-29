@@ -17,6 +17,7 @@ import (
 
 // Context is the ambient state every tool receives.
 type Context struct {
+	Edits *EditBatch
 	// Ctx cancels long-running tool work (shell commands, web requests) when
 	// the turn is aborted. May be nil; use Context() for a non-nil value.
 	Ctx     context.Context

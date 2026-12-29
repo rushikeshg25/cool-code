@@ -1,0 +1,168 @@
+package agent
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+
+	"github.com/rushikeshg25/cool-code/internal/llm"
+	"github.com/rushikeshg25/cool-code/internal/security"
+	"github.com/rushikeshg25/cool-code/internal/tools"
+	"github.com/rushikeshg25/cool-code/internal/types"
+)
+
+func acquire(ctx context.Context, slots chan struct{}) bool {
+	if ctx.Err() != nil {
+		return false
+	}
+	select {
+	case slots <- struct{}{}:
+		return true
+	case <-ctx.Done():
+		return false
+	}
+}
+
+// Session controls can only be changed through the operator UI between turns.
+type checkOptions struct{ test, gopls string }
+
+func (p *Processor) ResetSessionControls() {
+	p.rules = nil
+	p.edits = nil
+	p.checks = checkOptions{}
+	p.ctxMgr.mu.Lock()
+	p.ctxMgr.draft = nil
+	p.ctxMgr.mu.Unlock()
+}
+
+func (p *Processor) Permissions(args []string) string {
+	if len(args) > 0 {
+		if len(args) != 2 {
+			return "Usage: /permissions ask|deny|reset TOOL"
+		}
+		action, name := args[0], args[1]
+		if _, ok := tools.Lookup(name); !ok && name != spawnAgentTool {
+			return "Unknown tool. Use /permissions to see active rules."
+		}
+		switch action {
+		case "ask", "deny":
+			if p.rules == nil {
+				p.rules = make(map[string]string)
+			}
+			p.rules[name] = action
+		case "reset":
+			delete(p.rules, name)
+		default:
+			return "Usage: /permissions ask|deny|reset TOOL"
+		}
+		p.checks = checkOptions{}
+	}
+	var lines []string
+	for name, action := range p.rules {
+		lines = append(lines, name+" · "+action)
+	}
+	sort.Strings(lines)
+	return fmt.Sprintf("Session rules · %d available tools · /permissions ask|deny|reset TOOL\n%s", len(p.availableTools()), strings.Join(lines, "\n"))
+}
+
+func (p *Processor) Checks(value string) string {
+	if value == "off" {
+		p.checks = checkOptions{}
+		return "Automatic checks off."
+	}
+	if p.Mode() != types.ModeAgent {
+		return "Automatic checks require Agent mode."
+	}
+	if value != "" {
+		kind, command, _ := strings.Cut(value, " ")
+		command = strings.TrimSpace(command)
+		if command == "" || security.Redact(command) != command || strings.ContainsAny(command, "\r\n\x00") {
+			return "Supply a single explicit command without secrets."
+		}
+		switch kind {
+		case "test":
+			if p.rules["run_tests"] != "" || p.rules["shell_command"] != "" {
+				return "Session rules prevent automatic test execution."
+			}
+			p.checks.test = command
+		case "gopls":
+			info, err := os.Lstat(command)
+			if !filepath.IsAbs(command) || err != nil || !info.Mode().IsRegular() || info.Mode()&0111 == 0 || tools.EnsureAbsoluteWithinRoot(command, p.rootDir) == "" {
+				return "Select a trusted absolute gopls executable outside the project."
+			}
+			if p.rules["shell_command"] != "" {
+				return "Session rules prevent automatic diagnostics."
+			}
+			p.checks.gopls = command
+		default:
+			return "Usage: /checks test COMMAND, /checks gopls ABSOLUTE_PATH or /checks off"
+		}
+	}
+	if p.checks == (checkOptions{}) {
+		return "Automatic checks off. /checks test COMMAND or /checks gopls ABSOLUTE_PATH authorizes a check after each edit batch in this session."
+	}
+	return fmt.Sprintf("After each edit batch in %q · tests %q · gopls %q · /checks off", p.rootDir, p.checks.test, p.checks.gopls)
+}
+
+func (p *Processor) runChecks(ctx tools.Context, calls []llm.ToolCall, results []*types.ToolResult, r Reporter) {
+	if p.Mode() != types.ModeAgent || p.checks == (checkOptions{}) {
+		return
+	}
+	var target *types.ToolResult
+	for i, call := range calls {
+		if results[i] != nil && !results[i].Failed && tools.EditPreview(call.Name, call.Arguments) != "" {
+			target = results[i]
+		}
+	}
+	if target == nil {
+		return
+	}
+	report := func(name string, result types.ToolResult) {
+		if r != nil {
+			r.Tool(name, result.Display, result.Failed)
+		}
+		target.LLMResult += "\n" + tools.Untrusted("Automatic "+name+" result", result.Display+"\n"+shorten(result.LLMResult, 6000))
+		target.Failed = target.Failed || result.Failed
+	}
+	if exe := p.checks.gopls; exe != "" {
+		if r != nil {
+			r.Status("Checking changed Go files…")
+		}
+		if result, ok := p.edits.GoDiagnostics(ctx, exe); ok {
+			report("gopls", result)
+		}
+	}
+	if command := p.checks.test; command != "" && ctx.Context().Err() == nil {
+		if r != nil {
+			r.Status("Running approved tests…")
+		}
+		args, _ := json.Marshal(map[string]any{"command": command, "timeout": 120})
+		report("run_tests", tools.Run(ctx, "run_tests", args))
+	}
+}
+
+func (p *Processor) EditCheckpoint(arg string) string {
+	switch arg {
+	case "":
+		return p.edits.Preview(p.toolCtx)
+	case "forget":
+		p.edits = nil
+		return "Edit checkpoint cleared."
+	case "restore":
+		if p.Mode() != types.ModeAgent {
+			return "File restoration requires Agent mode."
+		}
+		if err := p.edits.Restore(p.toolCtx); err != nil {
+			return "Restore refused. " + err.Error()
+		}
+		p.edits = nil
+		p.ctxMgr.refreshTree()
+		return "Restored the last structured edit batch. Conversation unchanged."
+	default:
+		return "Usage: /checkpoint [restore|forget]"
+	}
+}

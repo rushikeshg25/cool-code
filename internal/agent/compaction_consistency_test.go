@@ -54,7 +54,12 @@ func TestCompactionCorrection(t *testing.T) {
 			p := newTestProcessor(t, t.TempDir(), provider, types.ModeAgent)
 			p.ctxMgr.addUser("Use npm and make five commits.")
 			for i := 0; i < 40; i++ {
-				p.ctxMgr.addUser("Continue.")
+				// Give the retained tail enough tokens to exercise automatic compaction.
+				if i >= 20 {
+					p.ctxMgr.addUser(strings.Repeat("Continue. ", 1250))
+				} else {
+					p.ctxMgr.addUser("Continue.")
+				}
 			}
 			note := p.summarize(context.Background())
 			if provider.calls != 2 || p.ctxMgr.currentSummary() != valid || len(p.ctxMgr.snapshotMessages()) != keepRecentMessages {
