@@ -28,7 +28,7 @@ or run a single prompt from a script.
 ## Quickstart
 
 This is the **dev branch**. It adds [CLI proxy support](#cli-proxy) and
-[usage logs](#dev-token-metering) to Cool-Code 2.8.0. The
+[usage logs](#dev-token-metering) to Cool-Code 2.9.0. The
 [stable downloads](https://github.com/rushikeshg25/cool-code/releases/latest)
 use separate provider settings.
 
@@ -280,6 +280,16 @@ and [verification](docs/harness-reliability.md) for tool behavior and examples.
 See the [previous README](README-v1.md) for [earlier releases](README-v1.md#changelog).
 
 <!-- The release workflow extracts notes under a heading of the form ### X.Y.Z: Title. -->
+
+### 2.9.0-dev.1: Verified edits, scoped test approvals and clearer terminal feedback
+
+- Use `/checks verify COMMAND` in Agent mode to run a final check after structured edits. A failed check withholds the proposed success message and shows diagnostics. Without a final check, Cool-Code reports whether it observed a passing test after the last edit.
+- Get more focused regression suggestions for boundary values, missing inputs, duplicate matches and precedence.
+- Press **S** at an eligible test prompt to approve the exact command, directory and timeout for this session. Use **Y** for one run or `/permissions clear-tests` to revoke saved approvals. Only remember tests in trusted projects.
+- See mixed edit policies and scoped test approvals in the terminal and inspect them with `/permissions`.
+- Avoid duplicate automatic tests and let the agent include a conditional summary with a final test or completed task list when independent verification is configured.
+- Keep the sidebar steady during approvals, group repeated successful tool results and preserve streamed replies when you queue a message.
+- This dev build retains CLI proxy support, separate credentials and the `/usage` command.
 
 ### 2.8.0-dev.1: Context budgets, reversible handoffs and edit checks
 
