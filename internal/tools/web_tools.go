@@ -176,7 +176,17 @@ var webSearchTool = Tool{
 			return fail("Search failed", "Error searching for \""+a.Query+"\": "+err.Error())
 		}
 		defer res.Body.Close()
-		raw, _ := io.ReadAll(io.LimitReader(res.Body, 4*1024*1024))
+		if res.StatusCode < 200 || res.StatusCode >= 300 {
+			message := "Search failed · HTTP " + itoa(res.StatusCode)
+			if res.StatusCode == http.StatusTooManyRequests {
+				message += " · wait before retrying"
+			}
+			return fail(message, message)
+		}
+		raw, err := io.ReadAll(io.LimitReader(res.Body, 4*1024*1024))
+		if err != nil {
+			return fail("Search failed", "Could not read the search response.")
+		}
 		results := parseDuckDuckGo(string(raw))
 		if len(results) == 0 {
 			return fail("No results", "No search results for \""+a.Query+"\".")
