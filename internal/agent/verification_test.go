@@ -120,3 +120,22 @@ func TestBatchCheckOrder(t *testing.T) {
 		}
 	})
 }
+
+func TestTaskSummaryUsesExistingTest(t *testing.T) {
+	for _, status := range []string{"done", "failed", "in-progress"} {
+		t.Run(status, func(t *testing.T) {
+			p, f := editingFixture(t)
+			p.Checks("verify test -f answer.txt")
+			finish := llm.Message{Role: llm.RoleAssistant, ToolCalls: []llm.ToolCall{toolCall("finish", updateTaskListTool, map[string]any{
+				"goal": "Fix", "items": []map[string]string{{"id": "1", "title": "Test", "status": status}}, "finishSummary": "Checked the result.",
+			})}}
+			f.responses = append(f.responses, testsRound("echo test >> runs", ""), finish, llm.Message{Role: llm.RoleAssistant, Text: "Further work."})
+			got, err := p.ProcessQuery(context.Background(), "fix", nil)
+			b, readErr := os.ReadFile(filepath.Join(p.rootDir, "runs"))
+			done := status == "done"
+			if err != nil || readErr != nil || string(b) != "test\n" || (f.calls == 3) != done || strings.Contains(got, "Checked the result.") != done || !strings.Contains(got, "Independent check passed") {
+				t.Fatalf("calls=%d result=%q evidence=%q err=%v readErr=%v", f.calls, got, b, err, readErr)
+			}
+		})
+	}
+}

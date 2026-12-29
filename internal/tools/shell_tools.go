@@ -55,7 +55,7 @@ var runTestsTool = Tool{
 	Mutating:    true,
 	Schema: obj(map[string]any{
 		"command":       strProp("Optional command to run tests."),
-		"finishSummary": strProp("Optional final answer if this last test and an operator-configured independent check succeed. Omit if any other steps remain."),
+		"finishSummary": strProp("Optional final answer if this last test and an operator-configured independent check succeed. Never repeat a test to supply this field."),
 		"timeout":       numProp("Optional timeout in seconds (default 30, maximum 1800)."),
 	}),
 	Execute: func(ctx Context, args json.RawMessage) types.ToolResult {

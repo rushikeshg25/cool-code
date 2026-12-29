@@ -35,7 +35,7 @@ In Agent mode, run `/checks verify go test -count=1 ./path/to/package` with a co
 
 Without a final check, the answer reports whether a test command succeeded after the most recent structured edit. A failed test remains unresolved until the same command passes or a new edit starts a fresh round of checks. Exit status alone cannot establish test coverage or correctness. Changes made through arbitrary shell commands are outside the structured edit tracker.
 
-The agent gets suggestions for boundary cases, combinations and conflicting matches based on the request. These are prompts for selecting tests. If the only remaining action is a final `run_tests`, the model can provide a conditional `finishSummary`. The CLI can skip a further model request when the tests and configured final check pass and no user follow-up is waiting.
+The agent gets suggestions for boundary cases, combinations and conflicting matches based on the request. These are prompts for selecting tests. If the only remaining action is a final `run_tests`, the model can provide a conditional `finishSummary`. If the tests already passed, the final completed task list can carry the summary without running the tests again. The CLI can skip a further model request when the tests and configured final check pass and no user follow-up is waiting.
 
 ### Repeat a test with permission
 
