@@ -219,3 +219,12 @@ func TestOpenAICompatibleProxyStream(t *testing.T) {
 		t.Fatalf("proxy response = %q, deltas = %q", msg.Text, deltas.String())
 	}
 }
+
+func TestStreamRejectsMissingEvents(t *testing.T) {
+	for _, response := range []string{"", `{"message":"private response body"}`, ": keepalive\n\ndata: [DONE]\n", "data:   \n\n"} {
+		err := scanSSE(strings.NewReader(response), func(string, []byte) { t.Error("unexpected event") })
+		if err == nil || !strings.Contains(err.Error(), "streaming") || strings.Contains(err.Error(), "private") {
+			t.Errorf("expected a safe streaming error, got %v", err)
+		}
+	}
+}

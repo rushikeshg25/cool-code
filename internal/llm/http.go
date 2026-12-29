@@ -225,6 +225,8 @@ func scanSSE(r io.Reader, onEvent func(event string, data []byte)) error {
 	scanner := bufio.NewScanner(r)
 	scanner.Buffer(make([]byte, 0, 64*1024), 4*1024*1024)
 	event := ""
+	received := false
+scan:
 	for scanner.Scan() {
 		line := scanner.Text()
 		switch {
@@ -233,14 +235,24 @@ func scanSSE(r io.Reader, onEvent func(event string, data []byte)) error {
 		case strings.HasPrefix(line, "data:"):
 			data := strings.TrimSpace(line[len("data:"):])
 			if data == "[DONE]" {
-				return nil
+				break scan
 			}
+			if data == "" {
+				continue
+			}
+			received = true
 			onEvent(event, []byte(data))
 		case line == "":
 			event = ""
 		}
 	}
-	return scanner.Err()
+	if err := scanner.Err(); err != nil {
+		return err
+	}
+	if !received {
+		return errors.New("Provider sent no streaming events. Check that the endpoint supports streaming responses.")
+	}
+	return nil
 }
 
 func truncateErr(s string) string {
