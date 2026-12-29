@@ -95,13 +95,20 @@ func summaryLine(m llm.Message) string {
 // Catch categorical denials of requirements. A specific missing detail
 // ("the target branch is unspecified") is legitimate and must survive.
 const requirementNoun = `(?:requirements|constraints|instructions)`
-const missingStatus = `(?:unknown|unspecified|unidentified|unavailable|missing|not (?:known|specified|provided|identified|stated|given|listed|defined))`
+const missingStatus = `(?:unknown|unspecified|unidentified|unavailable|missing|not (?:known|specified|provided|identified|stated|given|listed|defined|present|included))`
 
-var deniedRequirements = regexp.MustCompile(`\b(?:` +
+const requirementQualifier = `(?:(?:the|those|these|any|two|user|original|pending|explicit) )*`
+
+var deniedRequirements = regexp.MustCompile(`(?:` +
+	// "The pending requirements are unspecified."
+	`(?:^|[[:punct:]] |(?:the|those|these|original|pending|user|two|both) )` +
 	requirementNoun + `(?: are| were| remain| still| currently| have been|:)* ` + missingStatus +
-	`|(?:does not|did not|cannot|can't|doesn't|didn't) (?:identify|specify|state|list|provide|define|determine) ` +
-	`(?:(?:the|those|these|any|two|user|original|pending|explicit) )*` + requirementNoun +
-	`|no (?:explicit |user )*` + requirementNoun + ` (?:were |are |have been )?(?:provided|given|stated|specified|listed)` +
+	// "The transcript does not identify what those requirements are."
+	`|\b(?:does not|did not|cannot|can't|doesn't|didn't) (?:identify|specify|state|list|provide|define|determine) (?:what )?` +
+	requirementQualifier + requirementNoun +
+	`|\bno (?:explicit |user )*` + requirementNoun + ` (?:were |are |have been )?(?:provided|given|stated|specified|listed)` +
+	// "Recover the original requirements."
+	`|\b(?:recover|rediscover|missing) (?:the |those |these )?(?:original|pending) ` + requirementNoun +
 	`)\b`)
 
 var summaryFormatting = strings.NewReplacer("*", "", "_", " ", "`", "", "aren't", "are not", "weren't", "were not", "aren’t", "are not", "weren’t", "were not", "’", "'")

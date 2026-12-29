@@ -38,6 +38,10 @@ func TestCompactionCorrection(t *testing.T) {
 	for _, claim := range []string{
 		"The transcript does not identify those requirements.",
 		"The original requirements are not provided here.",
+		"The transcript does not identify what those two requirements are.",
+		"The two pending requirements are not present in this transcript.",
+		"Work cannot be meaningfully assessed without the missing original requirements.",
+		"Recover the original requirements, including the two still-pending items.",
 		"No user requirements were specified.",
 		"The **pending requirements**   are\n**unknown**.",
 		"The constraints aren't specified.",
@@ -68,7 +72,7 @@ func TestCompactionCorrection(t *testing.T) {
 }
 
 func TestCompactionAcceptsSpecificUnknowns(t *testing.T) {
-	const good = "Use pnpm. Both constraints remain pending. The deployment target is unknown. No commits were made."
+	const good = "Use pnpm. Both constraints remain pending. The deployment requirements are unspecified. No constraints are missing. No commits were made."
 	provider := &fakeProvider{responses: []llm.Message{{Text: good}}}
 	p := newTestProcessor(t, t.TempDir(), provider, types.ModeAgent)
 	for i := 0; i < 25; i++ {
