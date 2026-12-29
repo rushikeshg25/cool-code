@@ -38,6 +38,10 @@ func (m *model) dispatchCommand(raw string) (tea.Model, tea.Cmd) {
 		m.invalidatePrefix()
 		m.syncViewport()
 	case "/permissions":
+		if m.processing && len(parts) > 1 {
+			m.appendError("Change permissions between turns.")
+			break
+		}
 		m.followOutput = true
 		m.appendSystem(m.permissionDetails() + "\n" + m.proc.Permissions(parts[1:]))
 	case "/checks":

@@ -8,7 +8,9 @@ Start with "User requirements and constraints". Give each distinct instruction
 one bullet with its current status (pending, done, declined or superseded).
 Apply "both" to the preceding pair and "all" to the existing list. Fold status
 updates and corrections into those bullets. Never list reminders to continue
-or repeated instructions as separate tasks. Preserve exact counts, package
+or repeated instructions as separate tasks. For example, two requests followed
+by "both remain pending" and "continue" require exactly two bullets. Put
+"pending" on each and omit the reminders. Preserve exact counts, package
 managers, branches and restrictions. Newer corrections override older summaries.
 
 Include only sections supported by evidence: Objective, Decisions, Completed work,

@@ -124,7 +124,7 @@ func (p *Processor) runChecks(ctx tools.Context, calls []llm.ToolCall, results [
 	}
 	report := func(name string, result types.ToolResult) {
 		if r != nil {
-			r.Tool(name, result.Display, result.Failed)
+			r.Tool(name, checkDisplay(result), result.Failed)
 		}
 		target.LLMResult += "\n" + tools.Untrusted("Automatic "+name+" result", result.Display+"\n"+shorten(result.LLMResult, 6000))
 		target.Failed = target.Failed || result.Failed
@@ -144,6 +144,28 @@ func (p *Processor) runChecks(ctx tools.Context, calls []llm.ToolCall, results [
 		args, _ := json.Marshal(map[string]any{"command": command, "timeout": 120})
 		report("run_tests", tools.Run(ctx, "run_tests", args))
 	}
+}
+
+// Only explicitly authorized automatic checks show diagnostic excerpts.
+// Other shell results keep the existing transcript policy.
+func checkDisplay(result types.ToolResult) string {
+	var info struct{ Command, CWD, Stdout, Stderr string }
+	if !result.Failed || json.Unmarshal([]byte(result.LLMResult), &info) != nil || info.Command == "" {
+		return result.Display
+	}
+	clean := func(s string) string { return shorten(security.SanitizeLine(security.Redact(s)), 240) }
+	msg := fmt.Sprintf("%s · %q in %q. Review before retrying.", result.Display, clean(info.Command), clean(info.CWD))
+	count := 0
+	for line := range strings.SplitSeq(info.Stderr+"\n"+info.Stdout, "\n") {
+		if text := clean(line); text != "" {
+			msg += fmt.Sprintf("\nCheck output · %q", text)
+			count++
+			if count == 3 {
+				break
+			}
+		}
+	}
+	return msg
 }
 
 func (p *Processor) EditCheckpoint(arg string) string {
