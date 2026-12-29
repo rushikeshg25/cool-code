@@ -248,6 +248,22 @@ See the [previous README](README-v1.md) for [earlier releases](README-v1.md#chan
 
 <!-- The release workflow extracts notes under a heading of the form ### X.Y.Z: Title. -->
 
+### 2.7.0: Clearer approvals, safer mode switching and better errors (2026-12-29)
+
+- Use `/permissions` to see which commands and edits need approval. The
+  terminal shows the current policy, confirms declines and cancels pending
+  approvals when you press **Ctrl+C**.
+- Ask and Plan now offer only read-only actions. Switch mode, model or
+  effort between turns. Local commands stay out of queued prompts.
+- Use `/effort default` to restore the provider default. The terminal flags
+  adapters that do not send the selected effort level.
+- Keep the mode visible in narrow terminals and read long messages as the
+  task sidebar and edit previews open and close.
+- See clearer test results and recovery steps for blocked commands, missing
+  tools, rate limits, rejected requests and empty provider streams.
+- Get more focused responses that report what changed, which tests ran and
+  what remains unverified.
+
 ### 2.6.0: Searchable chats, live tool progress and edit previews (2026-12-29)
 
 - Search saved chats in the current directory with `/sessions <query>`.
