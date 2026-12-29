@@ -113,9 +113,9 @@ func postJSON(ctx context.Context, url string, headers map[string]string, body a
 		resp, err := httpClient.Do(req)
 		if err != nil {
 			if ctx.Err() != nil {
-				return err
+				return ctx.Err()
 			}
-			lastErr = &httpError{err: errors.New("provider request failed")}
+			lastErr = &httpError{err: errors.New("Could not reach the provider. Check the configured endpoint and network connection.")}
 			continue
 		}
 		data, _ := io.ReadAll(io.LimitReader(resp.Body, maxResponseBytes+1))
@@ -200,9 +200,9 @@ func streamSSE(ctx context.Context, url string, headers map[string]string, body 
 		resp, err := httpClient.Do(req)
 		if err != nil {
 			if ctx.Err() != nil {
-				return err
+				return ctx.Err()
 			}
-			lastErr = &httpError{err: errors.New("provider request failed")}
+			lastErr = &httpError{err: errors.New("Could not reach the provider. Check the configured endpoint and network connection.")}
 			continue
 		}
 		if resp.StatusCode < 200 || resp.StatusCode >= 300 {
@@ -269,9 +269,33 @@ func httpStatusError(status int, data []byte) error {
 			message = value
 		}
 	}
-	message = truncateErr(message)
-	if message == "" {
-		return fmt.Errorf("provider request failed: HTTP %d", status)
+	message = security.SanitizeLine(truncateErr(message))
+	summary := "Provider request failed"
+	if status > 0 {
+		summary += fmt.Sprintf(" (HTTP %d)", status)
 	}
-	return fmt.Errorf("provider request failed: HTTP %d: %s", status, message)
+	if message != "" {
+		summary += " · " + message
+	}
+	var hint string
+	switch {
+	case (status == 400 || status == 422) && strings.Contains(strings.ToLower(message), "effort"):
+		hint = "Try /effort default or select a model that supports this level."
+	case status == 401:
+		hint = "Check the provider key or reconnect with /connect."
+	case status == 403:
+		hint = "Check that your account has access to this model."
+	case status == 404:
+		hint = "Check the endpoint and the selected model."
+	case status == 413:
+		hint = "Shorten the prompt or use /compact to reduce the conversation."
+	case status == 429:
+		hint = "Wait before retrying and check your provider quota."
+	case status >= 500:
+		hint = "The provider returned a server error. Please try again later."
+	}
+	if hint != "" {
+		summary += "\n" + hint
+	}
+	return errors.New(summary)
 }

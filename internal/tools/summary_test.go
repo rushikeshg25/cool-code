@@ -10,6 +10,7 @@ func TestCommandSummaries(t *testing.T) {
 		res  shellResult
 		want string
 	}{
+		{shellResult{exitCode: 1, stdout: "--- FAIL: TestKnown (0.00s)\n    --- FAIL: TestKnown/nested (0.00s)\n--- FAIL: TestHits (0.00s)\nprivate output"}, "exit 1 · 2 failing Go tests"},
 		{shellResult{exitCode: 127, stderr: "private output"}, "check the command name and PATH"},
 		{shellResult{exitCode: 126}, "check execute permissions"},
 		{shellResult{success: true, stderr: "Ran 1 test in 0.02s\nOK"}, "1 test run"},

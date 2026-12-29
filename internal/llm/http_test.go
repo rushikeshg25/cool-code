@@ -100,3 +100,24 @@ func TestHTTPErrorRedactsSecretsAndEndpoint(t *testing.T) {
 		t.Fatalf("sensitive error details leaked: %v", err)
 	}
 }
+
+func TestProviderErrorGuidance(t *testing.T) {
+	for _, tc := range []struct {
+		code         int
+		detail, want string
+	}{
+		{400, "Unsupported reasoning_effort", "/effort default"},
+		{401, "", "/connect"},
+		{403, "", "access"},
+		{404, "", "model"},
+		{413, "", "/compact"},
+		{429, "", "quota"},
+		{503, "", "try again"},
+		{0, "Upstream unavailable", "Upstream unavailable"},
+	} {
+		got := httpStatusError(tc.code, []byte(`{"error":{"message":"`+tc.detail+`"}}`)).Error()
+		if !strings.Contains(got, tc.want) || strings.Contains(got, "HTTP 0") {
+			t.Errorf("%d: %s", tc.code, got)
+		}
+	}
+}
