@@ -28,7 +28,7 @@ or run a single prompt from a script.
 ## Quickstart
 
 This is the **dev branch**. It adds [CLI proxy support](#cli-proxy) and
-[usage logs](#dev-token-metering) to Cool-Code 2.6.0. The
+[usage logs](#dev-token-metering) to Cool-Code 2.7.0. The
 [stable downloads](https://github.com/rushikeshg25/cool-code/releases/latest)
 use separate provider settings.
 
@@ -242,7 +242,7 @@ Build the current source with [Go 1.27.5 or newer](go.mod) and Make.
 ```sh
 git clone --branch dev https://github.com/rushikeshg25/cool-code.git
 cd cool-code
-make build VERSION=2.6.0-dev.1
+make build VERSION=2.7.0-dev.1
 ./cool-code --version
 make test
 make vet
@@ -269,6 +269,23 @@ and [verification](docs/harness-reliability.md) for tool behavior and examples.
 See the [previous README](README-v1.md) for [earlier releases](README-v1.md#changelog).
 
 <!-- The release workflow extracts notes under a heading of the form ### X.Y.Z: Title. -->
+
+### 2.7.0-dev.1: Clearer approvals, safer mode switching and better errors (2026-12-29)
+
+- Keep CLI proxy model selection, separate credentials and `/usage` on dev.
+- Use `/permissions` to see which commands and edits need approval. The
+  terminal shows the current policy, confirms declines and cancels pending
+  approvals when you press **Ctrl+C**.
+- Ask and Plan now offer only read-only actions. Switch mode, model or
+  effort between turns. Local commands stay out of queued prompts.
+- Use `/effort default` to restore the provider default. The terminal flags
+  adapters that do not send the selected effort level.
+- Keep the mode visible in narrow terminals and read long messages as the
+  task sidebar and edit previews open and close.
+- See clearer test results and recovery steps for blocked commands, missing
+  tools, rate limits, rejected requests and empty provider streams.
+- Get more focused responses that report what changed, which tests ran and
+  what remains unverified.
 
 ### 2.6.0-dev.1: Searchable chats, live tools and CLI proxy support (2026-12-29)
 
