@@ -8,6 +8,29 @@ import (
 	"testing"
 )
 
+func TestEditPreviewPreservesTailAndRedactsCredentials(t *testing.T) {
+	body := strings.Repeat("界", 200) + "\npassword=sample-secret\nvisible end"
+	for _, name := range []string{"edit_file", "new_file"} {
+		args, _ := json.Marshal(map[string]any{
+			"filePath": "/example.go", "content": body, "oldString": "old", "newString": body, "expected_replacements": 2,
+		})
+		got := EditPreview(name, args)
+		if !strings.Contains(got, "+ visible end") || strings.Contains(got, "sample-secret") || !strings.Contains(got, "[REDACTED]") {
+			t.Errorf("%s preview lost the end or exposed a credential", name)
+		}
+		if name == "edit_file" && !strings.Contains(got, "2 replacements") {
+			t.Error("preview did not disclose repeated replacements")
+		}
+	}
+}
+
+func TestEditPreviewMarksTrailingNewlineWithoutAnExtraAddition(t *testing.T) {
+	args, _ := json.Marshal(map[string]string{"filePath": "/a.go", "content": "first\nlast\n"})
+	if got := EditPreview("new_file", args); !strings.HasSuffix(got, "\n+ first\n+ last ⏎") {
+		t.Fatalf("unexpected preview %q", got)
+	}
+}
+
 func TestApplyPatchMultipleFiles(t *testing.T) {
 	root := t.TempDir()
 	a := filepath.Join(root, "a.go")

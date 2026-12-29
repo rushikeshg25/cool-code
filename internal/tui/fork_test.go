@@ -25,9 +25,7 @@ func TestForkPreservesOriginalAndSwitchesChat(t *testing.T) {
 		t.Fatal("fork lost state")
 	}
 	m.proc.Restore([]llm.Message{{Role: llm.RoleUser, Text: "Child only"}}, "summary", nil, types.ModeAsk)
-	m.sessionList = []session.Data{*original}
-	m.sessionIdx = 0
-	m.resumeSelectedSession()
+	m.resumeSession(original.ID)
 	if m.sessionID != parent {
 		t.Fatal("could not return to original")
 	}
@@ -82,9 +80,7 @@ func TestReturningToEmptyParentClearsChildState(t *testing.T) {
 	if _, err := m.proc.AddDir(extra); err != nil {
 		t.Fatal(err)
 	}
-	m.sessionList = []session.Data{*original}
-	m.sessionIdx = 0
-	m.resumeSelectedSession()
+	m.resumeSession(original.ID)
 	messages, _, pins, _, _ := m.proc.Snapshot()
 	if len(messages) != 0 || len(pins) != 0 || len(m.proc.ExtraDirs()) != 0 {
 		t.Fatalf("child state leaked: messages=%d pins=%d roots=%d", len(messages), len(pins), len(m.proc.ExtraDirs()))

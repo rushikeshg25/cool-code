@@ -15,14 +15,15 @@ import (
 
 type pickerItem struct{ label, description, value, provider string }
 type selectionPicker struct {
-	kind     string
-	items    []pickerItem
-	filtered []int
-	selected int
-	query    string
-	loading  bool
-	cancel   context.CancelFunc
-	frame    int
+	kind      string
+	items     []pickerItem
+	filtered  []int
+	selected  int
+	query     string
+	searching bool // In session search, digits are input instead of shortcuts.
+	loading   bool
+	cancel    context.CancelFunc
+	frame     int
 }
 type catalogMsg struct {
 	generation int
@@ -141,7 +142,11 @@ func (p *selectionPicker) filter() {
 	p.selected = 0
 	query := strings.ToLower(p.query)
 	for i, item := range p.items {
-		if strings.Contains(strings.ToLower(item.label+" "+item.description), query) {
+		detail := item.description
+		if p.kind == "session" {
+			detail = item.value
+		}
+		if query == "" || strings.Contains(strings.ToLower(item.label+" "+detail), query) {
 			p.filtered = append(p.filtered, i)
 		}
 	}
@@ -149,35 +154,50 @@ func (p *selectionPicker) filter() {
 func (m *model) handlePickerKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	p := m.picker
 	n := len(p.filtered)
-	switch msg.String() {
-	case "esc", "ctrl+c":
+	if p.kind == "session" && !p.searching && !msg.Paste {
+		key := msg.String()
+		if key == "/" {
+			p.searching = true
+			return m, nil
+		}
+		if len(key) == 1 && key[0] >= '1' && key[0] <= '9' && int(key[0]-'1') < n {
+			p.selected = int(key[0] - '1')
+			msg = tea.KeyMsg{Type: tea.KeyEnter}
+		}
+	}
+	switch msg.Type {
+	case tea.KeyEsc, tea.KeyCtrlC:
 		m.closePicker()
 		return m, nil
-	case "up":
+	case tea.KeyUp:
 		if n > 0 {
 			p.selected = (p.selected + n - 1) % n
 		}
-	case "down":
+	case tea.KeyDown:
 		if n > 0 {
 			p.selected = (p.selected + 1) % n
 		}
-	case "pgup":
+	case tea.KeyPgUp:
 		p.selected = maxInt(0, p.selected-m.menuLimit())
-	case "pgdown":
+	case tea.KeyPgDown:
 		if n > 0 {
 			p.selected = minInt(n-1, p.selected+m.menuLimit())
 		}
-	case "home":
+	case tea.KeyHome:
 		p.selected = 0
-	case "end":
+	case tea.KeyEnd:
 		if n > 0 {
 			p.selected = n - 1
 		}
-	case "enter":
+	case tea.KeyEnter:
 		if p.loading || n == 0 {
 			return m, nil
 		}
 		item := p.items[p.filtered[p.selected]]
+		if p.kind == "session" {
+			m.closePicker()
+			return m.resumeSession(item.value)
+		}
 		var err error
 		if p.kind == "effort" {
 			err = m.setEffort(item.value)
@@ -199,15 +219,25 @@ func (m *model) handlePickerKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		m.closePicker()
-	case "backspace", "ctrl+h":
+	case tea.KeyCtrlU:
+		if p.query != "" {
+			p.query = ""
+			p.filter()
+		}
+	case tea.KeyBackspace, tea.KeyCtrlH:
 		r := []rune(p.query)
 		if len(r) > 0 {
 			p.query = string(r[:len(r)-1])
 			p.filter()
 		}
-	default:
-		if msg.Type == tea.KeyRunes && p.kind == "model" {
-			p.query += security.SanitizeLine(string(msg.Runes))
+	case tea.KeyRunes, tea.KeySpace:
+		if p.kind != "effort" && !msg.Alt {
+			p.searching = true
+			if msg.String() == " " {
+				p.query += " "
+			} else {
+				p.query += security.SanitizeLine(string(msg.Runes))
+			}
 			p.filter()
 		}
 	}
@@ -215,6 +245,9 @@ func (m *model) handlePickerKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 }
 func (m *model) renderPicker() string {
 	p := m.picker
+	if p.kind == "session" {
+		return m.renderSessionPicker()
+	}
 	title := "Select Model"
 	if p.kind == "effort" {
 		title = "Select Reasoning Effort"

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -26,9 +27,11 @@ func scanCmd() *cobra.Command {
 			if !refresh && cfg.ScanCache() {
 				if raw, err := readScanCache(rootDir); err == nil {
 					var cached project.Scan
-					if json.Unmarshal(raw, &cached) == nil {
-						printScan(cached, asJSON)
-						return nil
+					if json.Unmarshal(raw, &cached) == nil && cached.RootDir == rootDir {
+						if _, err := time.Parse(time.RFC3339, cached.Timestamp); err == nil {
+							printScan(cached, asJSON)
+							return nil
+						}
 					}
 				}
 			}
@@ -77,7 +80,7 @@ func yesno(b bool) string {
 	return "no"
 }
 
-const scanCacheName = ".coolcode.scan.json"
+const scanCacheName = project.ScanCacheName
 
 func readScanCache(rootDir string) ([]byte, error) {
 	root, err := os.OpenRoot(rootDir)

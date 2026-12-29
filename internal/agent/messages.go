@@ -1,5 +1,14 @@
 package agent
 
+import (
+	"encoding/json"
+	"path/filepath"
+	"strings"
+
+	"github.com/rushikeshg25/cool-code/internal/llm"
+	"github.com/rushikeshg25/cool-code/internal/security"
+)
+
 // waitingLabel is what the activity line says while a request is in flight.
 //
 // This used to pick at random from a list of flavour text: "Consulting the
@@ -13,6 +22,11 @@ var toolLabels = map[string]string{
 	"read_file":               "Reading file",
 	"open_file_at":            "Reading file",
 	"edit_file":               "Editing file",
+	"apply_patch":             "Applying patch",
+	"validate_patch":          "Checking patch",
+	"background_process":      "Managing background process",
+	"browser":                 "Using browser",
+	"question":                "Waiting for input",
 	"new_file":                "Creating file",
 	"rename_file":             "Renaming file",
 	"list_recent_files":       "Listing recent files",
@@ -34,6 +48,29 @@ var toolLabels = map[string]string{
 	"use_skill":               "Loading skill",
 	"web_fetch":               "Fetching page",
 	"web_search":              "Searching the web",
+}
+
+// Expose only file targets. Commands and search strings may contain secrets.
+func liveToolLabel(root string, call llm.ToolCall) string {
+	label := strings.TrimSuffix(toolStatus(call.Name), "…")
+	var path string
+	switch call.Name {
+	case "read_file", "open_file_at", "format_file":
+		var a struct{ AbsolutePath string }
+		_ = json.Unmarshal(call.Arguments, &a)
+		path = a.AbsolutePath
+	case "edit_file", "new_file", "git_diff":
+		var a struct{ FilePath string }
+		_ = json.Unmarshal(call.Arguments, &a)
+		path = a.FilePath
+	}
+	if path == "" {
+		return label
+	}
+	if rel, err := filepath.Rel(root, path); err == nil && filepath.IsLocal(rel) {
+		path = rel
+	}
+	return label + "  " + security.SanitizeLine(security.Redact(path))
 }
 
 func toolStatus(name string) string {

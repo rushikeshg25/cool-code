@@ -45,32 +45,46 @@ var globTool = Tool{
 			}
 			limit = *a.Limit
 		}
-		fsys := os.DirFS(ctx.RootDir)
-		matches, err := doublestar.Glob(fsys, a.Pattern)
+		root, err := os.OpenRoot(ctx.RootDir)
+		if err != nil {
+			return fail("Glob failed", err.Error())
+		}
+		defer root.Close()
+		fsys := globFS{root.FS(), []string{"**/node_modules/**", "node_modules/**"}}
+		matches, err := doublestar.Glob(fsys, a.Pattern, doublestar.WithNoFollow(), doublestar.WithNoHidden())
 		if err != nil {
 			return fail("Invalid pattern", err.Error())
 		}
+		base, err := canonicalPath(ctx.RootDir)
+		if err != nil {
+			return fail("Glob failed", err.Error())
+		}
+		excluded := func(rel string) bool {
+			return hasDotComponent(rel) || matchesAny(rel, fsys.ignores) || (ctx.GitIgnore != nil && ctx.GitIgnore(rel))
+		}
 		var out []string
 		for _, rel := range matches {
-			if matchesAny(rel, []string{"**/node_modules/**", "node_modules/**"}) {
+			if excluded(rel) {
 				continue
 			}
-			// glob went straight to doublestar rather than through globFiles,
-			// so "**/.git/**" listed the repository's git directory, whose
-			// config commonly holds a remote URL with an embedded token.
-			if hasDotComponent(rel) {
+			info, err := root.Stat(filepath.FromSlash(rel))
+			if err != nil || !info.Mode().IsRegular() {
 				continue
 			}
-			if ctx.GitIgnore != nil && ctx.GitIgnore(rel) {
-				continue
-			}
+			// Literal glob prefixes and individual files can still be symlinks.
+			// Apply the same exclusions to the alias and its target.
 			abs := filepath.Join(ctx.RootDir, rel)
-			if BlockedPath(abs, ctx.Config) != "" {
+			target, reason := ResolveReadPath(abs, ctx)
+			if reason != "" {
 				continue
 			}
-			if info, err := os.Stat(abs); err == nil && !info.IsDir() {
-				out = append(out, abs)
+			if target != abs || base != ctx.RootDir {
+				actual, err := filepath.Rel(base, target)
+				if err != nil || !filepath.IsLocal(actual) || excluded(filepath.ToSlash(actual)) {
+					continue
+				}
 			}
+			out = append(out, abs)
 		}
 		sort.Strings(out)
 		total := len(out)
@@ -151,13 +165,20 @@ var grepTool = Tool{
 		if searchPath == "" {
 			searchPath = ctx.RootDir
 		}
-		if reason := EnsureAbsoluteWithinRoots(searchPath, ctx.Roots()); reason != "" {
+		resolved, reason := ResolveReadPath(searchPath, ctx)
+		if reason != "" {
 			return fail("Search blocked", reason)
 		}
-		if info, err := os.Stat(searchPath); err == nil && !info.IsDir() {
-			if reason := ValidateReadPath(searchPath, ctx); reason != "" {
-				return fail("Search blocked", reason)
+		root, err := canonicalPath(ctx.RootDir)
+		if err != nil {
+			return fail("Search blocked", err.Error())
+		}
+		ignored := func(base, path string) bool {
+			if ctx.GitIgnore == nil {
+				return false
 			}
+			rel, err := filepath.Rel(base, path)
+			return err == nil && ctx.GitIgnore(rel)
 		}
 		var matches []string
 		truncated := false
@@ -165,44 +186,60 @@ var grepTool = Tool{
 			if truncated || ctx.Context().Err() != nil {
 				return
 			}
-			if ValidateReadPath(file, ctx) != "" {
+			canonical, reason := ResolveReadPath(file, ctx)
+			if reason != "" || ignored(ctx.RootDir, file) || ((file != canonical || root != ctx.RootDir) && ignored(root, canonical)) {
 				return
 			}
-			if rel, err := filepath.Rel(ctx.RootDir, file); err == nil && ctx.GitIgnore != nil && ctx.GitIgnore(rel) {
+			info, err := os.Stat(canonical)
+			if err != nil || !info.Mode().IsRegular() || info.Size() > maxGrepFileSize {
 				return
 			}
-			info, err := os.Stat(file)
-			if err != nil || info.Size() > maxGrepFileSize {
-				return
-			}
-			raw, err := os.ReadFile(file)
+			raw, err := os.ReadFile(canonical)
 			if err != nil || isBinary(raw) {
 				return
 			}
-			for i, line := range strings.Split(string(raw), "\n") {
-				if re.MatchString(line) {
+			lineNo := 0
+			for data := range bytes.Lines(raw) {
+				lineNo++
+				if ctx.Context().Err() != nil {
+					return
+				}
+				if len(data) > 0 && data[len(data)-1] == '\n' {
+					data = bytes.TrimSuffix(data[:len(data)-1], []byte{'\r'})
+				}
+				if re.Match(data) {
 					if len(matches) == limit {
 						truncated = true
 						return
 					}
-					line = security.Redact(line)
+					line := security.Redact(string(data))
 					preview := truncateRunes(line, 1000)
 					if len(preview) < len(line) {
 						preview += " [line truncated]"
 					}
-					matches = append(matches, file+":"+itoa(i+1)+": "+preview)
+					matches = append(matches, file+":"+itoa(lineNo)+": "+preview)
 				}
 			}
 		}
-		info, err := os.Stat(searchPath)
+		info, err := os.Stat(resolved)
 		if err != nil {
 			return fail("Error while searching", "Error reading path: "+err.Error())
 		}
 		if info.IsDir() {
-			walkFiles(searchPath, func(path string, _ os.DirEntry) {
+			walkFiles(ctx.Context(), resolved, func(path string) bool {
 				if includeRe == nil || includeRe.MatchString(filepath.Base(path)) {
+					// Preserve the requested spelling for guardrails and displayed results.
+					if searchPath != resolved {
+						rel, err := filepath.Rel(resolved, path)
+						if err != nil {
+							return true
+						}
+						sep := string(filepath.Separator)
+						path = strings.TrimSuffix(searchPath, sep) + sep + rel
+					}
 					search(path)
 				}
+				return !truncated
 			})
 		} else {
 			if includeRe == nil || includeRe.MatchString(filepath.Base(searchPath)) {

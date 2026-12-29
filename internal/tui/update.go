@@ -57,6 +57,9 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.vp.Height = l.transcriptHeight
 		}
 		if widthChanged {
+			if m.edit != nil {
+				m.edit.wrap(m.width)
+			}
 			m.rerenderHistory()
 		}
 		m.syncViewport()
@@ -84,7 +87,17 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.finishStream(string(msg))
 		return m, nil
 
+	case toolStartMsg:
+		m.tools.total = msg.total
+		m.tools.running = append(m.tools.running, msg)
+		return m, nil
+
+	case toolFinishMsg:
+		m.tools.finish(msg)
+		return m, nil
+
 	case toolMsg:
+		m.tools = toolProgress{}
 		m.appendToolResult(msg.display, msg.failed)
 		return m, nil
 
@@ -105,6 +118,9 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.confirmMsg = msg.message
 		m.confirmResp = msg.resp
 		m.confirmOff = 0
+		if msg.preview != "" {
+			m.edit = newEditReview(msg.preview, m.width)
+		}
 		return m, nil
 
 	case doneMsg:
@@ -139,6 +155,7 @@ func (m *model) handleDone(msg doneMsg) (tea.Model, tea.Cmd) {
 	m.processing = false
 	m.status = ""
 	m.turnStart = time.Time{}
+	m.tools = toolProgress{}
 	m.ti.Placeholder = "Ask, plan, or build something…"
 	m.cancelTurn = nil
 	m.subagents = nil
@@ -201,20 +218,43 @@ func (m *model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	}
 	// Confirmation overlay takes priority.
 	if m.confirmMsg != "" {
+		if msg.Paste {
+			return m, nil
+		}
 		switch strings.ToLower(msg.String()) {
-		case "y", "enter":
+		case "y":
 			m.respondConfirm(true)
+		case "enter":
+			if msg.Type == tea.KeyEnter {
+				m.respondConfirm(true)
+			}
 		case "n", "esc":
 			m.respondConfirm(false)
+		case "tab", "shift+tab":
+			if m.edit != nil && len(m.edit.files) > 1 {
+				step := 1
+				if msg.Type == tea.KeyShiftTab {
+					step = -1
+				}
+				n := len(m.edit.files)
+				m.edit.file = (m.edit.file + n + step) % n
+				m.edit.wrap(m.width)
+				m.confirmOff = 0
+			}
+		case "home":
+			m.confirmOff = 0
+		case "end":
+			m.confirmOff = len(m.confirmLines())
 		case "up":
 			m.confirmOff = maxInt(0, m.confirmOff-1)
 		case "down":
 			m.confirmOff++
 		case "pgup":
-			m.confirmOff = maxInt(0, m.confirmOff-maxInt(3, m.height/2))
+			m.confirmOff -= m.confirmLimit()
 		case "pgdown":
-			m.confirmOff += maxInt(3, m.height/2)
+			m.confirmOff += m.confirmLimit()
 		}
+		m.clampConfirmOffset()
 		return m, nil
 	}
 
@@ -241,11 +281,6 @@ func (m *model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m.handleConnectMenu(msg)
 	}
 
-	// Session picker (/sessions).
-	if m.sessionMenu {
-		return m.handleSessionMenu(msg)
-	}
-
 	switch msg.Type {
 	case tea.KeyCtrlC:
 		if m.processing {
@@ -264,7 +299,10 @@ func (m *model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.mode = next
 		return m, nil
 	case tea.KeyTab:
-		if len(m.suggestions) > 0 {
+		if m.showStart() && m.proc.Connected() {
+			m.setInput(starterPrompt(m.mode))
+			m.ti.CursorEnd()
+		} else if len(m.suggestions) > 0 {
 			if m.suggestMode == suggestFile {
 				m.applyFileSuggestion()
 			} else {
@@ -405,36 +443,12 @@ func (m *model) handleConnectMenu(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-func (m *model) handleSessionMenu(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
-	n := len(m.sessionList)
-	switch msg.String() {
-	case "up":
-		m.sessionIdx = (m.sessionIdx + n - 1) % n
-	case "down":
-		m.sessionIdx = (m.sessionIdx + 1) % n
-	case "esc":
-		m.sessionMenu = false
-	case "enter":
-		return m.resumeSelectedSession()
-	default:
-		// Number keys 1-9 jump to and select a session.
-		if len(msg.String()) == 1 && msg.String()[0] >= '1' && msg.String()[0] <= '9' {
-			if idx := int(msg.String()[0] - '1'); idx < n {
-				m.sessionIdx = idx
-				return m.resumeSelectedSession()
-			}
-		}
-	}
-	return m, nil
-}
-
-// resumeSelectedSession restores the highlighted session into the processor and
-// rebuilds the visible transcript, matching a startup --resume.
-func (m *model) resumeSelectedSession() (tea.Model, tea.Cmd) {
-	m.sessionMenu = false
-	data := session.Load(m.sessionList[m.sessionIdx].ID)
-	if data == nil {
-		m.appendSystem("Could not load that session.")
+// resumeSession reloads the selected file and checks its project again before
+// restoring the conversation and any extra directory grants.
+func (m *model) resumeSession(id string) (tea.Model, tea.Cmd) {
+	data, err := session.Resolve(m.rootDir, id)
+	if err != nil {
+		m.appendError(err.Error())
 		return m, nil
 	}
 	if data.ID == m.sessionID {
@@ -460,6 +474,7 @@ func (m *model) resumeSelectedSession() (tea.Model, tea.Cmd) {
 	m.history = nil
 	m.invalidatePrefix()
 	m.streamIdx = -1
+	m.followOutput = true
 	m.repopulateTranscript()
 	short := data.ID
 	if len(short) > 8 {
@@ -478,11 +493,11 @@ func (m *model) selectConnectOption() (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 	m.connectFor = m.connectIdx
-	m.keyInput.Reset()
 	m.keyInput.Placeholder = "paste API key"
 	if opt.provider == "cliproxy" {
 		m.keyInput.Placeholder = "paste existing CLI proxy client key"
 	}
+	m.keyInput.Reset()
 	return m, m.keyInput.Focus()
 }
 
@@ -491,6 +506,7 @@ func (m *model) handleConnectKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case tea.KeyEsc:
 		m.connectFor = -1
 		m.keyInput.Blur()
+		m.keyInput.Reset()
 		m.appendSystem("Connect cancelled.")
 		return m, nil
 	case tea.KeyEnter:
@@ -515,7 +531,9 @@ func (m *model) handleConnectKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			m.appendSystem("Key stored, but provider setup failed: " + err.Error())
 			return m, nil
 		}
-		m.appendSystem("Connected " + opt.provider + " - model " + cfg.LLM.Model + ". Key stored in " + creds.Path() + ".")
+		if !m.showStart() {
+			m.appendSystem("Connected " + opt.provider + " - model " + cfg.LLM.Model + ". Key stored in " + creds.Path() + ".")
+		}
 		return m, nil
 	}
 	var cmd tea.Cmd
@@ -529,6 +547,7 @@ func (m *model) respondConfirm(v bool) {
 		m.confirmResp = nil
 	}
 	m.confirmMsg = ""
+	m.edit = nil
 }
 
 func (m *model) refreshSuggestions() {
@@ -577,6 +596,11 @@ func (m *model) applyFileSuggestion() {
 
 func (m *model) submit() (tea.Model, tea.Cmd) {
 	value := strings.TrimSpace(m.ti.Value())
+	// Keep the draft in the composer through setup. Connecting must never
+	// submit it to a newly chosen provider without a second Enter.
+	if !m.processing && !m.proc.Connected() && !strings.HasPrefix(value, "/") {
+		return m.dispatchCommand("/connect")
+	}
 	m.ti.Reset()
 	m.ti.SetHeight(1)
 	m.suggestions = nil
@@ -589,14 +613,11 @@ func (m *model) submit() (tea.Model, tea.Cmd) {
 	}
 	m.inputHist = append(m.inputHist, value)
 	m.histIdx = len(m.inputHist)
-	if fields := strings.Fields(value); len(fields) > 0 && strings.EqualFold(fields[0], "/fork") {
-		return m.forkSession()
-	}
-	if fields := strings.Fields(value); len(fields) > 0 && strings.EqualFold(fields[0], "/btw") {
-		return m.openAside(strings.TrimSpace(strings.TrimPrefix(value, fields[0])))
-	}
-	if fields := strings.Fields(value); len(fields) > 0 && (strings.EqualFold(fields[0], "/yolo") || strings.EqualFold(fields[0], "/tasks") || strings.EqualFold(fields[0], "/send") || strings.EqualFold(fields[0], "/usage")) {
-		return m.dispatchCommand(value)
+	if fields := strings.Fields(value); len(fields) > 0 {
+		switch strings.ToLower(fields[0]) {
+		case "/fork", "/btw", "/yolo", "/tasks", "/send", "/sessions", "/usage":
+			return m.dispatchCommand(value)
+		}
 	}
 	if m.processing {
 		m.proc.EnqueueMessage(value)

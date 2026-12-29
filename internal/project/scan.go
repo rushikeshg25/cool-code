@@ -8,6 +8,9 @@ import (
 	"time"
 )
 
+// ScanCacheName identifies generated scan output, excluded from language counts.
+const ScanCacheName = ".coolcode.scan.json"
+
 // Scan is a summary of the project's shape.
 type Scan struct {
 	RootDir     string   `json:"rootDir"`
@@ -30,6 +33,7 @@ var commonEntrypoints = []string{
 }
 
 var frameworkMap = map[string][]string{
+	"Astro":    {"astro"},
 	"NextJS":   {"next"},
 	"React":    {"react", "react-dom"},
 	"Vue":      {"vue"},
@@ -53,15 +57,25 @@ var extLangMap = map[string]string{
 
 // ScanProject inspects rootDir for entrypoints, frameworks, scripts, languages.
 func ScanProject(rootDir string) Scan {
+	scan := Scan{RootDir: rootDir, Timestamp: time.Now().UTC().Format(time.RFC3339)}
+	root, err := os.OpenRoot(rootDir)
+	if err != nil {
+		return scan
+	}
+	defer root.Close()
+	isFile := func(name string) bool {
+		info, err := root.Stat(name)
+		return err == nil && info.Mode().IsRegular()
+	}
 	var entrypoints []string
 	for _, rel := range commonEntrypoints {
-		if _, err := os.Stat(filepath.Join(rootDir, rel)); err == nil {
+		if isFile(rel) {
 			entrypoints = append(entrypoints, rel)
 		}
 	}
 
 	var scripts, frameworks []string
-	if pkg := readPackageJSON(rootDir); pkg != nil {
+	if pkg := readPackageJSON(root); pkg != nil {
 		for name := range pkg.Scripts {
 			scripts = append(scripts, name)
 		}
@@ -76,28 +90,20 @@ func ScanProject(rootDir string) Scan {
 		frameworks = detectFrameworks(deps)
 	}
 
-	exists := func(name string) bool {
-		_, err := os.Stat(filepath.Join(rootDir, name))
-		return err == nil
-	}
-
 	frameworkSet := map[string]bool{}
 	for _, f := range frameworks {
 		frameworkSet[f] = true
 	}
 
-	return Scan{
-		RootDir:     rootDir,
-		Timestamp:   time.Now().UTC().Format(time.RFC3339),
-		Entrypoints: entrypoints,
-		Frameworks:  frameworks,
-		Scripts:     scripts,
-		Languages:   detectLanguages(rootDir),
-		HasTsConfig: exists("tsconfig.json"),
-		HasReadme:   exists("README.md"),
-		IsNextJS:    frameworkSet["NextJS"] || exists("next.config.js") || exists("next.config.mjs"),
-		IsAstro:     frameworkSet["Astro"] || exists("astro.config.mjs"),
-	}
+	scan.Entrypoints = entrypoints
+	scan.Frameworks = frameworks
+	scan.Scripts = scripts
+	scan.Languages = detectLanguages(rootDir)
+	scan.HasTsConfig = isFile("tsconfig.json")
+	scan.HasReadme = isFile("README.md")
+	scan.IsNextJS = frameworkSet["NextJS"] || isFile("next.config.js") || isFile("next.config.mjs") || isFile("next.config.ts")
+	scan.IsAstro = frameworkSet["Astro"] || isFile("astro.config.mjs") || isFile("astro.config.js") || isFile("astro.config.ts")
+	return scan
 }
 
 type packageJSON struct {
@@ -106,8 +112,12 @@ type packageJSON struct {
 	DevDependencies map[string]string `json:"devDependencies"`
 }
 
-func readPackageJSON(rootDir string) *packageJSON {
-	raw, err := os.ReadFile(filepath.Join(rootDir, "package.json"))
+func readPackageJSON(root *os.Root) *packageJSON {
+	info, err := root.Stat("package.json")
+	if err != nil || !info.Mode().IsRegular() {
+		return nil
+	}
+	raw, err := root.ReadFile("package.json")
 	if err != nil {
 		return nil
 	}
@@ -142,6 +152,9 @@ func detectLanguages(rootDir string) []string {
 			if d.Name() == "node_modules" || d.Name() == ".git" {
 				return filepath.SkipDir
 			}
+			return nil
+		}
+		if d.Name() == ScanCacheName {
 			return nil
 		}
 		if lang, ok := extLangMap[filepath.Ext(path)]; ok {

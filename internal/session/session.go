@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 
 	"github.com/google/uuid"
 )
@@ -31,7 +32,7 @@ func dir() string {
 }
 
 func pathFor(id string) (string, bool) {
-	if _, err := uuid.Parse(id); err != nil {
+	if err := uuid.Validate(id); err != nil {
 		return "", false
 	}
 	return filepath.Join(dir(), id+".json"), true
@@ -91,14 +92,42 @@ func Load(id string) *Data {
 		return nil
 	}
 	var data Data
-	if err := json.Unmarshal(raw, &data); err != nil {
+	if err := json.Unmarshal(raw, &data); err != nil || data.ID != id {
 		return nil
 	}
 	return &data
 }
 
+// Resolve accepts the full ID or the eight-character ID shown in the UI.
+// A session can restore /add-dir grants, so scope both lookups to this project.
+func Resolve(cwd, id string) (*Data, error) {
+	if len(id) == 8 {
+		matches := list(cwd, strings.ToLower(id))
+		switch len(matches) {
+		case 0:
+			return nil, errors.New("no matching session in this directory. Use /sessions to find a saved chat")
+		case 1:
+			return &matches[0], nil
+		default:
+			return nil, errors.New("multiple sessions match this ID. Use the full ID or select a chat in /sessions")
+		}
+	}
+	data := Load(id)
+	if data == nil {
+		return nil, errors.New("cannot load session. Use a full ID or the 8-character ID shown in /sessions")
+	}
+	if !sameDir(data.Cwd, cwd) {
+		return nil, errors.New("session belongs to a different directory. Resume it from its original directory")
+	}
+	return data, nil
+}
+
 // List returns sessions recorded for cwd, newest first.
 func List(cwd string) []Data {
+	return list(cwd, "")
+}
+
+func list(cwd, prefix string) []Data {
 	if !safeSessionDir() {
 		return nil
 	}
@@ -108,19 +137,14 @@ func List(cwd string) []Data {
 	}
 	var out []Data
 	for _, e := range entries {
-		if filepath.Ext(e.Name()) != ".json" || e.Type()&os.ModeSymlink != 0 || !e.Type().IsRegular() {
+		id, ok := strings.CutSuffix(e.Name(), ".json")
+		if !ok || !strings.HasPrefix(strings.ToLower(id), prefix) {
 			continue
 		}
-		raw, err := os.ReadFile(filepath.Join(dir(), e.Name()))
-		if err != nil {
-			continue
-		}
-		var data Data
-		if err := json.Unmarshal(raw, &data); err != nil {
-			continue
-		}
-		if data.Cwd == cwd {
-			out = append(out, data)
+		// Keep automatic --continue scoped to the recorded directory spelling.
+		// Only an explicit resume can resolve a symlink alias.
+		if data := Load(id); data != nil && (data.Cwd == cwd || (prefix != "" && sameDir(data.Cwd, cwd))) {
+			out = append(out, *data)
 		}
 	}
 	sort.Slice(out, func(i, j int) bool {
@@ -145,4 +169,21 @@ func Latest(cwd string) *Data {
 		return nil
 	}
 	return &list[0]
+}
+
+// sameDir reports whether two directory paths refer to the same place, after
+// resolving symlinks so /tmp and /private/tmp compare equal.
+func sameDir(a, b string) bool {
+	if a == "" || b == "" {
+		return false
+	}
+	if a == b {
+		return true
+	}
+	ra, errA := filepath.EvalSymlinks(a)
+	rb, errB := filepath.EvalSymlinks(b)
+	if errA != nil || errB != nil {
+		return false
+	}
+	return ra == rb
 }

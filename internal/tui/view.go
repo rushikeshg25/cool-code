@@ -37,6 +37,9 @@ func (m *model) View() string {
 	}
 
 	body := m.vp.View()
+	if m.showStart() {
+		body = m.renderStart(l)
+	}
 	if l.showSidebar {
 		return m.joinSidebar(body, l) + "\n" + footer
 	}
@@ -183,7 +186,7 @@ func (m *model) footer() string {
 }
 
 func (m *model) hasOverlay() bool {
-	return m.aside != nil || m.question != nil || m.picker != nil || m.confirmMsg != "" || m.connectFor >= 0 || m.connectMenu || m.sessionMenu || m.planMenu
+	return m.aside != nil || m.question != nil || m.picker != nil || m.confirmMsg != "" || m.connectFor >= 0 || m.connectMenu || m.planMenu
 }
 
 func (m *model) renderTasks() string {
@@ -275,12 +278,10 @@ func (m *model) renderInputRegion() string {
 		return lipgloss.JoinVertical(lipgloss.Left,
 			menuTitle.Render(truncate("Connect "+connectOptions[m.connectFor].provider, m.width)),
 			keyFieldStyle.Width(maxInt(12, m.width-2)).Render(m.keyInput.View()),
-			faintStyle.Render(truncate("Enter save  ·  Esc cancel", m.width)),
+			faintStyle.Render(truncate("Enter save  ·  Esc cancel  ·  ~/.coolcode/credentials-dev.json", m.width)),
 		)
 	case m.connectMenu:
 		return m.renderConnectMenu()
-	case m.sessionMenu:
-		return m.renderSessionMenu()
 	case m.planMenu:
 		return m.renderPlanMenu()
 	default:
@@ -305,13 +306,18 @@ func (m *model) renderActivity() string {
 		label += " " + elapsed
 	}
 	// spinner.Dot's frames already end in a space, so do not add another.
-	line := m.sp.View() + activityStyle.Render(label) + faintStyle.Render("  ·  Esc cancel")
-	lines := []string{m.truncateToWidth(line)}
+	var lines []string
+	if len(m.tools.running) > 0 && m.status != "Cancelling…" {
+		lines = m.liveToolLines()
+	} else {
+		line := m.sp.View() + activityStyle.Render(label) + faintStyle.Render("  ·  Esc cancel")
+		lines = []string{m.truncateToWidth(line)}
+	}
 
 	// The sidebar lists the running agents when it is showing, so repeating
 	// them here would draw each one twice.
 	if computeLayout(m.width, m.height, 0, m.hasOverlay(), m.hasSidebarContent()).showSidebar {
-		return lines[0]
+		return strings.Join(lines, "\n")
 	}
 	for i, sub := range m.subagents {
 		if sub == "" || len(lines) > 3 {
@@ -332,6 +338,8 @@ func (m *model) renderComposer() string {
 	hint := "Enter send  ·  Ctrl+Enter newline  ·  / commands  ·  @ files"
 	if m.processing {
 		hint = "Enter queue follow-up  ·  Ctrl+Enter newline  ·  Esc cancel"
+	} else if !m.proc.Connected() && !strings.HasPrefix(m.ti.Value(), "/") {
+		hint = "Enter connect  ·  / commands  ·  Ctrl+J newline"
 	}
 	return box + "\n" + ansi.Truncate(faintStyle.Render(hint), maxInt(1, m.width), "…")
 }
@@ -370,6 +378,9 @@ func (m *model) renderSuggestions() string {
 // The text quotes a model-supplied command, so escapes are stripped before it
 // can redraw over what the user is being asked to approve.
 func (m *model) confirmLines() []string {
+	if m.edit != nil {
+		return m.edit.rows
+	}
 	wrapped := ansi.Wrap(security.SanitizeTerminal(m.confirmMsg), maxInt(20, m.width-4), " /")
 	return strings.Split(wrapped, "\n")
 }
@@ -402,13 +413,17 @@ func (m *model) renderConfirmation() string {
 	limit := m.confirmLimit()
 	offset := minInt(m.confirmOff, maxInt(0, len(lines)-limit))
 	end := minInt(len(lines), offset+limit)
-	preview := colorizeDiff(strings.Join(lines[offset:end], "\n"))
+	title := confirmTitle.Render("⚠ Confirmation required")
+	preview := strings.Join(lines[offset:end], "\n")
 	hint := "Y/Enter approve  ·  N decline  ·  Esc dismiss"
-	if len(lines) > limit {
+	if m.edit != nil {
+		title, hint = m.edit.controls(m.width, offset, end)
+		preview = colorizeDiff(preview)
+	} else if len(lines) > limit {
 		hint = fmt.Sprintf("↑/↓ scroll %d-%d/%d  ·  %s", offset+1, end, len(lines), hint)
 	}
 	return lipgloss.JoinVertical(lipgloss.Left,
-		confirmTitle.Render("⚠ Confirmation required"),
+		m.truncateToWidth(title),
 		confirmBox.Width(maxInt(12, m.width-2)).Render(preview),
 		faintStyle.Render(truncate(hint, m.width)),
 	)
@@ -426,28 +441,6 @@ func (m *model) renderConnectMenu() string {
 		lines = append(lines, ansi.Truncate(line, maxInt(1, m.width), "…"))
 	}
 	lines = append(lines, m.truncateToWidth(faintStyle.Render("↑/↓ navigate  ·  Enter select  ·  Esc cancel")))
-	return strings.Join(lines, "\n")
-}
-
-func (m *model) renderSessionMenu() string {
-	n := len(m.sessionList)
-	start, end := visibleWindow(n, m.sessionIdx, m.menuLimit())
-	lines := []string{m.truncateToWidth(menuTitle.Render("Resume a session"))}
-	for i := start; i < end; i++ {
-		sess := m.sessionList[i]
-		short := sess.ID
-		if len(short) > 8 {
-			short = short[:8]
-		}
-		label := fmt.Sprintf("%d. %s  %s  %d msgs", i+1, short, sess.UpdatedAt, sess.MessageCount)
-		if i == m.sessionIdx {
-			label = menuSel.Render("› " + label)
-		} else {
-			label = menuNorm.Render("  " + label)
-		}
-		lines = append(lines, ansi.Truncate(label, maxInt(1, m.width), "…"))
-	}
-	lines = append(lines, m.truncateToWidth(faintStyle.Render("↑/↓ navigate  ·  Enter resume  ·  Esc cancel")))
 	return strings.Join(lines, "\n")
 }
 
@@ -493,10 +486,12 @@ func colorizeDiff(s string) string {
 	lines := strings.Split(s, "\n")
 	for i, line := range lines {
 		switch {
-		case strings.HasPrefix(line, "- "):
+		case strings.HasPrefix(line, "-"):
 			lines[i] = lipgloss.NewStyle().Foreground(danger).Render(line)
-		case strings.HasPrefix(line, "+ "):
+		case strings.HasPrefix(line, "+"):
 			lines[i] = lipgloss.NewStyle().Foreground(success).Render(line)
+		case strings.HasPrefix(line, "@@"):
+			lines[i] = suggestSel.Render(line)
 		}
 	}
 	return strings.Join(lines, "\n")
