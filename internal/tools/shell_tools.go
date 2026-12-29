@@ -54,8 +54,9 @@ var runTestsTool = Tool{
 	Description: "Runs project tests. Auto-detects Go, Rust, Python, or Node when no command is provided.",
 	Mutating:    true,
 	Schema: obj(map[string]any{
-		"command": strProp("Optional command to run tests."),
-		"timeout": numProp("Optional timeout in seconds (default 30, maximum 1800)."),
+		"command":       strProp("Optional command to run tests."),
+		"finishSummary": strProp("Optional final answer if this last test and an operator-configured independent check succeed. Omit if any other steps remain."),
+		"timeout":       numProp("Optional timeout in seconds (default 30, maximum 1800)."),
 	}),
 	Execute: func(ctx Context, args json.RawMessage) types.ToolResult {
 		var a struct {

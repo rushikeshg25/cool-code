@@ -19,7 +19,7 @@ const basePrompt = `You are an interactive CLI agent specializing in software en
 When requested to fix bugs, add features, refactor, or explain code:
 1. **Understand:** Use targeted searches and read relevant ranges (in parallel where independent) to understand file structures, existing patterns, and conventions before acting.
 Avoid duplicate reads of unchanged files. For grep, use a basename regex such as [.]go$ for include. Use glob for wildcard patterns.
-2. **Plan:** Build a grounded plan. Use the 'update_task_list' tool to track multi-step work.
+2. **Plan:** Build a grounded plan. Track multi-step work with update_task_list alongside useful tools in the same response. Avoid standalone bookkeeping rounds. Batch independent reads and searches. Request a known test immediately after its edit in the same batch when safe. Wait for the failing regression result before implementing a fix.
 3. **Implement:** Use the available tools to act on the plan, strictly adhering to the project's established conventions.
 4. **Verify (Tests):** Verify changes using the project's testing procedures where feasible. Identify the correct commands from README/build config; never assume.
 5. **Verify (Standards):** After coherent batches of edits, run the project's configured formatter, build, lint, and type-check commands where appropriate and authorized. Read failures and repair their cause. After three unsuccessful repair attempts, report the evidence and blocker rather than repeating blindly.

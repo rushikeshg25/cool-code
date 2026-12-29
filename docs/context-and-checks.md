@@ -28,3 +28,17 @@ Large projects receive a bounded directory overview, ranked path matches from re
 - `/checks gopls /absolute/path/to/gopls` enables diagnostics on touched Go files via an installed, trusted Go language server. It runs without a shell. The CLI never installs a language server. A zero exit with diagnostics still reports issues.
 - `/checks` shows the active checks. `/checks off` clears them. Failed automatic checks show the command, directory and up to three lines of redacted output. Review the failure and any side effects before retrying. Checks begin disabled, require Agent mode and reset when permissions, working scope, mode or session changes. Configuration from a cloned project cannot enable them.
 - `/checkpoint` previews the latest successful batch of edit_file, new_file and apply_patch operations. `/checkpoint restore` explicitly requests reversal in Agent mode. The CLI rechecks paths and file contents. It refuses conflicting writes. `/checkpoint forget` drops the in-memory record. This covers up to 4 MiB of before and after content and expires on restart. Shell operations, other tools, directories and external effects are outside its scope.
+
+### Verify a fix before accepting it
+
+In Agent mode, run `/checks verify go test -count=1 ./path/to/package` with a command you trust. For an independent check, choose tests the agent won't edit. The command runs at the project root after the agent finishes a turn with structured edits, before the final answer appears. A failed check withholds the proposed success message and shows the failure. Use `/checks off` to disable automatic checks.
+
+Without a final check, the answer reports whether a test command succeeded after the most recent structured edit. A failed test remains unresolved until the same command passes or a new edit starts a fresh round of checks. Exit status alone cannot establish test coverage or correctness. Changes made through arbitrary shell commands are outside the structured edit tracker.
+
+The agent gets suggestions for boundary cases, combinations and conflicting matches based on the request. These are prompts for selecting tests. If the only remaining action is a final `run_tests`, the model can provide a conditional `finishSummary`. The CLI can skip a further model request when the tests and configured final check pass and no user follow-up is waiting.
+
+### Repeat a test with permission
+
+At an eligible test prompt, press **Y** to allow once or **S** to approve that exact command, project root and timeout for this session. A repeated command can execute changed project code. Choose **S** only in a trusted checkout. Explicit ask or deny rules for tests or shell commands prevent session grants. The permission display distinguishes mixed edit rules from the global default.
+
+Use `/permissions` to inspect grants and `/permissions clear-tests` to revoke them. Changes to mode, permissions, workspace scope or session clear approvals. Consecutive matching successful tool rows can share a count in the terminal. Individual results remain in the conversation history.

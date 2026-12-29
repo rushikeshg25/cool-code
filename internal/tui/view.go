@@ -27,7 +27,7 @@ func (m *model) View() string {
 	// scroll offset is clamped before anything is drawn.
 	m.clampConfirmOffset()
 	footer := m.footer()
-	l := computeLayout(m.width, m.height, lipgloss.Height(footer), m.hasOverlay(), m.hasSidebarContent())
+	l := computeLayout(m.width, m.height, lipgloss.Height(footer), m.hasOverlay() && m.confirmMsg == "", m.hasSidebarContent())
 	columnChanged := l.transcriptWidth != m.layout.transcriptWidth
 	m.layout = l
 
@@ -178,7 +178,7 @@ func (m *model) renderSidebar(l layout) string {
 // footer is the bottom stack: activity, an optional task summary when there is
 // no sidebar to hold it, session metadata, then the overlay or composer.
 func (m *model) footer() string {
-	l := computeLayout(m.width, m.height, 0, m.hasOverlay(), m.hasSidebarContent())
+	l := computeLayout(m.width, m.height, 0, m.hasOverlay() && m.confirmMsg == "", m.hasSidebarContent())
 	sections := make([]string, 0, 4)
 	if !m.hasOverlay() && (m.processing || m.status != "") {
 		sections = append(sections, m.renderActivity())
@@ -334,7 +334,7 @@ func (m *model) renderActivity() string {
 
 	// The sidebar lists the running agents when it is showing, so repeating
 	// them here would draw each one twice.
-	if computeLayout(m.width, m.height, 0, m.hasOverlay(), m.hasSidebarContent()).showSidebar {
+	if computeLayout(m.width, m.height, 0, m.hasOverlay() && m.confirmMsg == "", m.hasSidebarContent()).showSidebar {
 		return strings.Join(lines, "\n")
 	}
 	for i, sub := range m.subagents {
@@ -436,6 +436,12 @@ func (m *model) renderConfirmation() string {
 	hint := "Y/Enter allow once  ·  N/Esc decline  ·  Ctrl+C cancel turn"
 	if m.width < 60 {
 		hint = "Y allow once · N/Esc decline"
+	}
+	if m.rememberTest != nil {
+		hint = "Y once · S session · N decline"
+		if m.width >= 64 {
+			hint = "Y/Enter once · S exact test for session · N/Esc decline"
+		}
 	}
 	if m.edit != nil {
 		title, hint = m.edit.controls(m.width, offset, end)

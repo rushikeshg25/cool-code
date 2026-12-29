@@ -28,11 +28,14 @@ func acquire(ctx context.Context, slots chan struct{}) bool {
 }
 
 // Session controls can only be changed through the operator UI between turns.
-type checkOptions struct{ test, gopls string }
+type checkOptions struct{ test, gopls, verify string }
 
 func (p *Processor) ResetSessionControls() {
 	p.stopDetailedTrace()
 	p.rules = nil
+	p.mu.Lock()
+	p.testGrants = nil
+	p.mu.Unlock()
 	p.edits = nil
 	p.checks = checkOptions{}
 	p.ctxMgr.mu.Lock()
@@ -41,6 +44,12 @@ func (p *Processor) ResetSessionControls() {
 }
 
 func (p *Processor) Permissions(args []string) string {
+	if len(args) == 1 && args[0] == "clear-tests" {
+		p.mu.Lock()
+		p.testGrants = nil
+		p.mu.Unlock()
+		return "Session test approvals cleared. Use /checks off to stop automatic checks."
+	}
 	if len(args) > 0 {
 		if len(args) != 2 {
 			return "Usage: /permissions ask|deny|reset TOOL"
@@ -61,13 +70,16 @@ func (p *Processor) Permissions(args []string) string {
 			return "Usage: /permissions ask|deny|reset TOOL"
 		}
 		p.checks = checkOptions{}
+		p.mu.Lock()
+		p.testGrants = nil
+		p.mu.Unlock()
 	}
 	var lines []string
 	for name, action := range p.rules {
 		lines = append(lines, name+" · "+action)
 	}
 	sort.Strings(lines)
-	return fmt.Sprintf("Session rules · %d available tools · /permissions ask|deny|reset TOOL\n%s", len(p.availableTools()), strings.Join(lines, "\n"))
+	return fmt.Sprintf("Session rules · %d available tools · /permissions ask|deny|reset TOOL\n%s", len(p.availableTools()), strings.Join(lines, "\n")) + p.grantDetails()
 }
 
 func (p *Processor) Checks(value string) string {
@@ -85,11 +97,15 @@ func (p *Processor) Checks(value string) string {
 			return "Supply a single explicit command without secrets."
 		}
 		switch kind {
-		case "test":
+		case "test", "verify":
 			if p.rules["run_tests"] != "" || p.rules["shell_command"] != "" {
 				return "Session rules prevent automatic test execution."
 			}
-			p.checks.test = command
+			if kind == "verify" {
+				p.checks.verify = command
+			} else {
+				p.checks.test = command
+			}
 		case "gopls":
 			info, err := os.Lstat(command)
 			if !filepath.IsAbs(command) || err != nil || !info.Mode().IsRegular() || info.Mode()&0111 == 0 || tools.EnsureAbsoluteWithinRoot(command, p.rootDir) == "" {
@@ -100,16 +116,16 @@ func (p *Processor) Checks(value string) string {
 			}
 			p.checks.gopls = command
 		default:
-			return "Usage: /checks test COMMAND, /checks gopls ABSOLUTE_PATH or /checks off"
+			return "Usage: /checks verify COMMAND, /checks test COMMAND, /checks gopls ABSOLUTE_PATH or /checks off"
 		}
 	}
 	if p.checks == (checkOptions{}) {
-		return "Automatic checks off. /checks test COMMAND or /checks gopls ABSOLUTE_PATH authorizes a check after each edit batch in this session."
+		return "Automatic checks off. /checks verify COMMAND runs before completion. /checks test COMMAND or /checks gopls ABSOLUTE_PATH authorizes a check after each edit batch in this session."
 	}
-	return fmt.Sprintf("After each edit batch in %q · tests %q · gopls %q · /checks off", p.rootDir, p.checks.test, p.checks.gopls)
+	return fmt.Sprintf("After each edit batch in %q · tests %q · gopls %q · before completion %q · /checks off", p.rootDir, p.checks.test, p.checks.gopls, p.checks.verify)
 }
 
-func (p *Processor) runChecks(ctx tools.Context, calls []llm.ToolCall, results []*types.ToolResult, r Reporter) {
+func (p *Processor) runChecks(ctx tools.Context, calls []llm.ToolCall, results []*types.ToolResult, r Reporter, v *turnChecks) {
 	if p.Mode() != types.ModeAgent || p.checks == (checkOptions{}) {
 		return
 	}
@@ -123,6 +139,7 @@ func (p *Processor) runChecks(ctx tools.Context, calls []llm.ToolCall, results [
 		return
 	}
 	report := func(name string, result types.ToolResult) {
+		v.observe(name, result)
 		if r != nil {
 			r.Tool(name, checkDisplay(result), result.Failed)
 		}
@@ -137,12 +154,11 @@ func (p *Processor) runChecks(ctx tools.Context, calls []llm.ToolCall, results [
 			report("gopls", result)
 		}
 	}
-	if command := p.checks.test; command != "" && ctx.Context().Err() == nil {
+	if command := p.checks.test; command != "" && command != v.lastTest && ctx.Context().Err() == nil {
 		if r != nil {
 			r.Status("Running approved tests…")
 		}
-		args, _ := json.Marshal(map[string]any{"command": command, "timeout": 120})
-		report("run_tests", tools.Run(ctx, "run_tests", args))
+		report("run_tests", runTestCommand(ctx, command))
 	}
 }
 

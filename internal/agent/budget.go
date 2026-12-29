@@ -129,6 +129,7 @@ func (p *Processor) nextRequest(ctx context.Context, reporter Reporter, recovery
 	var req llm.Request
 	for pass := 0; ; pass++ {
 		sys, msgs := p.ctxMgr.requestContext()
+		sys += p.testGuidance(msgs)
 		req = llm.Request{System: sys, Messages: msgs, Tools: defs, Temperature: p.cfg.LLM.Temperature}
 		size := trimReads(&req, target)
 		if size <= target && !recovery {
@@ -162,6 +163,7 @@ func (p *Processor) nextRequest(ctx context.Context, reporter Reporter, recovery
 
 func (p *Processor) BudgetDetails() string {
 	sys, msgs := p.ctxMgr.requestContext()
+	sys += p.testGuidance(msgs)
 	defs := p.availableTools()
 	req := llm.Request{System: sys, Messages: msgs, Tools: defs}
 	n := requestSize(req)
