@@ -129,9 +129,6 @@ func runInteractive(flags rootFlags) error {
 	if flags.yolo {
 		notices = append(notices, "YOLO enabled: action and edit approval prompts are skipped for this run.")
 	}
-	if !proc.Connected() {
-		notices = append(notices, fmt.Sprintf("Run /connect to choose an API-key provider.\nProvider setup: %v", proc.SetupError()))
-	}
 	// A repository cannot be allowed to set these, but discarding them in
 	// silence misleads whoever wrote the file into thinking they took effect.
 	if ignored := config.IgnoredProjectKeys(rootDir, cfg); len(ignored) > 0 {
@@ -165,6 +162,11 @@ func runInteractive(flags rootFlags) error {
 		notices = append(notices, fmt.Sprintf("Resumed session %s (%d messages).", short, restoreFrom.MessageCount))
 	}
 
+	// Empty chats show setup in the start screen. Keep the diagnostic when
+	// notices or a restored transcript occupy that space.
+	if !proc.Connected() && len(notices) > 0 {
+		notices = append(notices, fmt.Sprintf("Run /connect to choose a provider. %v", proc.SetupError()))
+	}
 	return tui.Run(tui.RunOptions{
 		Processor: proc,
 		RootDir:   rootDir,

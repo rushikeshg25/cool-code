@@ -55,9 +55,12 @@ Start a read-only session for your first question.
 cool-code --mode ask
 ```
 
-1. Type `/connect`, choose a [provider](#providers) and enter its API key.
+1. If you need to connect, press **Enter** or type `/connect`, choose a [provider](#providers) and enter its API key. If you already typed a question, it stays in the composer until you send it.
 2. Use `/model` to choose a model that supports tool calls.
 3. Ask **“Where does this project parse user input? Show the entry point and the test that covers it.”**
+
+On the start screen, **Shift+Tab** changes modes. Once connected, press
+**Tab** to insert the example for that mode. Edit it before pressing **Enter**.
 
 Cool-Code sends your prompt and the context it reads to your provider.
 Review the [trust model](SECURITY.md#trust-model) before opening sensitive code.
@@ -82,6 +85,13 @@ an edit preview is available, set this preference before starting a session.
 cool-code config set features.confirmEdits true
 ```
 
+For a proposed edit, new file or patch, use **↑/↓** or **PgUp/PgDn** to
+scroll and **Home/End** to jump to either end. In a multi-file patch,
+**Tab** and **Shift+Tab** cycle through files. **Y** or **Enter** approves
+the entire change. **N** or **Esc** declines it. The preview shows the
+proposed text with common credentials redacted. A file deletion shows the
+target path.
+
 Arbitrary shell commands, project code execution and Git commits require
 approval by default. Review the command and its working directory before
 approving. See the [security policy](SECURITY.md) for limits and reporting.
@@ -91,6 +101,10 @@ approving. See the [security policy](SECURITY.md) for limits and reporting.
 Type `/` to open the command palette and **Tab** to complete an entry.
 Use **Alt+Enter** or **Ctrl+J** for a new line. Press **Esc** or **Ctrl+C**
 during a turn to cancel it.
+
+While tools run, the terminal shows active operations, elapsed time and
+file paths for file tools. For a batch, it shows how many tools have finished
+and how many failed. The final transcript lists results in request order.
 
 | Goal | Commands |
 | --- | --- |

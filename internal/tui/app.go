@@ -42,6 +42,7 @@ type doneMsg struct {
 }
 type confirmReqMsg struct {
 	message string
+	preview string
 	resp    chan bool
 }
 
@@ -63,13 +64,13 @@ func (b *bridge) Tasks(list *types.TaskList) { b.prog.Send(tasksMsg{list}) }
 func (b *bridge) Subagents(lines []string)   { b.prog.Send(subagentsMsg{lines}) }
 
 func (b *bridge) confirm(message string) bool {
-	ch := make(chan bool, 1)
-	b.prog.Send(confirmReqMsg{message: message, resp: ch})
-	return <-ch
+	return b.confirmEdit(message, "")
 }
 
 func (b *bridge) confirmEdit(message, preview string) bool {
-	return b.confirm(message + "\n" + preview)
+	ch := make(chan bool, 1)
+	b.prog.Send(confirmReqMsg{message: message, preview: preview, resp: ch})
+	return <-ch
 }
 
 var planOptions = []string{
@@ -101,6 +102,7 @@ type model struct {
 	histIdx         int
 	processing      bool
 	turnStart       time.Time // when the current turn began, for the elapsed figure
+	tools           toolProgress
 	status          string
 	mode            types.AgentMode
 	tasks           *types.TaskList
@@ -116,6 +118,7 @@ type model struct {
 	confirmMsg  string
 	confirmResp chan bool
 	confirmOff  int
+	edit        *editReview
 
 	planMenu bool
 	planIdx  int

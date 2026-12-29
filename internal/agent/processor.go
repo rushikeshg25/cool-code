@@ -32,6 +32,13 @@ type Reporter interface {
 	Subagents(lines []string)               // live subagent status lines; nil clears them
 }
 
+// Live events are optional and can arrive from parallel workers. The usual
+// Tool callbacks still report final results in the model's original order.
+type liveReporter interface {
+	ToolStarted(index, total int, label string)
+	ToolFinished(index int, failed bool)
+}
+
 // Options configure a Processor.
 type Options struct {
 	Mode           types.AgentMode
@@ -159,9 +166,7 @@ func (p *Processor) ProcessQuery(ctx context.Context, query string, reporter Rep
 		return "", errors.New("no API key configured - run /connect to set one up")
 	}
 	p.ctxMgr.addUser(query)
-	if reporter != nil {
-		reporter.Status(waitingLabel())
-	}
+	live, _ := reporter.(liveReporter)
 	// Whatever way this turn ends, never leave a tool call without a result:
 	// providers reject histories with dangling tool_use blocks.
 	defer p.ctxMgr.closeOpenToolCalls("[Turn interrupted before this tool ran]")
@@ -172,6 +177,9 @@ func (p *Processor) ProcessQuery(ctx context.Context, query string, reporter Rep
 			return finalText, err
 		}
 		p.deliverQueued(reporter)
+		if reporter != nil {
+			reporter.Status(waitingLabel())
+		}
 		req := llm.Request{
 			System:      p.ctxMgr.buildSystem(),
 			Messages:    p.ctxMgr.window(),
@@ -263,6 +271,20 @@ func (p *Processor) ProcessQuery(ctx context.Context, query string, reporter Rep
 			}
 		}
 
+		// Count only approved calls. Subagents have their own live display.
+		startTool := func(i int) {
+			if live != nil {
+				live.ToolStarted(i, len(readIdx)+len(mutIdx), liveToolLabel(p.rootDir, resp.ToolCalls[i]))
+			}
+		}
+		finishTool := func(i int, result types.ToolResult) {
+			results[i] = &result
+			executed[i] = true
+			if live != nil {
+				live.ToolFinished(i, result.Failed)
+			}
+		}
+
 		// Read-only calls and subagents run concurrently under one WaitGroup;
 		// each worker writes only results[i].
 		if len(readIdx)+len(spawnIdx) > 0 {
@@ -278,11 +300,11 @@ func (p *Processor) ProcessQuery(ctx context.Context, query string, reporter Rep
 			}
 			var wg sync.WaitGroup
 			for _, i := range readIdx {
+				startTool(i)
 				wg.Add(1)
 				go func(i int, call llm.ToolCall) {
 					defer wg.Done()
-					r := tools.RunReadOnly(toolCtx, call.Name, call.Arguments)
-					results[i] = &r
+					finishTool(i, tools.RunReadOnly(toolCtx, call.Name, call.Arguments))
 				}(i, resp.ToolCalls[i])
 			}
 			if len(spawnIdx) > 0 {
@@ -324,9 +346,6 @@ func (p *Processor) ProcessQuery(ctx context.Context, query string, reporter Rep
 			if len(spawnIdx) > 0 && reporter != nil {
 				reporter.Subagents(nil)
 			}
-			for _, i := range readIdx {
-				executed[i] = true
-			}
 			for _, i := range spawnIdx {
 				executed[i] = true
 			}
@@ -343,9 +362,8 @@ func (p *Processor) ProcessQuery(ctx context.Context, query string, reporter Rep
 			if reporter != nil {
 				reporter.Status(toolStatus(call.Name))
 			}
-			r := tools.Run(toolCtx, call.Name, call.Arguments)
-			results[i] = &r
-			executed[i] = true
+			startTool(i)
+			finishTool(i, tools.Run(toolCtx, call.Name, call.Arguments))
 			if structuralTools[call.Name] {
 				treeDirty = true
 			}
@@ -361,7 +379,7 @@ func (p *Processor) ProcessQuery(ctx context.Context, query string, reporter Rep
 			results[i].LLMResult = security.Redact(results[i].LLMResult)
 			p.ctxMgr.addToolResult(call, results[i].LLMResult)
 			if executed[i] && reporter != nil {
-				reporter.Tool(call.Name, results[i].Display, results[i].Failed)
+				reporter.Tool(call.Name, security.Redact(results[i].Display), results[i].Failed)
 			}
 		}
 
@@ -385,7 +403,6 @@ func (p *Processor) ProcessQuery(ctx context.Context, query string, reporter Rep
 // gate applies danger + edit confirmation. Returns (declined, message).
 func (p *Processor) gate(call llm.ToolCall) (bool, string) {
 	reason := tools.DangerReason(call.Name, call.Arguments)
-	preview := tools.EditPreview(call.Name, call.Arguments)
 	if reason != "" && !p.allowDangerous && !p.YOLO() {
 		if p.confirm == nil {
 			return true, "Action requires approval, but no approval handler is available. No user decision was received."
@@ -394,7 +411,11 @@ func (p *Processor) gate(call llm.ToolCall) (bool, string) {
 			return true, "User declined to run a potentially dangerous tool."
 		}
 	}
-	if preview != "" && p.confirmEdits && !p.YOLO() {
+	if p.confirmEdits && !p.YOLO() {
+		preview := tools.EditPreview(call.Name, call.Arguments)
+		if preview == "" {
+			return false, ""
+		}
 		if p.confirmEdit == nil {
 			return true, "Edit requires approval, but no approval handler is available. No user decision was received."
 		}

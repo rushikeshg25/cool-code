@@ -159,19 +159,18 @@ func DangerReason(name string, args json.RawMessage) string {
 // EditPreview returns a diff-style preview for edit-like tools, or "". Removed
 // lines are prefixed "- " and added lines "+ " so the UI can colorize them.
 func EditPreview(name string, args json.RawMessage) string {
-	truncate := func(s string) string {
-		s = security.Redact(s)
-		if len(s) > 400 {
-			return s[:400] + "\n... (truncated)"
-		}
-		return s
-	}
+	// The approval UI scrolls the full proposal. Never cut off a change at
+	// a byte limit or split a credential before redaction.
 	prefixLines := func(s, prefix string) string {
-		lines := strings.Split(truncate(s), "\n")
-		for i, l := range lines {
-			lines[i] = prefix + l
+		if s == "" {
+			return ""
 		}
-		return strings.Join(lines, "\n")
+		// Show the final line break without counting it as an extra change.
+		text, newline := strings.CutSuffix(security.Redact(s), "\n")
+		if newline {
+			text = strings.TrimSuffix(text, "\r") + " ⏎"
+		}
+		return prefix + strings.ReplaceAll(text, "\n", "\n"+prefix)
 	}
 	switch name {
 	case "apply_patch":
@@ -185,16 +184,21 @@ func EditPreview(name string, args json.RawMessage) string {
 			FilePath  string `json:"filePath"`
 			OldString string `json:"oldString"`
 			NewString string `json:"newString"`
+			Expected  int    `json:"expected_replacements"`
 		}
 		_ = json.Unmarshal(args, &a)
-		return "File: " + a.FilePath + "\n" + prefixLines(a.OldString, "- ") + "\n" + prefixLines(a.NewString, "+ ")
+		header := "Edit file: " + strconv.Quote(security.Redact(a.FilePath))
+		if a.Expected > 1 {
+			header += fmt.Sprintf(" (%d replacements)", a.Expected)
+		}
+		return header + "\n" + prefixLines(a.OldString, "- ") + "\n" + prefixLines(a.NewString, "+ ")
 	case "new_file":
 		var a struct {
 			FilePath string `json:"filePath"`
 			Content  string `json:"content"`
 		}
 		_ = json.Unmarshal(args, &a)
-		return "File: " + a.FilePath + "\n" + prefixLines(a.Content, "+ ")
+		return "New file: " + strconv.Quote(security.Redact(a.FilePath)) + "\n" + prefixLines(a.Content, "+ ")
 	}
 	return ""
 }

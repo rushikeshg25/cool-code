@@ -57,6 +57,9 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.vp.Height = l.transcriptHeight
 		}
 		if widthChanged {
+			if m.edit != nil {
+				m.edit.wrap(m.width)
+			}
 			m.rerenderHistory()
 		}
 		m.syncViewport()
@@ -84,7 +87,17 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.finishStream(string(msg))
 		return m, nil
 
+	case toolStartMsg:
+		m.tools.total = msg.total
+		m.tools.running = append(m.tools.running, msg)
+		return m, nil
+
+	case toolFinishMsg:
+		m.tools.finish(msg)
+		return m, nil
+
 	case toolMsg:
+		m.tools = toolProgress{}
 		m.appendToolResult(msg.display, msg.failed)
 		return m, nil
 
@@ -105,6 +118,9 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.confirmMsg = msg.message
 		m.confirmResp = msg.resp
 		m.confirmOff = 0
+		if msg.preview != "" {
+			m.edit = newEditReview(msg.preview, m.width)
+		}
 		return m, nil
 
 	case doneMsg:
@@ -139,6 +155,7 @@ func (m *model) handleDone(msg doneMsg) (tea.Model, tea.Cmd) {
 	m.processing = false
 	m.status = ""
 	m.turnStart = time.Time{}
+	m.tools = toolProgress{}
 	m.ti.Placeholder = "Ask, plan, or build something…"
 	m.cancelTurn = nil
 	m.subagents = nil
@@ -201,20 +218,43 @@ func (m *model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	}
 	// Confirmation overlay takes priority.
 	if m.confirmMsg != "" {
+		if msg.Paste {
+			return m, nil
+		}
 		switch strings.ToLower(msg.String()) {
-		case "y", "enter":
+		case "y":
 			m.respondConfirm(true)
+		case "enter":
+			if msg.Type == tea.KeyEnter {
+				m.respondConfirm(true)
+			}
 		case "n", "esc":
 			m.respondConfirm(false)
+		case "tab", "shift+tab":
+			if m.edit != nil && len(m.edit.files) > 1 {
+				step := 1
+				if msg.Type == tea.KeyShiftTab {
+					step = -1
+				}
+				n := len(m.edit.files)
+				m.edit.file = (m.edit.file + n + step) % n
+				m.edit.wrap(m.width)
+				m.confirmOff = 0
+			}
+		case "home":
+			m.confirmOff = 0
+		case "end":
+			m.confirmOff = len(m.confirmLines())
 		case "up":
 			m.confirmOff = maxInt(0, m.confirmOff-1)
 		case "down":
 			m.confirmOff++
 		case "pgup":
-			m.confirmOff = maxInt(0, m.confirmOff-maxInt(3, m.height/2))
+			m.confirmOff -= m.confirmLimit()
 		case "pgdown":
-			m.confirmOff += maxInt(3, m.height/2)
+			m.confirmOff += m.confirmLimit()
 		}
+		m.clampConfirmOffset()
 		return m, nil
 	}
 
@@ -259,7 +299,10 @@ func (m *model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.mode = next
 		return m, nil
 	case tea.KeyTab:
-		if len(m.suggestions) > 0 {
+		if m.showStart() && m.proc.Connected() {
+			m.setInput(starterPrompt(m.mode))
+			m.ti.CursorEnd()
+		} else if len(m.suggestions) > 0 {
 			if m.suggestMode == suggestFile {
 				m.applyFileSuggestion()
 			} else {
@@ -459,6 +502,7 @@ func (m *model) handleConnectKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case tea.KeyEsc:
 		m.connectFor = -1
 		m.keyInput.Blur()
+		m.keyInput.Reset()
 		m.appendSystem("Connect cancelled.")
 		return m, nil
 	case tea.KeyEnter:
@@ -483,7 +527,9 @@ func (m *model) handleConnectKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			m.appendSystem("Key stored, but provider setup failed: " + err.Error())
 			return m, nil
 		}
-		m.appendSystem("Connected " + opt.provider + " - model " + cfg.LLM.Model + ". Key stored in " + creds.Path() + ".")
+		if !m.showStart() {
+			m.appendSystem("Connected " + opt.provider + " - model " + cfg.LLM.Model + ". Key stored in " + creds.Path() + ".")
+		}
 		return m, nil
 	}
 	var cmd tea.Cmd
@@ -497,6 +543,7 @@ func (m *model) respondConfirm(v bool) {
 		m.confirmResp = nil
 	}
 	m.confirmMsg = ""
+	m.edit = nil
 }
 
 func (m *model) refreshSuggestions() {
@@ -545,6 +592,11 @@ func (m *model) applyFileSuggestion() {
 
 func (m *model) submit() (tea.Model, tea.Cmd) {
 	value := strings.TrimSpace(m.ti.Value())
+	// Keep the draft in the composer through setup. Connecting must never
+	// submit it to a newly chosen provider without a second Enter.
+	if !m.processing && !m.proc.Connected() && !strings.HasPrefix(value, "/") {
+		return m.dispatchCommand("/connect")
+	}
 	m.ti.Reset()
 	m.ti.SetHeight(1)
 	m.suggestions = nil
