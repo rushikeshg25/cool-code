@@ -323,7 +323,7 @@ func (p *Processor) ProcessQuery(ctx context.Context, query string, reporter Rep
 				call.Arguments = prepared
 				resp.ToolCalls[i] = call
 				if declined, msg := p.gate(call); declined {
-					results[i] = &types.ToolResult{LLMResult: msg}
+					results[i] = &types.ToolResult{Failed: true, LLMResult: msg}
 				} else if tools.IsReadOnly(call.Name) {
 					readIdx = append(readIdx, i)
 				} else {

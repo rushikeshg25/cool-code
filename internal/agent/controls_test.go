@@ -102,3 +102,40 @@ func TestWorkerBounds(t *testing.T) {
 		}
 	}
 }
+
+func TestCheckResultBelongsToApprovedEdit(t *testing.T) {
+	root := t.TempDir()
+	file := filepath.Join(root, "sample.go")
+	if err := os.WriteFile(file, []byte("a"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	f := &fakeProvider{responses: []llm.Message{{Role: llm.RoleAssistant, ToolCalls: []llm.ToolCall{
+		toolCall("e1", "edit_file", map[string]any{"filePath": file, "oldString": "a", "newString": "b"}),
+		toolCall("e2", "edit_file", map[string]any{"filePath": file, "oldString": "b", "newString": "c"}),
+	}}}}
+	p := newTestProcessor(t, root, f, types.ModeAgent)
+	p.confirmEdits = true
+	approvals := 0
+	p.confirmEdit = func(string, string) bool { approvals++; return approvals == 1 }
+	p.Checks("test echo approved-only")
+	if _, err := p.ProcessQuery(context.Background(), "edit", nil); err != nil {
+		t.Fatal(err)
+	}
+	msgs := f.lastReq.Messages
+	approved, declined := msgs[len(msgs)-2], msgs[len(msgs)-1]
+	if !strings.Contains(approved.Text, "approved-only") || strings.Contains(declined.Text, "approved-only") || !declined.Failed || !strings.Contains(declined.Text, "declined") {
+		t.Fatalf("incorrect attachment: %v %v", approved, declined)
+	}
+}
+
+func TestAutomaticCheckDisplay(t *testing.T) {
+	r := types.ToolResult{Failed: true, Display: "Tests failed · exit 7", LLMResult: `{"command":"go test .","cwd":"/fixture","stderr":"\u001b[31mfile.go:1: missingName\nline two\nline three\nomit this line"}`}
+	got := checkDisplay(r)
+	if !strings.Contains(got, "file.go:1: missingName") || !strings.Contains(got, "go test .") || !strings.Contains(got, "exit 7") || strings.Contains(got, "\x1b") || strings.Contains(got, "omit this line") {
+		t.Fatal(got)
+	}
+	r.Failed = false
+	if checkDisplay(r) != r.Display {
+		t.Fatal("unexpected output for successful check")
+	}
+}

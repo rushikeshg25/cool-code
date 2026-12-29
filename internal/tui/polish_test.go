@@ -107,3 +107,17 @@ func TestCancelRejectsFurtherApprovalsInBatch(t *testing.T) {
 		t.Fatal("late approval after cancellation")
 	}
 }
+
+func TestPermissionRulesStayFixedDuringTurn(t *testing.T) {
+	m := newTestModel(t)
+	m.processing = true
+	m = typeLine(t, m, "/permissions deny read_file")
+	if strings.Contains(m.proc.Permissions(nil), "read_file · deny") {
+		t.Fatal("changed a session rule while tools could be running")
+	}
+	m.processing = false
+	m = typeLine(t, m, "/permissions deny read_file")
+	if !strings.Contains(m.proc.Permissions(nil), "read_file · deny") {
+		t.Fatal("rule missing between turns")
+	}
+}
