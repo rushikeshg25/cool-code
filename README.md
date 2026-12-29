@@ -122,7 +122,7 @@ and how many failed. The final transcript lists results in request order.
 | Check command and edit approvals | `/permissions` |
 | Adjust reasoning effort or see estimated spend when available | `/effort` and `/cost` |
 | Find a saved conversation | `/sessions` or `/sessions parser` |
-| Quit | `/exit` |
+| Quit | `/exit` (alias `/quit`) |
 
 See [context, checkpoints and automatic checks](docs/context-and-checks.md) for limits and examples.
 
@@ -257,6 +257,11 @@ and [verification](docs/harness-reliability.md) for tool behavior and examples.
 See the [previous README](README-v1.md) for [earlier releases](README-v1.md#changelog).
 
 <!-- The release workflow extracts notes under a heading of the form ### X.Y.Z: Title. -->
+
+### 2.9.1: One exit command in the menu
+
+- Show `/exit` once in autocomplete and `/help`. You can still type `/quit` to exit.
+- Keep both commands local during an active turn, including when you press **Alt+S** to send a follow-up.
 
 ### 2.9.0: Verified edits, scoped test approvals and clearer terminal feedback
 

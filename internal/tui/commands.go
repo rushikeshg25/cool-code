@@ -50,14 +50,24 @@ var commands = []slashCommand{
 	{"/install-skill", "Install a skill from a local path or git URL"},
 	{"/clear", "Clear the screen"},
 	{"/exit", "Exit the session"},
-	{"/quit", "Exit the session"},
+}
+
+// Resolve hidden aliases for both dispatch and the active-turn queue guard.
+// Only names in commands appear in help and completion.
+func commandName(token string) string {
+	name := strings.ToLower(token)
+	if name == "/quit" {
+		return "/exit"
+	}
+	return name
 }
 
 func localCommand(input string) string {
 	fields := strings.Fields(input)
 	if len(fields) > 0 && strings.HasPrefix(fields[0], "/") {
+		name := commandName(fields[0])
 		for _, c := range commands {
-			if strings.EqualFold(fields[0], c.name) {
+			if strings.EqualFold(name, c.name) {
 				return c.name
 			}
 		}
