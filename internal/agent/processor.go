@@ -87,6 +87,8 @@ type Processor struct {
 	lastUsage  llm.Usage
 	totalUsage llm.Usage // cumulative across the session, for cost
 
+	testGrants  map[testGrant]bool
+	confirmTest func(string) (bool, bool)
 	confirm     func(string) bool
 	confirmEdit func(string, string) bool
 }
@@ -209,6 +211,7 @@ func (p *Processor) ProcessQuery(ctx context.Context, query string, reporter Rep
 	defer p.ctxMgr.closeOpenToolCalls("[Turn interrupted before this tool ran]")
 
 	var finalText string
+	var checks turnChecks
 	recovering := false
 	var rejected int
 	for {
@@ -228,7 +231,7 @@ func (p *Processor) ProcessQuery(ctx context.Context, query string, reporter Rep
 		}
 		var resp llm.Message
 		streamed := false
-		if streamer, ok := p.provider.(llm.Streamer); ok && reporter != nil {
+		if streamer, ok := p.provider.(llm.Streamer); ok && reporter != nil && !checks.edited {
 			sink := newStreamSink(reporter)
 			resp, err = streamer.Stream(ctx, req, sink.write)
 			streamed = sink.flush()
@@ -254,6 +257,12 @@ func (p *Processor) ProcessQuery(ctx context.Context, query string, reporter Rep
 			p.totalUsage.Input += resp.Usage.Input
 			p.totalUsage.Output += resp.Usage.Output
 			p.mu.Unlock()
+		}
+		if len(resp.ToolCalls) == 0 {
+			resp.Text, err = p.checkedAnswer(ctx, checks, resp.Text, reporter)
+			if err != nil {
+				return "", err
+			}
 		}
 		p.ctxMgr.addAssistant(redactMessage(resp))
 
@@ -433,6 +442,18 @@ func (p *Processor) ProcessQuery(ctx context.Context, query string, reporter Rep
 			}
 			startTool(i)
 			finishTool(i, tools.Run(toolCtx, call.Name, call.Arguments))
+			// Record evidence in execution order, before automatic checks can
+			// attach a failure to the edit that triggered them.
+			switch call.Name {
+			case "edit_file", "new_file", "apply_patch":
+				if !results[i].Failed && batch.Changed() {
+					checks = turnChecks{edited: true, failed: make(map[string]bool)}
+				}
+			case "run_tests":
+				checks.observe(call.Name, *results[i])
+			case "shell_command", "lint_fix":
+				checks.tested, checks.lastTest = false, ""
+			}
 			if structuralTools[call.Name] {
 				treeDirty = true
 			}
@@ -441,7 +462,7 @@ func (p *Processor) ProcessQuery(ctx context.Context, query string, reporter Rep
 		if batch.Changed() {
 			p.edits = batch
 			if cancelErr == nil && ctx.Err() == nil {
-				p.runChecks(toolCtx, resp.ToolCalls, results, reporter)
+				p.runChecks(toolCtx, resp.ToolCalls, results, reporter, &checks)
 			}
 		}
 		// Append results in original call order so tool_call/result pairing
@@ -466,6 +487,20 @@ func (p *Processor) ProcessQuery(ctx context.Context, query string, reporter Rep
 		}
 		if cancelErr != nil {
 			return finalText, cancelErr
+		}
+		if summary := p.finishSummary(checks, resp.ToolCalls, results, executed); summary != "" {
+			finalText, err = p.checkedAnswer(ctx, checks, summary, reporter)
+			if err != nil {
+				return "", err
+			}
+			p.ctxMgr.addAssistant(llm.Message{Role: llm.RoleAssistant, Text: finalText})
+			if reporter != nil {
+				reporter.Assistant(finalText)
+			}
+			if p.deliverQueued(reporter) {
+				continue
+			}
+			break
 		}
 	}
 
@@ -494,6 +529,12 @@ func (p *Processor) gate(call llm.ToolCall) (bool, string) {
 		}
 	}
 	if reason != "" && checkAction {
+		if handled, allowed := p.testApproval(call, reason); handled {
+			if !allowed {
+				return true, "User declined to run tests."
+			}
+			return false, ""
+		}
 		if p.confirm == nil {
 			return true, "Action requires approval, but no approval handler is available. No user decision was received."
 		}
@@ -657,6 +698,7 @@ func (p *Processor) Mode() types.AgentMode { return p.getMode() }
 func (p *Processor) SetMode(mode types.AgentMode) {
 	p.mu.Lock()
 	if p.mode != mode {
+		p.testGrants = nil
 		p.checks = checkOptions{}
 	}
 	p.mode = mode
@@ -802,6 +844,7 @@ func (p *Processor) AddDir(path string) (string, error) {
 	}
 
 	p.mu.Lock()
+	p.testGrants = nil
 	p.checks = checkOptions{}
 	p.toolCtx.ExtraDirs = append(append([]string(nil), p.toolCtx.ExtraDirs...), abs)
 	p.mu.Unlock()
@@ -825,6 +868,7 @@ func (p *Processor) Snapshot() (messages []llm.Message, summary string, pinned [
 func (p *Processor) Restore(messages []llm.Message, summary string, pinned []string, mode types.AgentMode) {
 	p.mu.Lock()
 	p.rules = nil
+	p.testGrants = nil
 	p.checks = checkOptions{}
 	p.edits = nil
 	p.toolCtx.ExtraDirs = nil
@@ -906,5 +950,12 @@ func (p *Processor) SetQuestionHandler(handler tools.QuestionHandler) {
 
 // SetYOLO changes approval bypass for this process only. Turning it off restores
 // the original approval policy; read-only modes and path guardrails still apply.
-func (p *Processor) SetYOLO(enabled bool) { p.mu.Lock(); p.yolo = enabled; p.mu.Unlock() }
-func (p *Processor) YOLO() bool           { p.mu.Lock(); defer p.mu.Unlock(); return p.yolo }
+func (p *Processor) SetYOLO(enabled bool) {
+	p.mu.Lock()
+	if p.yolo != enabled {
+		p.testGrants = nil
+	}
+	p.yolo = enabled
+	p.mu.Unlock()
+}
+func (p *Processor) YOLO() bool { p.mu.Lock(); defer p.mu.Unlock(); return p.yolo }

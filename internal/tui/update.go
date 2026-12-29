@@ -47,7 +47,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.keyInput.Width = maxInt(10, msg.Width-6)
 		// The real geometry is settled in View, which measures the footer once.
 		// This only needs a viewport that exists and is roughly the right size.
-		l := computeLayout(msg.Width, msg.Height, 0, m.hasOverlay(), m.hasSidebarContent())
+		l := computeLayout(msg.Width, msg.Height, 0, m.hasOverlay() && m.confirmMsg == "", m.hasSidebarContent())
 		m.layout = l
 		if !m.ready {
 			m.vp = newViewport(l.transcriptWidth, l.transcriptHeight)
@@ -104,7 +104,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case toolMsg:
 		m.tools = toolProgress{}
-		m.appendToolResult(msg.display, msg.failed)
+		m.toolResult(msg.name, msg.display, msg.failed)
 		return m, nil
 
 	case tasksMsg:
@@ -122,6 +122,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		m.status = ""
 		m.confirmMsg = msg.message
+		m.rememberTest = msg.remember
 		m.confirmResp = msg.resp
 		m.confirmOff = 0
 		if msg.preview != "" {
@@ -229,6 +230,12 @@ func (m *model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		switch strings.ToLower(msg.String()) {
+		case "s":
+			if m.rememberTest != nil {
+				*m.rememberTest = true
+				m.respondConfirm(true)
+				m.appendSystem("Approved this test command for this session. /permissions clear-tests to revoke.")
+			}
 		case "y":
 			m.respondConfirm(true)
 		case "enter":
@@ -565,6 +572,7 @@ func (m *model) respondConfirm(v bool) {
 		m.confirmResp = nil
 	}
 	m.confirmMsg = ""
+	m.rememberTest = nil
 	m.edit = nil
 }
 

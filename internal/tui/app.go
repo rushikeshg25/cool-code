@@ -4,6 +4,7 @@ package tui
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"strings"
 	"time"
 
@@ -41,9 +42,10 @@ type doneMsg struct {
 	err   error
 }
 type confirmReqMsg struct {
-	message string
-	preview string
-	resp    chan bool
+	message  string
+	preview  string
+	resp     chan bool
+	remember *bool
 }
 
 // bridge implements agent.Reporter and the confirm callbacks by forwarding to
@@ -63,6 +65,14 @@ func (b *bridge) Tool(name, display string, failed bool) {
 func (b *bridge) ToolBlocked(reason string)  { b.Tool("", reason, true) }
 func (b *bridge) Tasks(list *types.TaskList) { b.prog.Send(tasksMsg{list}) }
 func (b *bridge) Subagents(lines []string)   { b.prog.Send(subagentsMsg{lines}) }
+
+func (b *bridge) confirmTest(message string) (bool, bool) {
+	ch := make(chan bool, 1)
+	remember := false
+	b.prog.Send(confirmReqMsg{message: message, resp: ch, remember: &remember})
+	allow := <-ch
+	return allow, remember
+}
 
 func (b *bridge) confirm(message string) bool {
 	return b.confirmEdit(message, "")
@@ -117,10 +127,11 @@ type model struct {
 	suggestMode suggestKind
 	fileCache   []string // project-relative paths for @-mention completion
 
-	confirmMsg  string
-	confirmResp chan bool
-	confirmOff  int
-	edit        *editReview
+	confirmMsg   string
+	rememberTest *bool
+	confirmResp  chan bool
+	confirmOff   int
+	edit         *editReview
 
 	planMenu bool
 	planIdx  int
@@ -220,6 +231,8 @@ type entry struct {
 	kind     entryKind
 	raw      string
 	rendered string
+	repeats  int
+	tool     string
 }
 
 func (m *model) contentWidth() int {
@@ -262,6 +275,9 @@ func (m *model) renderEntry(e entry) string {
 		body := planCard.Render(renderMarkdown(raw, maxInt(20, m.contentWidth()-3)))
 		return planTitle.Render("◆ PLAN READY") + "\n" + body
 	case entryTool:
+		if e.repeats > 1 {
+			raw += fmt.Sprintf(" ×%d", e.repeats)
+		}
 		return wrappedEntry(sidebarDone.Render("  ✓  "), toolStyle.Render(raw), m.contentWidth())
 	case entryToolFailed:
 		return wrappedEntry(errorGlyph.Render("  ✗  "), toolFailure.Render(raw), m.contentWidth())
@@ -331,6 +347,22 @@ func (m *model) appendError(text string)   { m.appendEntry(entryError, text) }
 
 // appendToolResult draws a failed call differently from a successful one.
 // Both used to render as the same muted branch line.
+func (m *model) toolResult(name, display string, failed bool) {
+	if n := len(m.history); n > 0 && !failed && name != "" {
+		last := &m.history[n-1]
+		if last.kind == entryTool && last.raw == display && last.tool == name {
+			last.repeats++
+			last.rendered = m.renderEntry(*last)
+			m.syncViewport()
+			return
+		}
+	}
+	m.appendToolResult(display, failed)
+	last := &m.history[len(m.history)-1]
+	last.tool = name
+	last.repeats = 1
+}
+
 func (m *model) appendToolResult(display string, failed bool) {
 	if failed {
 		m.appendEntry(entryToolFailed, display)
@@ -412,19 +444,26 @@ func (m *model) syncViewport() {
 	}
 }
 
-// extendPrefix folds every entry but the last into the cached prefix. Only
-// the last entry can still change, since that is the one being streamed into.
+// Queued messages can follow a mutable stream. Never cache that stream
+// or rows after it until its final markdown has arrived.
 func (m *model) extendPrefix() {
+	end := maxInt(0, len(m.history)-1)
+	if m.streamIdx >= 0 {
+		end = minInt(end, m.streamIdx)
+	}
+	if end <= m.prefixCount {
+		return
+	}
 	var b strings.Builder
 	b.WriteString(m.prefix)
-	for i := m.prefixCount; i < len(m.history)-1; i++ {
+	for i := m.prefixCount; i < end; i++ {
 		if i > 0 {
 			b.WriteString(entrySeparator(m.history[i].kind, m.history[i-1].kind))
 		}
 		b.WriteString(m.history[i].rendered)
 	}
 	m.prefix = b.String()
-	m.prefixCount = maxInt(0, len(m.history)-1)
+	m.prefixCount = end
 }
 
 // invalidatePrefix forces a full rebuild, for anything that rewrites history.

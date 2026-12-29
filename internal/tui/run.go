@@ -36,6 +36,7 @@ func Run(opts RunOptions) error {
 	prog := tea.NewProgram(m, tea.WithAltScreen(), tea.WithMouseCellMotion(), tea.WithOutput(keyboardOutput{os.Stdout}))
 	br.prog = prog
 	opts.Processor.SetConfirmHandlers(br.confirm, br.confirmEdit)
+	opts.Processor.SetTestConfirmHandler(br.confirmTest)
 	opts.Processor.SetQuestionHandler(br.askQuestion)
 
 	_, err := prog.Run()

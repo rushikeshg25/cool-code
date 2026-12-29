@@ -43,7 +43,17 @@ func (m *model) dispatchCommand(raw string) (tea.Model, tea.Cmd) {
 			break
 		}
 		m.followOutput = true
-		m.appendSystem(m.permissionDetails() + "\n" + m.proc.Permissions(parts[1:]))
+		rules := m.proc.Permissions(parts[1:])
+		details := m.permissionDetails() + "\n" + rules
+		// Keep successive policy edits in one live status block.
+		if n := len(m.history); n > 0 && m.history[n-1].kind == entrySystem && strings.HasPrefix(m.history[n-1].raw, "Agent permissions\n") {
+			e := &m.history[n-1]
+			e.raw = details
+			e.rendered = m.renderEntry(*e)
+			m.syncViewport()
+		} else {
+			m.appendSystem(details)
+		}
 	case "/checks":
 		m.appendSystem(m.proc.Checks(strings.TrimSpace(strings.TrimPrefix(raw, parts[0]))))
 	case "/checkpoint":

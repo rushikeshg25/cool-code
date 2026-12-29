@@ -27,9 +27,9 @@ const (
 var commands = []slashCommand{
 	{"/send", "Send queued follow-ups now, cancelling the active turn first"},
 	{"/tasks", "Show full task titles, status, and details"},
-	{"/permissions", "Show permissions or ask, deny or reset a tool for this session"},
+	{"/permissions", "Show rules · ask|deny|reset TOOL · clear-tests to revoke remembered tests"},
 	{"/checkpoint", "Review the last edit batch · restore or forget"},
-	{"/checks", "Approve test COMMAND or gopls PATH after edits · off to stop"},
+	{"/checks", "Verify before completion (verify COMMAND) · test COMMAND or gopls PATH after edits · off"},
 	{"/help", "Show available commands"},
 	{"/connect", "Connect a model provider (API key)"},
 	{"/plan", "Plan changes without editing files"},
