@@ -235,6 +235,23 @@ See the [previous README](README-v1.md) for [earlier releases](README-v1.md#chan
 
 <!-- The release workflow extracts notes under a heading of the form ### X.Y.Z: Title. -->
 
+### 2.6.0: Searchable chats, live tool progress and edit previews (2026-12-29)
+
+- Search saved chats in the current directory with `/sessions <query>`.
+  Use `cool-code --resume <id>` with a full ID or a unique eight-character ID.
+- Keep your draft while connecting a provider. On the start screen, press
+  **Shift+Tab** to change modes and **Tab** to try an example prompt.
+- See which tools are running, how long they have run and which files they
+  are working on. Track completed and failed operations in a batch.
+- Enable `cool-code config set features.confirmEdits true` to review edits
+  before applying them. Scroll through long previews and use **Tab** to
+  inspect each file in a patch before approving or declining the whole patch.
+- Detect Astro projects more reliably and refresh invalid or copied scan
+  caches. Keep file searches inside the workspace and stop cancelled searches
+  sooner.
+- Update terminal dependencies and release uploads. Building from source
+  now requires Go 1.27.5 or newer.
+
 ### 2.5.0: Safer file tools and reliable verification (2026-12-10)
 
 - Preserve command results and incomplete tool calls across context compaction.
