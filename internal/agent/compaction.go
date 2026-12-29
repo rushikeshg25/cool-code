@@ -191,6 +191,7 @@ func (p *Processor) compactInput(ctx context.Context, manual bool, input *summar
 			req.System = compactionPrompt + "\n" + compactionCorrection
 			continue
 		}
+		summary += h.outcomeSummary()
 		if input.draft {
 			c := p.ctxMgr
 			c.mu.Lock()
