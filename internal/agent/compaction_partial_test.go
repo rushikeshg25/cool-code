@@ -14,7 +14,7 @@ func TestCompactionRetainsIncompleteToolCalls(t *testing.T) {
 	for i := 0; i < 20; i++ {
 		c.addUser("recent")
 	}
-	got := c.transcriptForSummary(24000)
+	got := c.summaryInput().transcript(24000)
 	for _, want := range []string{"interrupted edit", "partial-1", "edit_file", "{"} {
 		if !strings.Contains(got, want) {
 			t.Fatalf("lost %s in summary input", want)
@@ -22,5 +22,12 @@ func TestCompactionRetainsIncompleteToolCalls(t *testing.T) {
 	}
 	if string(c.messages[1].ToolCalls[0].Arguments) != "{" {
 		t.Fatal("summary mutated conversation")
+	}
+}
+
+func TestCompactionExcludesReasoning(t *testing.T) {
+	line := summaryLine(llm.Message{Role: llm.RoleAssistant, Reasoning: "private fixture", Text: "visible fixture"})
+	if strings.Contains(line, "private fixture") || !strings.Contains(line, "visible fixture") {
+		t.Fatal("compaction must only include the visible reply")
 	}
 }

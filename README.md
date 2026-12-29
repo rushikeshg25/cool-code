@@ -125,6 +125,12 @@ and how many failed. The final transcript lists results in request order.
 | Find a saved conversation | `/sessions` or `/sessions parser` |
 | Quit | `/exit` |
 
+`/compact` summarizes complete older turns and keeps recent conversation verbatim.
+Large tool results retain their beginning and end. If the older turns exceed the
+input budget, only the portion that fits is compacted. A summary that denies known
+requirements in common English phrases gets one retry, which can incur another
+model charge. If the retry also fails validation, history stays unchanged.
+
 Use `/effort` to pick a level, or enter `/effort high` directly. The setting
 is saved for the project. Use `/effort default` to leave the choice to the
 provider. The OpenAI-compatible and OpenRouter adapters send the selected

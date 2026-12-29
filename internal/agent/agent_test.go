@@ -39,7 +39,7 @@ func TestContextWindowStartsAtUser(t *testing.T) {
 	cm.addToolResult(llm.ToolCall{ID: "1", Name: "read_file"}, "file contents")
 	cm.addAssistant(llm.Message{Role: llm.RoleAssistant, Text: "done"})
 
-	win := cm.window()
+	_, win := cm.requestContext()
 	if len(win) == 0 || win[0].Role != llm.RoleUser {
 		t.Fatalf("window must start at a user message, got %+v", win)
 	}
@@ -164,7 +164,7 @@ func TestTranscriptForSummaryRespectsBudget(t *testing.T) {
 			Text: strings.Repeat("some conversation text ", 50),
 		})
 	}
-	out := c.transcriptForSummary(4000)
+	out := c.summaryInput().transcript(4000)
 	if got := estimateTokens(out); got > 4000 {
 		t.Errorf("summary input = %d tokens, budget was 4000", got)
 	}
@@ -183,7 +183,7 @@ func TestTranscriptForSummaryExcludesKeptMessages(t *testing.T) {
 			Text: fmt.Sprintf("message-%d", i),
 		})
 	}
-	out := c.transcriptForSummary(100000)
+	out := c.summaryInput().transcript(100000)
 	// The last keepRecentMessages entries stay verbatim, so they must not
 	// also appear in the text being summarized.
 	if strings.Contains(out, fmt.Sprintf("message-%d", keepRecentMessages+4)) {

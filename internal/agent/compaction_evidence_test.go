@@ -18,13 +18,16 @@ func TestCompactionIncludesDiscardedToolBoundary(t *testing.T) {
 	for i := 0; i < 19; i++ {
 		c.addUser("later request")
 	}
-	transcript := c.transcriptForSummary(24000)
+	input := c.summaryInput()
+	transcript := input.transcript(24000)
 	for _, want := range []string{"create five commits", "shell_command", "exit 7", "exit_code", "call-1"} {
 		if !strings.Contains(transcript, want) {
 			t.Fatalf("missing %s: %s", want, transcript)
 		}
 	}
-	c.applySummary("five commits still pending; command failed")
+	if !c.applySummary(input, "five commits still pending; command failed") {
+		t.Fatal("unchanged history rejected")
+	}
 	if len(c.messages) != 19 || c.messages[0].Role != llm.RoleUser {
 		t.Fatal("incorrect discard boundary")
 	}
@@ -37,7 +40,7 @@ func TestCompactionOversizedResultDoesNotHideRequest(t *testing.T) {
 	for i := 0; i < 20; i++ {
 		c.addUser("recent")
 	}
-	got := c.transcriptForSummary(24000)
+	got := c.summaryInput().transcript(24000)
 	if !strings.Contains(got, "use npm and commit separately") || !strings.Contains(got, "TRUNCATED") || estimateTokens(got) > 24000 {
 		t.Fatal("lost requirements or exceeded budget")
 	}

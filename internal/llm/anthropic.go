@@ -73,7 +73,7 @@ func (p *anthropicProvider) buildBody(req Request) (map[string]any, map[string]s
 
 	body := map[string]any{
 		"model":      p.model,
-		"max_tokens": p.maxTokens,
+		"max_tokens": p.outputLimit(req),
 		"messages":   messages,
 	}
 	if req.System != "" {

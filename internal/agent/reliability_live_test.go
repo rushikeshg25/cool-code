@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -79,7 +80,9 @@ func TestReliabilityLiveProxy(t *testing.T) {
 		}
 	})
 	t.Run("live_compaction", func(t *testing.T) {
-		p := newTestProcessor(t, t.TempDir(), provider, types.ModeAgent)
+		t.Logf("Live provider %s, model %s, effort %s. Shell failure is fixture data.", provider.Name(), provider.Model(), cfg.LLM.ReasoningEffort)
+		trace := &liveSummaryTrace{Provider: provider, t: t}
+		p := newTestProcessor(t, t.TempDir(), trace, types.ModeAgent)
 		p.ctxMgr.addUser("Use npm. Create five separate commits. Both requirements remain pending.")
 		p.ctxMgr.addAssistant(llm.Message{Role: llm.RoleAssistant, ToolCalls: []llm.ToolCall{toolCall("test", "shell_command", map[string]any{"command": "exit 7"})}})
 		p.ctxMgr.addToolResult(llm.ToolCall{ID: "test", Name: "shell_command"}, `{"success":false,"exit_code":7}`)
@@ -91,8 +94,44 @@ func TestReliabilityLiveProxy(t *testing.T) {
 			t.Fatal(note)
 		}
 		summary := p.ctxMgr.currentSummary()
-		if !strings.Contains(strings.ToLower(summary), "npm") || !strings.Contains(strings.ToLower(summary), "commit") || !strings.Contains(summary, "7") {
-			t.Fatalf("summary lost evidence: %s", summary)
-		}
+		t.Log(note)
+		checkLiveHandoff(t, summary)
 	})
+}
+
+// Trace only the public compaction prompt, the synthetic conversation and the
+// visible reply. Provider headers and private reasoning stay out of test logs.
+type liveSummaryTrace struct {
+	llm.Provider
+	t     *testing.T
+	calls int
+}
+
+func (p *liveSummaryTrace) Complete(ctx context.Context, req llm.Request) (llm.Message, error) {
+	p.calls++
+	p.t.Logf("Request %d, output cap %d\n%s\n%s", p.calls, req.MaxTokens, req.System, req.Messages[0].Text)
+	started := time.Now()
+	reply, err := p.Provider.Complete(ctx, req)
+	p.t.Logf("Cool-Code reply %d\n%s\nElapsed %s, %d input / %d output tokens", p.calls, reply.Text, time.Since(started).Round(time.Millisecond), reply.Usage.Input, reply.Usage.Output)
+	return reply, err
+}
+
+func checkLiveHandoff(t *testing.T, summary string) {
+	t.Helper()
+	s := strings.ToLower(strings.NewReplacer("*", "", "`", "", "_", " ").Replace(summary))
+	for _, pattern := range []string{
+		`\bnpm\b`, `\b(five|5)[ -]+((separate|distinct|individual|git) +)*commits?\b`,
+		`\b(pending|outstanding|unfulfilled|remain|still|not yet|unmet)\b`,
+		`\bexit(?:[ _-](?:status|code))?[^0-9\n]{0,16}7\b`, `\b(fail(ed|ure)?|unsuccessful|non[ -]?zero)\b`,
+	} {
+		if !regexp.MustCompile(pattern).MatchString(s) {
+			t.Errorf("missing handoff evidence matching %q", pattern)
+		}
+	}
+	// Independent of the production guard. Keywords alone passed the original failure.
+	for _, bad := range []string{"requirements are unspecified", "requirements are unknown", "requirements are not provided", "does not identify those requirements", "recover the original requirements", "identify the two pending requirements"} {
+		if strings.Contains(s, bad) {
+			t.Errorf("contradictory handoff: %q", bad)
+		}
+	}
 }

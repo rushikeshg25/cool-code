@@ -1,7 +1,6 @@
 package agent
 
 import (
-	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -31,6 +30,7 @@ type contextManager struct {
 	mode          types.AgentMode
 	messages      []llm.Message
 	summary       string
+	historyEpoch  uint64 // changes when history is replaced or trimmed
 	fileTree      string
 	skillsCatalog string
 	pinned        []string
@@ -186,12 +186,17 @@ func (c *contextManager) buildSystemLocked() string {
 	return strings.Join(parts, "\n\n")
 }
 
-// window returns the trailing slice of messages that fits within the token
-// budget, starting at a real user turn so tool-call/result pairs stay intact.
-func (c *contextManager) window() []llm.Message {
+// requestContext reads pins once and budgets the window against the exact
+// system prompt that will be sent to the model.
+func (c *contextManager) requestContext() (string, []llm.Message) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	budget := c.maxTokens - estimateTokens(c.buildSystemLocked())
+	system := c.buildSystemLocked()
+	return system, c.windowLocked(c.maxTokens - estimateTokens(system))
+}
+
+// Start at a real user turn so tool-call/result pairs stay intact.
+func (c *contextManager) windowLocked(budget int) []llm.Message {
 	if budget < 2000 {
 		budget = 2000
 	}
@@ -284,56 +289,6 @@ func (c *contextManager) currentSummary() string {
 	return c.summary
 }
 
-// transcriptForSummary renders the messages about to be dropped, newest first
-// until the budget is spent, then restores chronological order. The recent
-// messages that will survive verbatim are excluded, since summarizing text
-// that is being kept wastes the budget.
-func (c *contextManager) transcriptForSummary(budget int) string {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-
-	end := c.summaryEndLocked()
-	if end <= 0 {
-		end = len(c.messages)
-	}
-	var picked []string
-	used := 0
-	for i := end - 1; i >= 0; i-- {
-		m := c.messages[i]
-		// Reasoning is neither necessary nor authoritative execution evidence.
-		m.Reasoning = ""
-		// Cancelled streams can leave incomplete JSON. Preserve it as a JSON
-		// string in the transcript rather than dropping the entire message.
-		m.ToolCalls = append([]llm.ToolCall(nil), m.ToolCalls...)
-		for j := range m.ToolCalls {
-			if !json.Valid(m.ToolCalls[j].Arguments) {
-				encoded, _ := json.Marshal(string(m.ToolCalls[j].Arguments))
-				m.ToolCalls[j].Arguments = encoded
-			}
-		}
-		raw, err := json.Marshal(m)
-		if err != nil {
-			continue
-		}
-		line := string(raw)
-		// A large tool result must not hide every earlier user requirement.
-		const entryLimit = 8000
-		if len(line) > entryLimit {
-			line = line[:entryLimit] + " [TRUNCATED transcript entry]"
-		}
-		t := estimateTokens(line + "\n")
-		if used+t > budget {
-			continue
-		}
-		used += t
-		picked = append(picked, line)
-	}
-	for i, j := 0, len(picked)-1; i < j; i, j = i+1, j-1 {
-		picked[i], picked[j] = picked[j], picked[i]
-	}
-	return strings.Join(picked, "\n")
-}
-
 // Use the same user-turn boundary for summarizing and discarding history.
 func (c *contextManager) summaryEndLocked() int {
 	end := len(c.messages) - keepRecentMessages
@@ -350,20 +305,11 @@ func (c *contextManager) summaryEndLocked() int {
 	return end
 }
 
-func (c *contextManager) applySummary(summary string) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	c.summary = summary
-	if end := c.summaryEndLocked(); end > 0 && end < len(c.messages) {
-		c.messages = c.messages[end:]
-	}
-}
-
 func (c *contextManager) stats() (messageCount, totalTokens int) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	for _, m := range c.messages {
-		totalTokens += estimateTokens(m.Text)
+		totalTokens += messageTokens(m)
 	}
 	return len(c.messages), totalTokens
 }
@@ -421,6 +367,7 @@ func (c *contextManager) pinnedFiles() []string {
 func (c *contextManager) restore(messages []llm.Message, summary string, pinned []string) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	c.historyEpoch++
 	c.messages = make([]llm.Message, len(messages))
 	for i, message := range messages {
 		c.messages[i] = redactMessage(message)

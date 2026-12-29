@@ -85,8 +85,9 @@ func (p *googleProvider) buildBody(req Request) map[string]any {
 	if req.Temperature != nil {
 		genConfig["temperature"] = *req.Temperature
 	}
-	if p.maxTokens > 0 {
-		genConfig["maxOutputTokens"] = p.maxTokens
+	limit := p.outputLimit(req)
+	if limit > 0 {
+		genConfig["maxOutputTokens"] = limit
 	}
 	if len(genConfig) > 0 {
 		body["generationConfig"] = genConfig
