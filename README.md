@@ -258,6 +258,15 @@ See the [previous README](README-v1.md) for [earlier releases](README-v1.md#chan
 
 <!-- The release workflow extracts notes under a heading of the form ### X.Y.Z: Title. -->
 
+### 2.9.0: Verified edits, scoped test approvals and clearer terminal feedback
+
+- Use `/checks verify COMMAND` in Agent mode to run a final check after structured edits. A failed check withholds the proposed success message and shows diagnostics. Without a final check, Cool-Code reports whether it observed a passing test after the last edit.
+- Get more focused regression suggestions for boundary values, missing inputs, duplicate matches and precedence.
+- Press **S** at an eligible test prompt to approve the exact command, directory and timeout for this session. Use **Y** for one run or `/permissions clear-tests` to revoke saved approvals. Only remember tests in trusted projects.
+- See mixed edit policies and scoped test approvals in the terminal and inspect them with `/permissions`.
+- Avoid duplicate automatic tests and let the agent include a conditional summary with a final test or completed task list when independent verification is configured.
+- Keep the sidebar steady during approvals, group repeated successful tool results and preserve streamed replies when you queue a message.
+
 ### 2.8.0: Context budgets, reversible handoffs and edit checks
 
 - Budget every model round, preserve exact user statements and preview or undo compaction.
