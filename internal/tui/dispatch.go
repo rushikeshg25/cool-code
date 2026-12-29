@@ -12,7 +12,6 @@ import (
 	"github.com/rushikeshg25/cool-code/internal/config"
 	"github.com/rushikeshg25/cool-code/internal/llm"
 	"github.com/rushikeshg25/cool-code/internal/security"
-	"github.com/rushikeshg25/cool-code/internal/session"
 	"github.com/rushikeshg25/cool-code/internal/skills"
 	"github.com/rushikeshg25/cool-code/internal/types"
 )
@@ -189,17 +188,7 @@ func (m *model) dispatchCommand(raw string) (tea.Model, tea.Cmd) {
 	case "/fork":
 		return m.forkSession()
 	case "/sessions":
-		sessions := session.List(m.rootDir)
-		if len(sessions) == 0 {
-			m.appendSystem("No saved sessions for this directory.")
-			break
-		}
-		if len(sessions) > 10 {
-			sessions = sessions[:10]
-		}
-		m.sessionList = sessions
-		m.sessionIdx = 0
-		m.sessionMenu = true
+		m.openSessionPicker(strings.Join(parts[1:], " "))
 	case "/install-skill":
 		if arg == "" {
 			m.appendSystem("Usage: /install-skill <local-path|git-url> [--global]")
@@ -246,6 +235,7 @@ func (m *model) helpText() string {
 	b.WriteString("\n  Ctrl+Left/Right or Alt+B/F moves by word · Home/End or Ctrl+A/E moves to line ends")
 	b.WriteString("\n  Ctrl+U/K deletes to line start/end · Ctrl+Home/End moves to prompt start/end")
 	b.WriteString("\n  Approval prompts: Y/Enter approves · N declines · Esc dismisses")
+	b.WriteString("\n  Edit review: ↑/↓ or PgUp/PgDn scroll · Home/End jump · Tab/Shift+Tab switch files · one decision covers the whole patch")
 	b.WriteString("\n  Esc or Ctrl+C cancels a running turn · Ctrl+C when idle quits")
 	b.WriteString("\n  Up/Down recalls input history · PgUp/PgDn or mouse wheel scrolls the transcript\n  Alt+End jumps to the latest output and resumes auto-scroll\n  Alt+S or /send sends pending follow-ups now (cancels the active turn first)")
 	return b.String()

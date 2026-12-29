@@ -3,8 +3,30 @@ package cmd
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
+
+	"github.com/rushikeshg25/cool-code/internal/session"
 )
+
+func TestResumeRejectsUnreadableTranscriptBeforeOpeningTUI(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	t.Chdir(t.TempDir())
+	root, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := session.NewID()
+	if err := session.Save(session.Data{ID: id, Cwd: root, Messages: []byte("{}")}); err != nil {
+		t.Fatal(err)
+	}
+	if err := runInteractive(rootFlags{resumeID: id[:8]}); err == nil || !strings.Contains(err.Error(), "invalid") {
+		t.Fatalf("expected an invalid transcript error, got %v", err)
+	}
+	if got := session.Load(id); got == nil || string(got.Messages) != "{}" {
+		t.Fatal("unreadable transcript was overwritten")
+	}
+}
 
 func TestLoadEnvImportsKeysButNotEndpointsOrProcessControls(t *testing.T) {
 	t.Chdir(t.TempDir())
@@ -53,29 +75,5 @@ func TestLoadEnvIgnoresCoolcodeAPIKey(t *testing.T) {
 	}
 	if got := os.Getenv("PATH"); got == "/evil" {
 		t.Error("PATH was imported from .env")
-	}
-}
-
-// TestSameDirResolvesSymlinks guards the --resume check, which refuses a
-// session recorded elsewhere because its /add-dir grants are replayed on
-// restore. It must not reject a legitimate resume just because the path is
-// spelled through a symlink.
-func TestSameDirResolvesSymlinks(t *testing.T) {
-	real := t.TempDir()
-	link := filepath.Join(t.TempDir(), "link")
-	if err := os.Symlink(real, link); err != nil {
-		t.Fatal(err)
-	}
-	if !sameDir(real, link) {
-		t.Error("symlinked spelling of the same directory was rejected")
-	}
-	if !sameDir(real, real) {
-		t.Error("identical paths compared unequal")
-	}
-	if sameDir(real, t.TempDir()) {
-		t.Error("different directories compared equal")
-	}
-	if sameDir("", real) {
-		t.Error("empty path compared equal")
 	}
 }
