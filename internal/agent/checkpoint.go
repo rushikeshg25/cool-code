@@ -13,8 +13,9 @@ import (
 // Keep one undo delta, never a chain of full sessions. The ordinal belongs to
 // the original conversation, so references survive repeated compactions.
 type sourceQuote struct {
-	Entry int    `json:"entry"`
-	Text  string `json:"text"`
+	Entry   int    `json:"entry"`
+	Text    string `json:"text"`
+	Outcome bool   `json:"outcome,omitempty"`
 }
 type undoPoint struct {
 	Prefix  []llm.Message `json:"prefix"`
@@ -35,22 +36,85 @@ func (h historyRecord) evidence() string {
 	return b.String()
 }
 
+// Extract only the harness envelope. A file containing JSON, a model claim,
+// or a line from stdout cannot establish that a command actually ran.
+func executionOutcome(m llm.Message, calls map[string]string) string {
+	if m.ToolCallID == "" || calls[m.ToolCallID] != m.ToolName {
+		return ""
+	}
+	switch m.ToolName {
+	case "shell_command", "run_tests", "lint_fix":
+	default:
+		return ""
+	}
+	var result struct {
+		Exit      *int  `json:"exit_code"`
+		Success   *bool `json:"success"`
+		Cancelled bool  `json:"cancelled"`
+		TimedOut  bool  `json:"timed_out"`
+	}
+	if json.Unmarshal([]byte(m.Text), &result) != nil || result.Exit == nil || result.Success == nil {
+		return ""
+	}
+	status := "failed"
+	switch {
+	case result.Cancelled:
+		status = "cancelled"
+	case result.TimedOut:
+		status = "timed out"
+	case *result.Success && *result.Exit == 0 && !m.Failed:
+		status = "succeeded"
+	}
+	return fmt.Sprintf("%s %s (exit code %d)", m.ToolName, status, *result.Exit)
+}
+
+// Keep the latest outcomes visible even when the prose omits a failure.
+// The exact history alongside the summary retains the earlier entries.
+func (h historyRecord) outcomeSummary() string {
+	var lines []string
+	for i := len(h.Sources) - 1; i >= 0 && len(lines) < 6; i-- {
+		q := h.Sources[i]
+		if q.Outcome {
+			lines = append(lines, fmt.Sprintf("[%d] %s", q.Entry, q.Text))
+		}
+	}
+	if len(lines) == 0 {
+		return ""
+	}
+	return "\n\nRecorded command results (newest first)\n" + strings.Join(lines, "\n")
+}
+
 func (input *summaryInput) checkpoint() (historyRecord, error) {
 	h := input.record
 	h.Sources = append([]sourceQuote(nil), h.Sources...)
 	h.Undo = &undoPoint{Prefix: input.prefix, Prior: input.prior, Sources: len(h.Sources)}
+	calls := make(map[string]string)
 	for i, m := range input.prefix {
 		var quote string
+		outcome := false
 		switch {
+		case m.Role == llm.RoleAssistant:
+			clear(calls)
+			for _, call := range m.ToolCalls {
+				calls[call.ID] = call.Name
+			}
+			continue
 		case m.Role == llm.RoleUser:
+			clear(calls)
 			quote = m.Text
 		case m.Role == llm.RoleTool && (strings.HasPrefix(m.Text, "User declined") || strings.HasPrefix(m.Text, "User denied")):
 			quote = "Prior refusal for " + m.ToolName + " (" + m.ToolCallID + "): " + m.Text
+		case m.Role == llm.RoleTool:
+			quote = executionOutcome(m, calls)
+			if quote == "" {
+				continue
+			}
+			outcome = true
 		default:
 			continue
 		}
-		if n := len(h.Sources); n == 0 || h.Sources[n-1].Text != quote {
-			h.Sources = append(h.Sources, sourceQuote{Entry: h.Offset + i + 1, Text: quote})
+		if n := len(h.Sources); outcome || n == 0 || h.Sources[n-1].Outcome || h.Sources[n-1].Text != quote {
+			h.Sources = append(h.Sources, sourceQuote{Entry: h.Offset + i + 1, Text: quote, Outcome: outcome})
 		}
 	}
 	h.Offset += len(input.prefix)
@@ -79,11 +143,15 @@ func (p *Processor) RestoreConversation(messages []llm.Message, summary string, 
 		return nil
 	}
 	var h historyRecord
-	if json.Unmarshal(data, &h) != nil || h.Offset < 0 || len(h.evidence()) > 48000 {
+	if len(data) > 8<<20 || json.Unmarshal(data, &h) != nil || h.Offset < 0 || len(h.evidence()) > 48000 {
 		return fmt.Errorf("invalid saved instruction history")
 	}
 	for i := range h.Sources {
-		h.Sources[i].Text = security.Redact(h.Sources[i].Text)
+		q := &h.Sources[i]
+		if q.Entry <= 0 || q.Entry > h.Offset || i > 0 && h.Sources[i-1].Entry >= q.Entry {
+			return fmt.Errorf("invalid saved evidence reference")
+		}
+		q.Text = security.Redact(q.Text)
 	}
 	if u := h.Undo; u != nil {
 		if u.Sources < 0 || u.Sources > len(h.Sources) || len(u.Prefix) > h.Offset {

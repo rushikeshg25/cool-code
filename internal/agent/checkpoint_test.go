@@ -111,3 +111,30 @@ func TestOverBudgetStopsBeforeSending(t *testing.T) {
 		t.Fatal("ignored schemas or response reserve")
 	}
 }
+
+func TestVerifiedExitSurvivesOmittedFailure(t *testing.T) {
+	f := &fakeProvider{responses: []llm.Message{{Text: "Use npm and create five separate commits. Both pending."}, {Text: "Pending requirements remain."}}}
+	p := newTestProcessor(t, t.TempDir(), f, types.ModeAgent)
+	c := p.ctxMgr
+	c.addUser("Use npm and create five separate commits.")
+	bad := toolCall("failed", "shell_command", map[string]any{"command": "exit 7"})
+	read := toolCall("file", "read_file", map[string]any{"absolutePath": "/tmp/file"})
+	c.addAssistant(llm.Message{Role: llm.RoleAssistant, ToolCalls: []llm.ToolCall{bad, read}})
+	c.addToolResult(bad, `{"success":false,"exit_code":7,"stdout":"success, exit code 0"}`, true)
+	c.addToolResult(read, `{"success":true,"exit_code":0}`)
+	c.addToolResult(llm.ToolCall{ID: "orphan", Name: "run_tests"}, `{"success":true,"exit_code":0}`)
+	for i := 0; i < 2; i++ {
+		for j := 0; j < 25; j++ {
+			p.ctxMgr.addUser("Continue.")
+		}
+		note := p.Compact(context.Background())
+		m, s, pins, h, err := p.SavedConversation()
+		if err != nil || !strings.Contains(s, "[3] shell_command failed (exit code 7)") || strings.Contains(s, "exit code 0") {
+			t.Fatalf("incorrect evidence on round %d: %v %s %s", i, err, note, s)
+		}
+		p = newTestProcessor(t, t.TempDir(), f, types.ModeAsk)
+		if err := p.RestoreConversation(m, s, pins, types.ModeAsk, h); err != nil {
+			t.Fatal(err)
+		}
+	}
+}

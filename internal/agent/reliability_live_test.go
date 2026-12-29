@@ -95,6 +95,7 @@ func TestReliabilityLiveProxy(t *testing.T) {
 		}
 		summary := p.ctxMgr.currentSummary()
 		t.Log(note)
+		t.Logf("Saved handoff after local evidence checks\n%s", summary)
 		checkLiveHandoff(t, summary)
 	})
 }
