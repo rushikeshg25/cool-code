@@ -241,11 +241,6 @@ func (m *model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m.handleConnectMenu(msg)
 	}
 
-	// Session picker (/sessions).
-	if m.sessionMenu {
-		return m.handleSessionMenu(msg)
-	}
-
 	switch msg.Type {
 	case tea.KeyCtrlC:
 		if m.processing {
@@ -405,36 +400,12 @@ func (m *model) handleConnectMenu(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-func (m *model) handleSessionMenu(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
-	n := len(m.sessionList)
-	switch msg.String() {
-	case "up":
-		m.sessionIdx = (m.sessionIdx + n - 1) % n
-	case "down":
-		m.sessionIdx = (m.sessionIdx + 1) % n
-	case "esc":
-		m.sessionMenu = false
-	case "enter":
-		return m.resumeSelectedSession()
-	default:
-		// Number keys 1-9 jump to and select a session.
-		if len(msg.String()) == 1 && msg.String()[0] >= '1' && msg.String()[0] <= '9' {
-			if idx := int(msg.String()[0] - '1'); idx < n {
-				m.sessionIdx = idx
-				return m.resumeSelectedSession()
-			}
-		}
-	}
-	return m, nil
-}
-
-// resumeSelectedSession restores the highlighted session into the processor and
-// rebuilds the visible transcript, matching a startup --resume.
-func (m *model) resumeSelectedSession() (tea.Model, tea.Cmd) {
-	m.sessionMenu = false
-	data := session.Load(m.sessionList[m.sessionIdx].ID)
-	if data == nil {
-		m.appendSystem("Could not load that session.")
+// resumeSession reloads the selected file and checks its project again before
+// restoring the conversation and any extra directory grants.
+func (m *model) resumeSession(id string) (tea.Model, tea.Cmd) {
+	data, err := session.Resolve(m.rootDir, id)
+	if err != nil {
+		m.appendError(err.Error())
 		return m, nil
 	}
 	if data.ID == m.sessionID {
@@ -460,6 +431,7 @@ func (m *model) resumeSelectedSession() (tea.Model, tea.Cmd) {
 	m.history = nil
 	m.invalidatePrefix()
 	m.streamIdx = -1
+	m.followOutput = true
 	m.repopulateTranscript()
 	short := data.ID
 	if len(short) > 8 {
@@ -582,14 +554,11 @@ func (m *model) submit() (tea.Model, tea.Cmd) {
 	}
 	m.inputHist = append(m.inputHist, value)
 	m.histIdx = len(m.inputHist)
-	if fields := strings.Fields(value); len(fields) > 0 && strings.EqualFold(fields[0], "/fork") {
-		return m.forkSession()
-	}
-	if fields := strings.Fields(value); len(fields) > 0 && strings.EqualFold(fields[0], "/btw") {
-		return m.openAside(strings.TrimSpace(strings.TrimPrefix(value, fields[0])))
-	}
-	if fields := strings.Fields(value); len(fields) > 0 && (strings.EqualFold(fields[0], "/yolo") || strings.EqualFold(fields[0], "/tasks") || strings.EqualFold(fields[0], "/send")) {
-		return m.dispatchCommand(value)
+	if fields := strings.Fields(value); len(fields) > 0 {
+		switch strings.ToLower(fields[0]) {
+		case "/fork", "/btw", "/yolo", "/tasks", "/send", "/sessions":
+			return m.dispatchCommand(value)
+		}
 	}
 	if m.processing {
 		m.proc.EnqueueMessage(value)

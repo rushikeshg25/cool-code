@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
-	"path/filepath"
 	"strings"
 
 	"github.com/joho/godotenv"
@@ -64,7 +63,7 @@ func Execute() {
 	root.Flags().BoolVar(&flags.yolo, "yolo", false, "Alias for --YOLO")
 	root.Flags().BoolVar(&flags.copy, "copy", false, "Copy final responses to the clipboard")
 	root.Flags().BoolVar(&flags.continueSess, "continue", false, "Resume the most recent session for this directory")
-	root.Flags().StringVar(&flags.resumeID, "resume", "", "Resume a specific session by id")
+	root.Flags().StringVar(&flags.resumeID, "resume", "", "Resume a session by full ID or unique 8-character ID from /sessions")
 	root.Flags().StringVar(&flags.effort, "effort", "", "Reasoning effort: minimal, low, medium, high, or xhigh")
 	root.Flags().BoolVarP(&flags.print, "print", "p", false, "Run one turn without the TUI and print the result")
 	root.Flags().BoolVar(&flags.printJSON, "json", false, "Like --print, but emit a JSON object")
@@ -144,19 +143,17 @@ func runInteractive(flags rootFlags) error {
 	var restoreFrom *session.Data
 	switch {
 	case flags.resumeID != "":
-		restoreFrom = session.Load(flags.resumeID)
-		// A session carries the extra roots granted by /add-dir, and those are
-		// replayed below. Resuming one recorded in a different directory would
-		// re-grant them here, where the user never approved them.
-		if restoreFrom != nil && !sameDir(restoreFrom.Cwd, rootDir) {
-			notices = append(notices, "Session "+flags.resumeID+" belongs to "+restoreFrom.Cwd+"; not resuming here.")
-			restoreFrom = nil
+		restoreFrom, err = session.Resolve(rootDir, flags.resumeID)
+		if err != nil {
+			return err
 		}
 	case flags.continueSess:
 		restoreFrom = session.Latest(rootDir)
 	}
 	if restoreFrom != nil {
-		restoreConversation(proc, restoreFrom, flags.mode, mode)
+		if err := restoreConversation(proc, restoreFrom, flags.mode, mode); err != nil {
+			return err
+		}
 		for _, d := range restoreFrom.ExtraDirs {
 			_, _ = proc.AddDir(d) // dir may have been removed since; ignore
 		}
@@ -229,23 +226,6 @@ func asMissingKey(err error, target **llm.MissingKeyError) bool {
 	return false
 }
 
-// sameDir reports whether two directory paths refer to the same place, after
-// resolving symlinks so /tmp and /private/tmp compare equal.
-func sameDir(a, b string) bool {
-	if a == "" || b == "" {
-		return false
-	}
-	if a == b {
-		return true
-	}
-	ra, errA := filepath.EvalSymlinks(a)
-	rb, errB := filepath.EvalSymlinks(b)
-	if errA != nil || errB != nil {
-		return false
-	}
-	return ra == rb
-}
-
 // startingMode is shared by interactive and print startup.
 func startingMode(requested string) (types.AgentMode, error) {
 	if requested == "" {
@@ -258,12 +238,16 @@ func startingMode(requested string) (types.AgentMode, error) {
 	return mode, nil
 }
 
-func restoreConversation(proc *agent.Processor, saved *session.Data, requested string, mode types.AgentMode) {
+func restoreConversation(proc *agent.Processor, saved *session.Data, requested string, mode types.AgentMode) error {
 	var messages []llm.Message
-	_ = json.Unmarshal(saved.Messages, &messages)
+	// Opening a broken transcript as an empty chat would overwrite it on quit.
+	if len(saved.Messages) > 0 && json.Unmarshal(saved.Messages, &messages) != nil {
+		return fmt.Errorf("saved chat is invalid. Choose another chat in /sessions")
+	}
 	proc.Restore(messages, saved.Summary, saved.PinnedFiles, types.AgentMode(saved.Mode))
 	// An explicit operator choice overrides persisted session authority.
 	if requested != "" {
 		proc.SetMode(mode)
 	}
+	return nil
 }

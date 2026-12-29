@@ -12,7 +12,6 @@ import (
 	"github.com/rushikeshg25/cool-code/internal/config"
 	"github.com/rushikeshg25/cool-code/internal/llm"
 	"github.com/rushikeshg25/cool-code/internal/security"
-	"github.com/rushikeshg25/cool-code/internal/session"
 	"github.com/rushikeshg25/cool-code/internal/skills"
 	"github.com/rushikeshg25/cool-code/internal/types"
 )
@@ -189,17 +188,7 @@ func (m *model) dispatchCommand(raw string) (tea.Model, tea.Cmd) {
 	case "/fork":
 		return m.forkSession()
 	case "/sessions":
-		sessions := session.List(m.rootDir)
-		if len(sessions) == 0 {
-			m.appendSystem("No saved sessions for this directory.")
-			break
-		}
-		if len(sessions) > 10 {
-			sessions = sessions[:10]
-		}
-		m.sessionList = sessions
-		m.sessionIdx = 0
-		m.sessionMenu = true
+		m.openSessionPicker(strings.Join(parts[1:], " "))
 	case "/install-skill":
 		if arg == "" {
 			m.appendSystem("Usage: /install-skill <local-path|git-url> [--global]")

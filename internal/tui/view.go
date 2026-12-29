@@ -183,7 +183,7 @@ func (m *model) footer() string {
 }
 
 func (m *model) hasOverlay() bool {
-	return m.aside != nil || m.question != nil || m.picker != nil || m.confirmMsg != "" || m.connectFor >= 0 || m.connectMenu || m.sessionMenu || m.planMenu
+	return m.aside != nil || m.question != nil || m.picker != nil || m.confirmMsg != "" || m.connectFor >= 0 || m.connectMenu || m.planMenu
 }
 
 func (m *model) renderTasks() string {
@@ -279,8 +279,6 @@ func (m *model) renderInputRegion() string {
 		)
 	case m.connectMenu:
 		return m.renderConnectMenu()
-	case m.sessionMenu:
-		return m.renderSessionMenu()
 	case m.planMenu:
 		return m.renderPlanMenu()
 	default:
@@ -426,28 +424,6 @@ func (m *model) renderConnectMenu() string {
 		lines = append(lines, ansi.Truncate(line, maxInt(1, m.width), "…"))
 	}
 	lines = append(lines, m.truncateToWidth(faintStyle.Render("↑/↓ navigate  ·  Enter select  ·  Esc cancel")))
-	return strings.Join(lines, "\n")
-}
-
-func (m *model) renderSessionMenu() string {
-	n := len(m.sessionList)
-	start, end := visibleWindow(n, m.sessionIdx, m.menuLimit())
-	lines := []string{m.truncateToWidth(menuTitle.Render("Resume a session"))}
-	for i := start; i < end; i++ {
-		sess := m.sessionList[i]
-		short := sess.ID
-		if len(short) > 8 {
-			short = short[:8]
-		}
-		label := fmt.Sprintf("%d. %s  %s  %d msgs", i+1, short, sess.UpdatedAt, sess.MessageCount)
-		if i == m.sessionIdx {
-			label = menuSel.Render("› " + label)
-		} else {
-			label = menuNorm.Render("  " + label)
-		}
-		lines = append(lines, ansi.Truncate(label, maxInt(1, m.width), "…"))
-	}
-	lines = append(lines, m.truncateToWidth(faintStyle.Render("↑/↓ navigate  ·  Enter resume  ·  Esc cancel")))
 	return strings.Join(lines, "\n")
 }
 

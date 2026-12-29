@@ -120,10 +120,6 @@ type model struct {
 	planMenu bool
 	planIdx  int
 
-	sessionMenu bool
-	sessionIdx  int
-	sessionList []session.Data
-
 	aside            *asideDialog
 	asideGeneration  int
 	question         *questionDialog

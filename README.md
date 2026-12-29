@@ -98,11 +98,18 @@ during a turn to cancel it.
 | Inspect or summarize the conversation | `/context` and `/compact` |
 | Check task progress | `/tasks` |
 | Adjust reasoning effort or see estimated spend when available | `/effort` and `/cost` |
-| Find a saved conversation or quit | `/sessions` and `/exit` |
+| Find a saved conversation | `/sessions` or `/sessions parser` |
+| Quit | `/exit` |
+
+`/sessions` lists all chats saved for this directory, newest first. Press
+**/** to search by the first prompt preview or session ID. Use **↑/↓** or
+**PgUp/PgDn** to move, **Enter** to resume and **Esc** to cancel. Outside
+search, **1–9** open the corresponding numbered chat directly.
 
 Sessions live in `~/.coolcode/sessions/`. From the same directory, run
-`cool-code --continue` to resume the latest conversation or
-`cool-code --resume <id>` to pick one. A resumed session can restore its
+`cool-code --continue` for the latest chat or `cool-code --resume <id>`
+with the full ID or the eight characters shown in `/sessions`. If two chats
+share a short ID, choose one in `/sessions`. A resumed chat can restore its
 previous mode. Pass `--mode ask` to reopen it read-only.
 
 ## Providers
