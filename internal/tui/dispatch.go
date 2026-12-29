@@ -21,7 +21,7 @@ type compactDone string
 
 func (m *model) dispatchCommand(raw string) (tea.Model, tea.Cmd) {
 	parts := strings.Fields(raw)
-	name := strings.ToLower(parts[0])
+	name := commandName(parts[0])
 	var arg string
 	for _, p := range parts[1:] {
 		if !strings.HasPrefix(p, "--") {
@@ -31,7 +31,7 @@ func (m *model) dispatchCommand(raw string) (tea.Model, tea.Cmd) {
 	}
 
 	switch name {
-	case "/exit", "/quit":
+	case "/exit":
 		return m.quit()
 	case "/clear":
 		m.history = nil

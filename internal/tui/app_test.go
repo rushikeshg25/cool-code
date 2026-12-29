@@ -113,15 +113,44 @@ func TestSlashEffortUpdatesProviderAndProjectConfig(t *testing.T) {
 }
 
 func TestExitQuits(t *testing.T) {
-	m := newTestModel(t)
-	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("/exit")})
-	m = updated.(*model)
-	_, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
-	if cmd == nil {
-		t.Fatal("expected a quit command")
+	for _, input := range []string{"/exit", "/quit", "/QuIt"} {
+		m := newTestModel(t)
+		updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(input)})
+		_, cmd := updated.(*model).Update(tea.KeyMsg{Type: tea.KeyEnter})
+		if cmd == nil {
+			t.Fatalf("%s did not return a command", input)
+		}
+		if _, ok := cmd().(tea.QuitMsg); !ok {
+			t.Fatalf("expected tea.QuitMsg from %s", input)
+		}
 	}
-	if _, ok := cmd().(tea.QuitMsg); !ok {
-		t.Fatal("expected tea.QuitMsg from /exit")
+}
+
+func TestExitAliasIsHidden(t *testing.T) {
+	m := newTestModel(t)
+	if got := matchCommands("/ex"); len(got) != 1 || got[0].name != "/exit" {
+		t.Fatalf("exit suggestions = %v", got)
+	}
+	for _, cmd := range matchCommands("/") {
+		if cmd.name == "/quit" {
+			t.Fatal("hidden alias suggested in the command list")
+		}
+	}
+	help := m.helpText()
+	if strings.Contains(help, "/quit") || strings.Count(help, "/exit") != 1 {
+		t.Fatalf("expected a single visible exit command in help: %s", help)
+	}
+}
+
+func TestExitAliasStaysLocalDuringTurn(t *testing.T) {
+	for _, key := range []tea.KeyMsg{{Type: tea.KeyEnter}, {Type: tea.KeyRunes, Runes: []rune{'s'}, Alt: true}} {
+		m := newTestModel(t)
+		m.processing = true
+		m.ti.SetValue("/QuIt")
+		_, cmd := m.Update(key)
+		if cmd != nil || m.proc.PendingMessageCount() != 0 || len(m.sendNowMessages) != 0 || m.cancelling || !m.processing {
+			t.Fatalf("%s sent or cancelled the turn for a local alias", key.String())
+		}
 	}
 }
 
