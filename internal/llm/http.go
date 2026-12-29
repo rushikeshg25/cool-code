@@ -266,6 +266,8 @@ func truncateErr(s string) string {
 	return s
 }
 
+var ErrContextLimit = errors.New("provider context limit exceeded")
+
 func httpStatusError(status int, data []byte) error {
 	message := ""
 	var body map[string]any
@@ -308,6 +310,10 @@ func httpStatusError(status int, data []byte) error {
 	}
 	if hint != "" {
 		summary += "\n" + hint
+	}
+	lower := strings.ToLower(message)
+	if (status == 400 || status == 413 || status == 422) && (strings.Contains(lower, "maximum context length") || strings.Contains(lower, "context_length_exceeded") || strings.Contains(lower, "context window exceeded") || strings.Contains(lower, "prompt is too long")) {
+		return fmt.Errorf("%w · %s", ErrContextLimit, summary)
 	}
 	return errors.New(summary)
 }

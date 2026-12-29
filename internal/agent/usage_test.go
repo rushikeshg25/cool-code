@@ -57,6 +57,10 @@ func TestUsageLedgerToolAttribution(t *testing.T) {
 	if _, err := p.ProcessQuery(context.Background(), "PRIVATE_CONTENT", nil); err != nil {
 		t.Fatal(err)
 	}
+	raw, err := os.ReadFile(filepath.Join(root, "logs", p.meter.filename))
+	if err != nil || strings.Contains(string(raw), "PRIVATE_CONTENT") || strings.Contains(string(raw), "payload") {
+		t.Fatal("default logs exposed payloads")
+	}
 	events := usageEvents(t, p)
 	if len(events) != 3 || events[0].Type != "request" || events[1].Type != "tool" || events[2].Type != "request" {
 		t.Fatalf("events=%+v", events)
@@ -87,6 +91,9 @@ func TestUsageMissingAndFailure(t *testing.T) {
 		t.Fatal("lost provider error")
 	}
 	events := usageEvents(t, p)
+	if events[0].Error != "" {
+		t.Fatal("raw provider error in metadata")
+	}
 	if events[0].UsageKnown || events[0].Usage != nil || events[0].Status != "failed" {
 		t.Fatalf("event=%+v", events[0])
 	}
@@ -149,6 +156,7 @@ func TestUsageSubagentAndCompaction(t *testing.T) {
 func TestTraceCapturesInputsOutputsAndRedactsSecrets(t *testing.T) {
 	t.Setenv("TEST_API_KEY", "trace-secret-value")
 	p := newTestProcessor(t, t.TempDir(), &fakeProvider{responses: []llm.Message{{Text: "answer trace-secret-value", Reasoning: "provider reasoning password=hiddenvalue", Usage: llm.Usage{Input: 2, Output: 1}}}}, types.ModeAgent)
+	p.SetTraceMode("full")
 	_, _, err := p.completeMetered(context.Background(), "main", p.provider, llm.Request{System: "system instructions", Messages: []llm.Message{{Role: llm.RoleUser, Text: "user message trace-secret-value"}}}, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -184,6 +192,7 @@ func TestTraceCapturesInputsOutputsAndRedactsSecrets(t *testing.T) {
 
 func TestTraceRecordsPendingAndSideInput(t *testing.T) {
 	p := newTestProcessor(t, t.TempDir(), &fakeProvider{}, types.ModeAgent)
+	p.SetTraceMode("full")
 	p.EnqueueMessage("queued message")
 	if _, err := p.PrepareAside()(context.Background(), "side question"); err != nil {
 		t.Fatal(err)
@@ -201,5 +210,63 @@ func TestTraceIncompleteToolArguments(t *testing.T) {
 	data := traceJSON(llm.Message{Text: "partial answer", ToolCalls: []llm.ToolCall{{Name: "read_file", Arguments: json.RawMessage(`{"absolutePath":"unfinished`)}}})
 	if !json.Valid(data) || !strings.Contains(string(data), "partial answer") || !strings.Contains(string(data), "unfinished") {
 		t.Fatal("lost partial response")
+	}
+}
+
+func TestTraceBoundaries(t *testing.T) {
+	root := t.TempDir()
+	p := newTestProcessor(t, root, &fakeProvider{}, types.ModeAgent)
+	p.SetTraceMode("off")
+	p.TraceInput("main", "off-private")
+	if _, err := os.Stat(filepath.Join(root, "logs")); !os.IsNotExist(err) {
+		t.Fatal("wrote logs with tracing off")
+	}
+	p.SetTraceMode("full")
+	for i := 0; i < 100; i++ {
+		p.TraceInput("main", "allowed")
+	}
+	p.TraceInput("main", "after-cap-private")
+	raw, err := os.ReadFile(filepath.Join(root, "logs", p.meter.filename))
+	if err != nil || !strings.Contains(string(raw), "allowed") || strings.Contains(string(raw), "after-cap-private") {
+		t.Fatal("detailed tracing did not expire")
+	}
+	p.meter.bytes = 4 << 20
+	p.TraceInput("main", "limit")
+	if p.meter.writeErr == nil {
+		t.Fatal("trace was not bounded")
+	}
+}
+
+func BenchmarkDevTraceModes(b *testing.B) {
+	for _, mode := range []string{"metadata", "full", "off"} {
+		b.Run(mode, func(b *testing.B) {
+			p := &Processor{mode: types.ModeAgent}
+			p.buildToolDefs()
+			p.SetTraceMode(mode)
+			req := llm.Request{System: basePrompt, Tools: p.availableTools()}
+			for i := 0; i < 8; i++ {
+				req.Messages = append(req.Messages, llm.Message{Role: llm.RoleTool, ToolName: "read_file", Text: strings.Repeat("a", 16384)})
+			}
+			b.ReportAllocs()
+			for b.Loop() {
+				p.payload(req)
+			}
+		})
+	}
+}
+
+func TestDetailedTraceStopsAtSessionBoundary(t *testing.T) {
+	p := newTestProcessor(t, t.TempDir(), &fakeProvider{}, types.ModeAgent)
+	for _, boundary := range []func(){p.ResetSessionControls, func() { p.Restore(nil, "", nil, types.ModeAgent) }} {
+		p.SetTraceMode("full")
+		boundary()
+		if p.payload("private input") != nil || p.meter.mode != "metadata" {
+			t.Fatal("detailed trace carried into a new session")
+		}
+		p.SetTraceMode("off")
+		boundary()
+		if p.meter.mode != "off" {
+			t.Fatal("trace re-enabled on session change")
+		}
 	}
 }

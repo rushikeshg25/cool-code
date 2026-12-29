@@ -65,6 +65,11 @@ type Options struct {
 // Processor drives the agentic loop.
 type Processor struct {
 	meter          usageMeter
+	readSlots      chan struct{}
+	agentSlots     chan struct{}
+	rules          map[string]string
+	checks         checkOptions
+	edits          *tools.EditBatch
 	rootDir        string
 	cfg            config.Config
 	provider       llm.Provider
@@ -80,6 +85,7 @@ type Processor struct {
 	yolo       bool
 	taskList   *types.TaskList
 	queue      []string
+	inputScale int // observed provider input relative to our estimate, in percent
 	lastUsage  llm.Usage
 	totalUsage llm.Usage // cumulative across the session, for cost
 
@@ -130,6 +136,8 @@ func New(rootDir string, cfg config.Config, opts Options) (*Processor, error) {
 }
 
 func (p *Processor) buildToolDefs() {
+	p.readSlots = make(chan struct{}, 4)
+	p.agentSlots = make(chan struct{}, 2)
 	defs := make([]llm.ToolDef, 0, len(tools.All)+2)
 	for _, t := range tools.All {
 		defs = append(defs, llm.ToolDef{Name: t.Name, Description: t.Description, Parameters: t.Schema})
@@ -166,12 +174,13 @@ func (p *Processor) buildToolDefs() {
 // Keep disallowed actions out of read-only requests. Dispatch still checks
 // each call because a provider can return tools outside the advertised set.
 func (p *Processor) availableTools() []llm.ToolDef {
-	if p.Mode() == types.ModeAgent {
+	agentMode := p.Mode() == types.ModeAgent
+	if agentMode && len(p.rules) == 0 {
 		return p.toolDefs
 	}
 	defs := make([]llm.ToolDef, 0, len(p.toolDefs))
 	for _, d := range p.toolDefs {
-		if !tools.IsMutating(d.Name) {
+		if p.rules[d.Name] != "deny" && (agentMode || !tools.IsMutating(d.Name)) {
 			defs = append(defs, d)
 		}
 	}
@@ -203,6 +212,8 @@ func (p *Processor) ProcessQuery(ctx context.Context, query string, reporter Rep
 	defer p.ctxMgr.closeOpenToolCalls("[Turn interrupted before this tool ran]")
 
 	var finalText string
+	recovering := false
+	var rejected int
 	for {
 		if err := ctx.Err(); err != nil {
 			return finalText, err
@@ -211,14 +222,14 @@ func (p *Processor) ProcessQuery(ctx context.Context, query string, reporter Rep
 		if reporter != nil {
 			reporter.Status(waitingLabel())
 		}
-		system, messages := p.ctxMgr.requestContext()
-		req := llm.Request{
-			System: system, Messages: messages,
-			Tools:       p.availableTools(),
-			Temperature: p.cfg.LLM.Temperature,
+		req, err := p.nextRequest(ctx, reporter, recovering)
+		if err != nil {
+			return finalText, err
+		}
+		if recovering && requestSize(req) >= rejected {
+			return finalText, errors.New("provider context limit reached and no smaller safe request is available. Unpin large files or shorten the turn")
 		}
 		var resp llm.Message
-		var err error
 		var requestID string
 		streamed := false
 		if _, ok := p.provider.(llm.Streamer); ok && reporter != nil {
@@ -229,9 +240,18 @@ func (p *Processor) ProcessQuery(ctx context.Context, query string, reporter Rep
 			resp, requestID, err = p.completeMetered(ctx, "main", p.provider, req, nil)
 		}
 		if err != nil {
+			if errors.Is(err, llm.ErrContextLimit) && !streamed && !recovering && len(resp.ToolCalls) == 0 && resp.Text == "" && p.cfg.CompactAfter() > 0 {
+				recovering = true
+				rejected = requestSize(req)
+				if reporter != nil {
+					reporter.Status("Provider context limit reached. Shrinking once…")
+				}
+				continue
+			}
 			return finalText, err
 		}
-
+		recovering = false
+		p.calibrate(req, resp.Usage.Input)
 		p.ctxMgr.addAssistant(redactMessage(resp))
 
 		if len(resp.ToolCalls) == 0 {
@@ -262,6 +282,8 @@ func (p *Processor) ProcessQuery(ctx context.Context, query string, reporter Rep
 
 		toolCtx := p.toolCtx
 		toolCtx.Ctx = ctx
+		batch := &tools.EditBatch{}
+		toolCtx.Edits = batch
 		treeDirty := false
 
 		// Sequential pre-pass in call order: resolve the task list, ask-mode
@@ -277,6 +299,10 @@ func (p *Processor) ProcessQuery(ctx context.Context, query string, reporter Rep
 			case call.Name == updateTaskListTool:
 				results[i] = &types.ToolResult{LLMResult: p.handleTaskList(call, reporter)}
 			case call.Name == spawnAgentTool:
+				if declined, msg := p.gate(call); declined {
+					results[i] = &types.ToolResult{Failed: true, LLMResult: msg}
+					continue
+				}
 				spawnIdx = append(spawnIdx, i)
 			case p.getMode() != types.ModeAgent && tools.IsMutating(call.Name):
 				if report, ok := reporter.(blockedReporter); ok {
@@ -333,10 +359,14 @@ func (p *Processor) ProcessQuery(ctx context.Context, query string, reporter Rep
 			}
 			var wg sync.WaitGroup
 			for _, i := range readIdx {
+				if !acquire(ctx, p.readSlots) {
+					break
+				}
 				startTool(i)
 				wg.Add(1)
 				go func(i int, call llm.ToolCall) {
 					defer wg.Done()
+					defer func() { <-p.readSlots }()
 					finishTool(i, p.runMeteredTool(toolCtx, "main", requestID, i, call, true))
 				}(i, resp.ToolCalls[i])
 			}
@@ -366,10 +396,14 @@ func (p *Processor) ProcessQuery(ctx context.Context, query string, reporter Rep
 						linesMu.Unlock()
 						push()
 					}
+					if !acquire(ctx, p.agentSlots) {
+						break
+					}
 					setLine(k, "starting")
 					wg.Add(1)
 					go func(k, i int, task string) {
 						defer wg.Done()
+						defer func() { <-p.agentSlots }()
 						start := time.Now()
 						text := p.runSubagent(ctx, task, func(state string) { setLine(k, state) })
 						status := "completed"
@@ -412,6 +446,12 @@ func (p *Processor) ProcessQuery(ctx context.Context, query string, reporter Rep
 			}
 		}
 
+		if batch.Changed() {
+			p.edits = batch
+			if cancelErr == nil && ctx.Err() == nil {
+				p.runChecks(toolCtx, resp.ToolCalls, results, reporter)
+			}
+		}
 		// Append results in original call order so tool_call/result pairing
 		// stays deterministic. Calls skipped by cancellation stay nil and are
 		// closed by the deferred closeOpenToolCalls.
@@ -428,7 +468,7 @@ func (p *Processor) ProcessQuery(ctx context.Context, query string, reporter Rep
 				p.recordTool("main", requestID, i, call, results[i], time.Now(), status)
 			}
 			results[i].LLMResult = security.Redact(results[i].LLMResult)
-			p.ctxMgr.addToolResult(call, results[i].LLMResult)
+			p.ctxMgr.addToolResult(call, results[i].LLMResult, results[i].Failed || !executed[i])
 			if executed[i] && reporter != nil {
 				reporter.Tool(call.Name, security.Redact(results[i].Display), results[i].Failed)
 			}
@@ -437,6 +477,9 @@ func (p *Processor) ProcessQuery(ctx context.Context, query string, reporter Rep
 		if treeDirty {
 			p.ctxMgr.refreshTree()
 		}
+		if cancelErr == nil {
+			cancelErr = ctx.Err()
+		}
 		if cancelErr != nil {
 			return finalText, cancelErr
 		}
@@ -444,6 +487,7 @@ func (p *Processor) ProcessQuery(ctx context.Context, query string, reporter Rep
 
 	// Compaction is destructive and used to happen with no signal at all, so
 	// a session silently lost most of its history. Say so when it runs.
+
 	if note := p.summarize(ctx); note != "" && reporter != nil {
 		reporter.Status("")
 		reporter.Compacted(note)
@@ -455,11 +499,21 @@ func (p *Processor) ProcessQuery(ctx context.Context, query string, reporter Rep
 func (p *Processor) gate(call llm.ToolCall) (bool, string) {
 	reason := tools.DangerReason(call.Name, call.Arguments)
 	checkAction, checkEdit := p.ApprovalChecks()
+	rule := p.rules[call.Name]
+	if rule == "deny" {
+		return true, "User denied " + call.Name + " for this session."
+	}
+	if rule == "ask" {
+		checkAction, checkEdit = true, true
+		if reason == "" && tools.EditPreview(call.Name, call.Arguments) == "" {
+			reason = call.Name + " " + strconv.Quote(security.Redact(string(call.Arguments)))
+		}
+	}
 	if reason != "" && checkAction {
 		if p.confirm == nil {
 			return true, "Action requires approval, but no approval handler is available. No user decision was received."
 		}
-		if !p.confirm(reason) {
+		if !p.confirm(reason + "\nOne action · " + call.Name + " · " + strconv.Quote(security.Redact(p.rootDir))) {
 			return true, "User declined to run a potentially dangerous tool."
 		}
 	}
@@ -471,7 +525,7 @@ func (p *Processor) gate(call llm.ToolCall) (bool, string) {
 		if p.confirmEdit == nil {
 			return true, "Edit requires approval, but no approval handler is available. No user decision was received."
 		}
-		if !p.confirmEdit("Apply this edit?", preview) {
+		if !p.confirmEdit("Apply this edit once? "+strconv.Quote(security.Redact(p.rootDir)), preview) {
 			return true, "User declined to apply edits."
 		}
 	}
@@ -504,8 +558,9 @@ func (p *Processor) summarize(ctx context.Context) string {
 	if threshold <= 0 {
 		return ""
 	}
-	count, _ := p.ctxMgr.stats()
-	if count < threshold {
+	limit, _ := p.limits(0)
+	count, n := p.ctxMgr.stats()
+	if count < threshold || n <= limit/2 {
 		return ""
 	}
 	return p.compact(ctx, false)
@@ -621,6 +676,9 @@ func (p *Processor) Mode() types.AgentMode { return p.getMode() }
 // SetMode changes the operating mode.
 func (p *Processor) SetMode(mode types.AgentMode) {
 	p.mu.Lock()
+	if p.mode != mode {
+		p.checks = checkOptions{}
+	}
 	p.mode = mode
 	p.mu.Unlock()
 	p.ctxMgr.setMode(mode)
@@ -635,6 +693,7 @@ func (p *Processor) ConfigureLLM(llmCfg config.LLM) error {
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	p.inputScale = 0
 	p.cfg.LLM = llmCfg
 	p.provider = provider
 	p.setupError = nil
@@ -764,6 +823,7 @@ func (p *Processor) AddDir(path string) (string, error) {
 	}
 
 	p.mu.Lock()
+	p.checks = checkOptions{}
 	p.toolCtx.ExtraDirs = append(append([]string(nil), p.toolCtx.ExtraDirs...), abs)
 	p.mu.Unlock()
 	p.ctxMgr.addExtraDir(abs)
@@ -784,10 +844,15 @@ func (p *Processor) Snapshot() (messages []llm.Message, summary string, pinned [
 
 // Restore loads persisted session state.
 func (p *Processor) Restore(messages []llm.Message, summary string, pinned []string, mode types.AgentMode) {
+	p.stopDetailedTrace()
 	p.mu.Lock()
+	p.rules = nil
+	p.checks = checkOptions{}
+	p.edits = nil
 	p.toolCtx.ExtraDirs = nil
 	p.taskList = nil
 	p.queue = nil
+	p.inputScale = 0
 	p.lastUsage = llm.Usage{}
 	p.totalUsage = llm.Usage{}
 	p.mu.Unlock()

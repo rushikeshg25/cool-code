@@ -160,6 +160,7 @@ var editFileTool = Tool{
 		if err := os.WriteFile(resolved, []byte(newContent), info.Mode().Perm()); err != nil {
 			return fail("Edit failed", err.Error())
 		}
+		ctx.Edits.record(patchChange{kind: "Update File", path: resolved, mode: info.Mode().Perm(), before: raw, after: []byte(newContent)})
 		// Report what changed rather than echoing the file back. Returning the
 		// whole file turned every edit into a full disclosure of it, and it is
 		// the model's own replacement text, so it carries no new information.
@@ -206,6 +207,7 @@ var newFileTool = Tool{
 		if closeErr != nil {
 			return fail("Create failed", closeErr.Error())
 		}
+		ctx.Edits.record(patchChange{kind: "Add File", path: resolved, mode: 0644, after: []byte(a.Content)})
 		msg := "File " + toRelative(resolved, ctx.RootDir) + " created successfully"
 		return types.ToolResult{Display: msg, LLMResult: msg}
 	},

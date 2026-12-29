@@ -28,7 +28,7 @@ or run a single prompt from a script.
 ## Quickstart
 
 This is the **dev branch**. It adds [CLI proxy support](#cli-proxy) and
-[usage logs](#dev-token-metering) to Cool-Code 2.7.0. The
+[usage logs](#dev-token-metering) to Cool-Code 2.8.0. The
 [stable downloads](https://github.com/rushikeshg25/cool-code/releases/latest)
 use separate provider settings.
 
@@ -118,12 +118,16 @@ and how many failed. The final transcript lists results in request order.
 | Goal | Commands |
 | --- | --- |
 | Keep a file in context | `/pin` and `/unpin` |
-| Inspect or summarize the conversation | `/context` and `/compact` |
+| Review the next request and manage history | `/context` and `/compact preview`, `draft`, `apply`, `undo` |
+| Check edits automatically | `/checks` |
+| Review or reverse the latest structured edits | `/checkpoint` |
 | Check task progress | `/tasks` |
 | Check command and edit approvals | `/permissions` |
 | Adjust reasoning effort or see estimated spend when available | `/effort` and `/cost` |
 | Find a saved conversation | `/sessions` or `/sessions parser` |
 | Quit | `/exit` |
+
+See [context, checkpoints and automatic checks](docs/context-and-checks.md) for limits and examples.
 
 `/compact` summarizes complete older turns and keeps recent conversation verbatim.
 Large tool results retain their beginning and end. If the older turns exceed the
@@ -214,11 +218,12 @@ cool-code-dev task "Add regression tests for the request size limit" --json
 
 ## Dev token metering
 
-Use `/usage` during a turn to see request totals, tool timings and the log
-path. `--json` includes `usage_report`. Dev writes redacted request and tool
-traces to `logs/token-usage-dev-<run-id>.jsonl` in the project. They can
-include prompts, model responses and file content. Keep them private and
-out of version control. See the [trace details](README-v1.md#dev-token-metering).
+Use `/usage` to see usage, recent tool timings and the log path.
+Dev defaults to metadata only. `/usage off` stops disk logging. `/usage full`
+enables detailed redacted payloads for up to 100 events. They can contain
+private source or conversations. Use `/usage metadata` to stop detailed
+tracing early. Logs are private, capped at 4 MiB per run, and remain in the
+project's logs directory. Keep them out of version control. [Trace details](README-v1.md#dev-token-metering).
 
 ## Configuration
 
@@ -275,6 +280,15 @@ and [verification](docs/harness-reliability.md) for tool behavior and examples.
 See the [previous README](README-v1.md) for [earlier releases](README-v1.md#changelog).
 
 <!-- The release workflow extracts notes under a heading of the form ### X.Y.Z: Title. -->
+
+### 2.8.0-dev.1: Context budgets, reversible handoffs and edit checks
+
+- Budget every model round, preserve exact user statements and preview or undo compaction.
+- Focus large project maps on relevant paths and symbols, and bound parallel reads and explorers.
+- Ask or deny by tool, inspect the last edit batch, and opt into tests and Go diagnostics after edits.
+- Save sessions with atomic replacement and surface persistence errors.
+
+- Keep CLI proxy support on dev and default to metadata-only usage logs.
 
 ### 2.7.0-dev.1: Clearer approvals, safer mode switching and better errors (2026-12-29)
 

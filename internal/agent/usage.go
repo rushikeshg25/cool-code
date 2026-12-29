@@ -44,12 +44,55 @@ type usageEvent struct {
 
 type usageTotal struct{ requests, unknown, input, output int }
 type usageMeter struct {
-	mu       sync.Mutex
-	filename string
-	created  bool
-	writeErr error
-	recent   []usageEvent
-	totals   map[string]usageTotal
+	mode      string
+	bytes     int
+	remaining int
+	mu        sync.Mutex
+	filename  string
+	created   bool
+	writeErr  error
+	recent    []usageEvent
+	totals    map[string]usageTotal
+}
+
+// SetTraceMode changes future events only. The operator must explicitly
+// request payloads. Project configuration cannot enable detailed logging.
+func (p *Processor) SetTraceMode(mode string) string {
+	m := &p.meter
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	switch mode {
+	case "off", "metadata", "full":
+		m.mode = mode
+		m.remaining = 0
+		if mode == "full" {
+			m.remaining = 100
+			return "Full trace enabled for up to 100 events. Logs may contain private data. Use /usage metadata to stop detailed tracing."
+		}
+		return "Trace mode · " + mode
+	default:
+		return "Usage: /usage [metadata|full|off]"
+	}
+}
+
+func (p *Processor) stopDetailedTrace() {
+	m := &p.meter
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.mode == "full" {
+		m.mode, m.remaining = "metadata", 0
+	}
+}
+
+func (p *Processor) payload(value any) json.RawMessage {
+	m := &p.meter
+	m.mu.Lock()
+	enabled := m.mode == "full" && m.writeErr == nil && m.remaining > 0
+	m.mu.Unlock()
+	if !enabled {
+		return nil
+	}
+	return traceJSON(value)
 }
 
 func meterToolName(name string) string {
@@ -63,7 +106,16 @@ func (p *Processor) recordUsage(e usageEvent) {
 	m := &p.meter
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if m.filename == "" {
+	if m.mode != "full" || m.remaining <= 0 {
+		e.Payload = nil
+		e.Error = ""
+	} else {
+		m.remaining--
+		if m.remaining == 0 {
+			m.mode = "metadata"
+		}
+	}
+	if m.mode != "off" && m.filename == "" {
 		m.filename = "token-usage-dev-" + uuid.NewString() + ".jsonl"
 	}
 	if e.Type == "request" {
@@ -91,7 +143,7 @@ func (p *Processor) recordUsage(e usageEvent) {
 		m.recent = append([]usageEvent(nil), m.recent[len(m.recent)-20:]...)
 	}
 	// Fail visibly but do not fail a model/tool action if logging is unavailable.
-	if m.writeErr == nil {
+	if m.mode != "off" && m.writeErr == nil {
 		m.writeErr = m.append(p.rootDir, e)
 	}
 }
@@ -115,14 +167,22 @@ func (m *usageMeter) append(rootDir string, e usageEvent) error {
 		return err
 	}
 	m.created = true
-	err = json.NewEncoder(f).Encode(e)
+	raw, err := json.Marshal(e)
+	if err == nil && len(raw)+1 > 4*1024*1024-m.bytes {
+		err = errors.New("4 MiB trace limit reached")
+	}
+	if err == nil {
+		var n int
+		n, err = f.Write(append(raw, '\n'))
+		m.bytes += n
+	}
 	return errors.Join(err, f.Close())
 }
 
 func (p *Processor) completeMetered(ctx context.Context, kind string, provider llm.Provider, req llm.Request, onDelta func(string)) (llm.Message, string, error) {
 	start := time.Now()
 	id := uuid.NewString()
-	p.recordUsage(usageEvent{Type: "request_start", ID: id, Kind: kind, Provider: security.Redact(provider.Name()), Model: security.Redact(provider.Model()), Started: start.UTC(), Status: "started", Payload: traceJSON(req)})
+	p.recordUsage(usageEvent{Type: "request_start", ID: id, Kind: kind, Provider: security.Redact(provider.Name()), Model: security.Redact(provider.Model()), Started: start.UTC(), Status: "started", Payload: p.payload(req)})
 	var resp llm.Message
 	var err error
 	if streamer, ok := provider.(llm.Streamer); ok && onDelta != nil {
@@ -140,7 +200,7 @@ func (p *Processor) completeMetered(ctx context.Context, kind string, provider l
 	}
 	known := resp.Usage.Reported || resp.Usage.Input > 0 || resp.Usage.Output > 0
 	e := usageEvent{Type: "request", ID: id, Kind: kind, Provider: security.Redact(provider.Name()), Model: security.Redact(provider.Model()), Started: start.UTC(), Finished: end.UTC(), DurationMS: end.Sub(start).Milliseconds(), Status: status, UsageKnown: known}
-	e.Payload = traceJSON(resp)
+	e.Payload = p.payload(resp)
 	if err != nil {
 		e.Error = security.Redact(err.Error())
 	}
@@ -190,7 +250,7 @@ func (p *Processor) runMeteredTool(toolCtx tools.Context, kind, requestID string
 
 func (p *Processor) recordTool(kind, requestID string, index int, call llm.ToolCall, result *types.ToolResult, start time.Time, status string) {
 	end := time.Now()
-	p.recordUsage(usageEvent{Type: "tool", ID: uuid.NewString(), RequestID: requestID, Kind: kind, Started: start.UTC(), Finished: end.UTC(), DurationMS: end.Sub(start).Milliseconds(), Status: status, Tool: meterToolName(call.Name), ToolIndex: &index, Payload: traceJSON(map[string]any{"call": call, "result": result})})
+	p.recordUsage(usageEvent{Type: "tool", ID: uuid.NewString(), RequestID: requestID, Kind: kind, Started: start.UTC(), Finished: end.UTC(), DurationMS: end.Sub(start).Milliseconds(), Status: status, Tool: meterToolName(call.Name), ToolIndex: &index, Payload: p.payload(map[string]any{"call": call, "result": result})})
 }
 
 // UsageReport covers this processor's lifetime, including /fork and restored chats.
@@ -200,6 +260,11 @@ func (p *Processor) UsageReport() string {
 	defer m.mu.Unlock()
 	var b strings.Builder
 	b.WriteString("Dev token usage for this running instance (all chats)\n")
+	mode := m.mode
+	if mode == "" {
+		mode = "metadata"
+	}
+	fmt.Fprintf(&b, "Logging · %s · %d bytes / 4 MiB · /usage metadata|full|off\n", mode, m.bytes)
 	for _, kind := range []string{"main", "subagent", "btw", "compaction"} {
 		if t, ok := m.totals[kind]; ok {
 			fmt.Fprintf(&b, "\n%s: %d requests · %d input · %d output · %d usage unavailable", kind, t.requests, t.input, t.output, t.unknown)
@@ -228,7 +293,9 @@ func (p *Processor) UsageReport() string {
 			fmt.Fprintf(&b, " · tools: %s", strings.Join(e.Tools, ", "))
 		}
 	}
-	if m.filename != "" {
+	if m.mode == "off" {
+		b.WriteString("\nDisk logging off.")
+	} else if m.filename != "" {
 		fmt.Fprintf(&b, "\n\nLog: %s", filepath.Join(p.rootDir, "logs", m.filename))
 	} else {
 		b.WriteString("\nNo requests recorded yet.")
@@ -294,10 +361,10 @@ func cleanTrace(value any) {
 
 func (p *Processor) TraceInput(kind, text string) {
 	now := time.Now().UTC()
-	p.recordUsage(usageEvent{Type: "user_input", ID: uuid.NewString(), Kind: kind, Started: now, Finished: now, Status: "received", Payload: traceJSON(map[string]string{"text": text})})
+	p.recordUsage(usageEvent{Type: "user_input", ID: uuid.NewString(), Kind: kind, Started: now, Finished: now, Status: "received", Payload: p.payload(map[string]string{"text": text})})
 }
 func (p *Processor) traceToolStart(kind, requestID string, index int, call llm.ToolCall) {
-	p.recordUsage(usageEvent{Type: "tool_start", ID: uuid.NewString(), RequestID: requestID, Kind: kind, Started: time.Now().UTC(), Status: "requested", Tool: meterToolName(call.Name), ToolIndex: &index, Payload: traceJSON(call)})
+	p.recordUsage(usageEvent{Type: "tool_start", ID: uuid.NewString(), RequestID: requestID, Kind: kind, Started: time.Now().UTC(), Status: "requested", Tool: meterToolName(call.Name), ToolIndex: &index, Payload: p.payload(call)})
 }
 
 // Tool fragments can be incomplete when streaming is cancelled. Keep those

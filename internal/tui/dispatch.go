@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
 
@@ -15,6 +16,8 @@ import (
 	"github.com/rushikeshg25/cool-code/internal/skills"
 	"github.com/rushikeshg25/cool-code/internal/types"
 )
+
+type compactDone string
 
 func (m *model) dispatchCommand(raw string) (tea.Model, tea.Cmd) {
 	parts := strings.Fields(raw)
@@ -36,13 +39,24 @@ func (m *model) dispatchCommand(raw string) (tea.Model, tea.Cmd) {
 		m.syncViewport()
 	case "/permissions":
 		m.followOutput = true
-		m.appendSystem(m.permissionDetails())
+		m.appendSystem(m.permissionDetails() + "\n" + m.proc.Permissions(parts[1:]))
+	case "/checks":
+		m.appendSystem(m.proc.Checks(strings.TrimSpace(strings.TrimPrefix(raw, parts[0]))))
+	case "/checkpoint":
+		m.appendSystem(m.proc.EditCheckpoint(arg))
 	case "/help":
 		m.appendSystem(m.helpText())
 	case "/send":
 		return m.sendQueuedNow()
 	case "/usage":
 		m.followOutput = true
+		if arg != "" {
+			if m.processing {
+				m.appendError("Change logging between turns.")
+				break
+			}
+			m.appendSystem(m.proc.SetTraceMode(arg))
+		}
 		m.appendSystem(m.proc.UsageReport())
 	case "/tasks":
 		if m.tasks == nil || len(m.tasks.Items) == 0 {
@@ -164,7 +178,7 @@ func (m *model) dispatchCommand(raw string) (tea.Model, tea.Cmd) {
 			line += "\nNo context window known for " + status.Model +
 				". Declare it with `cool-code config set llm.contextWindow <tokens>`."
 		}
-		m.appendSystem(line)
+		m.appendSystem(line + "\n" + m.proc.BudgetDetails())
 	case "/model":
 		if arg == "" {
 			return m.openModelPicker()
@@ -184,10 +198,37 @@ func (m *model) dispatchCommand(raw string) (tea.Model, tea.Cmd) {
 		m.appendSystem(fmt.Sprintf("Session spend: %s across %d messages (model %s).",
 			formatCost(status.SessionCost), status.MessageCount, status.Model))
 	case "/compact":
-		// Compaction talks to the provider, so it runs off the UI goroutine.
-		m.appendSystem("Compacting the conversation…")
-		return m, func() tea.Msg {
-			return compactedMsg{summary: m.proc.Compact(context.Background())}
+		switch arg {
+		case "preview":
+			m.appendSystem(m.proc.CompactPreview())
+		case "apply":
+			m.appendSystem(m.proc.ApplyDraft())
+			m.persist()
+		case "undo", "forget":
+			note := m.proc.UndoCompaction(arg == "forget")
+			if strings.HasPrefix(note, "Restored ") {
+				m.history = nil
+				m.invalidatePrefix()
+				m.repopulateTranscript()
+			}
+			m.appendSystem(note)
+			m.persist()
+		case "", "draft":
+			m.processing = true
+			m.turnStart = time.Now()
+			m.status = "Compacting the conversation…"
+			m.appendSystem(m.status)
+			ctx, cancel := context.WithCancel(context.Background())
+			m.cancelTurn = cancel
+			proc := m.proc
+			return m, tea.Batch(func() tea.Msg {
+				if arg == "draft" {
+					return compactDone(proc.DraftSummary(ctx))
+				}
+				return compactDone(proc.Compact(ctx))
+			}, m.sp.Tick)
+		default:
+			m.appendError("Usage: /compact [preview|draft|apply|undo|forget]")
 		}
 	case "/btw":
 		return m.openAside(strings.TrimSpace(strings.TrimPrefix(raw, parts[0])))

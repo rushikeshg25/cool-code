@@ -476,14 +476,14 @@ On dev, each running instance writes redacted JSONL records to
 `logs/token-usage-dev-<run-id>.jsonl` inside the project. Files are private (0600).
 Use `/usage` at any time for totals and the latest 20 events, including while the
 agent works. `--print --json` includes `usage_report`; `--verbose` prints it too.
-The log retains all events across `/fork` and restored chats in that instance.
+The default metadata log spans chats in the running instance up to 4 MiB. Use `/usage off` for in-memory totals only. Full tracing lasts up to 100 events and may contain private information.
 
 - Model requests record UTC start/end timestamps, duration, provider/model,
   outcome, input/output tokens, cached input and reasoning counts when supplied.
 - Requests are labelled `main`, `subagent`, `btw`, or `compaction`. Tool events
   record tool names, request IDs, call indices, timestamps, duration and outcome.
   Request records also list requested tools and tool results present in input.
-- The trace includes submitted/queued messages, normalized model requests
+- Only explicit `/usage full` includes submitted/queued messages, normalized model requests
   (system prompt, conversation, tool definitions), responses, tool arguments,
   tool results and redacted errors. Start events are written before model/tool
   execution so unfinished operations remain visible. Completed requests retain

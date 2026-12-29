@@ -19,7 +19,7 @@ import (
 )
 
 // Version is the CLI version, overridable at build time via -ldflags.
-var Version = "2.7.0-dev.1"
+var Version = "2.8.0-dev.1"
 
 type rootFlags struct {
 	yes            bool
@@ -246,7 +246,9 @@ func restoreConversation(proc *agent.Processor, saved *session.Data, requested s
 	if len(saved.Messages) > 0 && json.Unmarshal(saved.Messages, &messages) != nil {
 		return fmt.Errorf("saved chat is invalid. Choose another chat in /sessions")
 	}
-	proc.Restore(messages, saved.Summary, saved.PinnedFiles, types.AgentMode(saved.Mode))
+	if err := proc.RestoreConversation(messages, saved.Summary, saved.PinnedFiles, types.AgentMode(saved.Mode), saved.History); err != nil {
+		return err
+	}
 	// An explicit operator choice overrides persisted session authority.
 	if requested != "" {
 		proc.SetMode(mode)

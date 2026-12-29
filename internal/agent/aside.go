@@ -14,6 +14,7 @@ import (
 // the UI goroutine. The returned function can run alongside ProcessQuery. It
 // cannot execute tools or modify the main conversation, mode, or task list.
 func (p *Processor) PrepareAside() func(context.Context, string) (string, error) {
+	limit, _ := p.limits(2048)
 	provider := p.provider
 	temperature := p.cfg.LLM.Temperature
 	messages, summary, _, _, _ := p.Snapshot()
@@ -52,7 +53,11 @@ func (p *Processor) PrepareAside() func(context.Context, string) (string, error)
 		if err := ctx.Err(); err != nil {
 			return "", err
 		}
-		resp, _, err := p.completeMetered(ctx, "btw", provider, llm.Request{System: system, Messages: []llm.Message{{Role: llm.RoleUser, Text: security.Redact(question)}}, Temperature: temperature, MaxTokens: 2048}, nil)
+		req := llm.Request{System: system, Messages: []llm.Message{{Role: llm.RoleUser, Text: security.Redact(question)}}, Temperature: temperature, MaxTokens: 2048}
+		if requestSize(req) > limit {
+			return "", errors.New("side question exceeds the model input budget")
+		}
+		resp, _, err := p.completeMetered(ctx, "btw", provider, req, nil)
 		if err != nil {
 			return "", err
 		}

@@ -15,6 +15,7 @@ import (
 // Data is a persisted session snapshot. Messages is the opaque, agent-owned
 // serialized conversation.
 type Data struct {
+	History      json.RawMessage `json:"history,omitempty"`
 	ID           string          `json:"id"`
 	Cwd          string          `json:"cwd"`
 	UpdatedAt    string          `json:"updatedAt"`
@@ -68,10 +69,21 @@ func Save(data Data) error {
 	if info, err := os.Lstat(path); err == nil && info.Mode()&os.ModeSymlink != 0 {
 		return errors.New("session file must not be a symlink")
 	}
-	if err := os.WriteFile(path, raw, 0o600); err != nil {
+	tmp, err := os.CreateTemp(dir(), ".session-*")
+	if err != nil {
 		return err
 	}
-	return os.Chmod(path, 0o600)
+	defer os.Remove(tmp.Name())
+	if _, err = tmp.Write(raw); err == nil {
+		err = tmp.Sync()
+	}
+	if closeErr := tmp.Close(); err == nil {
+		err = closeErr
+	}
+	if err != nil {
+		return err
+	}
+	return os.Rename(tmp.Name(), path)
 }
 
 // Load reads a session by id, returning (nil) when missing/corrupt.

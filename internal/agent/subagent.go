@@ -9,6 +9,7 @@ import (
 	"github.com/rushikeshg25/cool-code/internal/llm"
 	"github.com/rushikeshg25/cool-code/internal/security"
 	"github.com/rushikeshg25/cool-code/internal/tools"
+	"github.com/rushikeshg25/cool-code/internal/types"
 )
 
 const spawnAgentTool = "spawn_agent"
@@ -61,11 +62,17 @@ func (p *Processor) runSubagent(ctx context.Context, task string, report func(st
 		if err := ctx.Err(); err != nil {
 			return "[subagent cancelled] " + lastText
 		}
-		resp, requestID, err := p.completeMetered(ctx, "subagent", p.provider, llm.Request{
+		req := llm.Request{
 			System:   system,
 			Messages: messages,
 			Tools:    subagentToolDefs,
-		}, nil)
+		}
+		req.Messages = append([]llm.Message(nil), messages...)
+		limit, _ := p.limits(0)
+		if trimReads(&req, limit*85/100) > limit {
+			return "[subagent stopped at input budget] " + lastText
+		}
+		resp, requestID, err := p.completeMetered(ctx, "subagent", p.provider, req, nil)
 		if err != nil {
 			return "[subagent error] " + err.Error()
 		}
@@ -77,8 +84,15 @@ func (p *Processor) runSubagent(ctx context.Context, task string, report func(st
 			return lastText
 		}
 		for i, call := range resp.ToolCalls {
-			p.traceToolStart("subagent", requestID, i, call)
-			result := p.runMeteredTool(toolCtx, "subagent", requestID, i, call, true)
+			if !acquire(ctx, p.readSlots) {
+				return "[subagent cancelled]"
+			}
+			result := types.ToolResult{Failed: true, LLMResult: "Tool unavailable under session permissions."}
+			if p.rules[call.Name] == "" {
+				p.traceToolStart("subagent", requestID, i, call)
+				result = p.runMeteredTool(toolCtx, "subagent", requestID, i, call, true)
+			}
+			<-p.readSlots
 			messages = append(messages, llm.Message{
 				Role: llm.RoleTool,
 				// Redact here as the parent loop does. These messages are
@@ -87,7 +101,7 @@ func (p *Processor) runSubagent(ctx context.Context, task string, report func(st
 				// parent's own redaction.
 				Text:       security.Redact(result.LLMResult),
 				ToolCallID: call.ID,
-				ToolName:   call.Name,
+				ToolName:   call.Name, Failed: result.Failed,
 			})
 			toolsRun++
 		}

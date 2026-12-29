@@ -32,6 +32,7 @@ var applyPatchTool = Tool{
 		}
 		var paths []string
 		for _, c := range changes {
+			ctx.Edits.record(c)
 			paths = append(paths, c.kind+" "+c.path)
 		}
 		return types.ToolResult{Display: fmt.Sprintf("Patched %d file(s)", len(changes)), LLMResult: strings.Join(paths, "\n")}

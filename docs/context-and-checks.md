@@ -1,0 +1,30 @@
+# Working with long sessions
+
+Use `/context` to see the estimated next request, tool schemas, output reserve and requested reasoning effort. The estimate can differ from billing. The CLI accounts for a known model window and adjusts conservatively when the provider reports more input than estimated. For an unknown window, set `llm.contextWindow` to the actual capacity.
+
+## When history gets large
+
+The preflight runs on each main model round, including rounds after tools. It aims for 85% of the input budget. It first shortens older repeatable file and search results in a request copy. It preserves stored output, tool IDs, failures and active user instructions. Older turns can then be summarized. A confirmed provider context overflow permits one smaller retry before any output. A turn too large to send safely produces an error.
+
+`features.maxContextTokens` caps input. `features.compactAfter` still controls post-turn summarization when message history also exceeds half the budget. Zero disables automatic summaries. Manual compaction keeps the most recent 20 messages aligned to a user boundary. Automatic pressure relief chooses a boundary by estimated size.
+
+| Command | Effect |
+| --- | --- |
+| `/compact preview` | Inspect the cut and exact instructions locally. |
+| `/compact draft` | Request a proposed summary. This uses the provider. |
+| `/compact apply` | Accept the draft if conversation history still matches. |
+| `/compact` | Request and immediately apply a validated summary. |
+| `/compact undo` | Restore the previous prefix and summary, including after resume. Keep later turns. |
+| `/compact forget` | Discard the one saved undo point. The active instruction record remains. |
+
+Earlier user statements and declines carry original entry numbers. Later corrections take precedence. A summary never authorizes tools. Common English denials of requirements trigger one corrective request. Check the draft for other errors. A checkpoint can contain sensitive history. It is stored with the session under the user's private session directory. One undo delta is retained, with an 8 MiB ceiling and 48,000 bytes for quoted evidence. If a safe record would exceed these bounds the CLI keeps the original messages.
+
+Large projects receive a bounded directory overview, ranked path matches from recent requests and tool paths, and selected declaration names. This is a lexical map. Use glob, grep and targeted reads for deeper discovery. Pins share a 32 KiB content budget. Read-only tools use up to four workers. Two explorers may run concurrently. Mutations remain sequential.
+
+## Control tools and verify edits
+
+- `/permissions deny git_commit` blocks Git commits through that tool. Use `/permissions ask edit_file` for individual previews and `/permissions reset edit_file` to restore the original policy. An explicit deny wins over YOLO. Tool rules govern named tools only. A shell can perform similar operations, so use Ask or Plan for read-only work.
+- `/checks test go test ./...` explicitly authorizes this exact command in the project root after each successful structured edit batch. Use a narrower command when possible. Project tests can run arbitrary code. Only enable this in trusted projects.
+- `/checks gopls /absolute/path/to/gopls` enables diagnostics on touched Go files via an installed, trusted Go language server. It runs without a shell. The CLI never installs a language server. A zero exit with diagnostics still reports issues.
+- `/checks` shows the active checks. `/checks off` clears them. Checks begin disabled, require Agent mode and reset when permissions, working scope, mode or session changes. Configuration from a cloned project cannot enable them.
+- `/checkpoint` previews the latest successful batch of edit_file, new_file and apply_patch operations. `/checkpoint restore` explicitly requests reversal in Agent mode. The CLI rechecks paths and file contents. It refuses conflicting writes. `/checkpoint forget` drops the in-memory record. This covers up to 4 MiB of before and after content and expires on restart. Shell operations, other tools, directories and external effects are outside its scope.
