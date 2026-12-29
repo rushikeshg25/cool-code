@@ -11,8 +11,8 @@ var (
 	accent    = lipgloss.AdaptiveColor{Light: "#6D5AE6", Dark: "#A896FF"}
 	accentDim = lipgloss.AdaptiveColor{Light: "#8B7BE8", Dark: "#7B6FD0"}
 	fg        = lipgloss.AdaptiveColor{Light: "#1F2430", Dark: "#E4E4EF"}
-	muted     = lipgloss.AdaptiveColor{Light: "#6B7280", Dark: "#8A8FA3"}
-	faint     = lipgloss.AdaptiveColor{Light: "#9AA0AE", Dark: "#5B6070"}
+	muted     = lipgloss.AdaptiveColor{Light: "#50596B", Dark: "#ACB3C8"}
+	faint     = lipgloss.AdaptiveColor{Light: "#677083", Dark: "#858CA2"}
 	success   = lipgloss.AdaptiveColor{Light: "#0E9F6E", Dark: "#4ADE9A"}
 	warn      = lipgloss.AdaptiveColor{Light: "#B7791F", Dark: "#F0C674"}
 	danger    = lipgloss.AdaptiveColor{Light: "#D64545", Dark: "#F08A8A"}
@@ -82,7 +82,7 @@ var (
 	sidebarTitle = lipgloss.NewStyle().Foreground(muted).Bold(true)
 	sidebarDone  = lipgloss.NewStyle().Foreground(success)
 	sidebarNow   = lipgloss.NewStyle().Foreground(accent)
-	sidebarTodo  = lipgloss.NewStyle().Foreground(faint)
+	sidebarTodo  = lipgloss.NewStyle().Foreground(muted)
 	sidebarFail  = lipgloss.NewStyle().Foreground(danger)
 
 	// The /connect key field rendered bare, with a default-coloured prompt,

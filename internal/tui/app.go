@@ -60,6 +60,7 @@ func (b *bridge) Compacted(note string)   { b.prog.Send(compactedMsg{note}) }
 func (b *bridge) Tool(name, display string, failed bool) {
 	b.prog.Send(toolMsg{name, display, failed})
 }
+func (b *bridge) ToolBlocked(reason string)  { b.Tool("", reason, true) }
 func (b *bridge) Tasks(list *types.TaskList) { b.prog.Send(tasksMsg{list}) }
 func (b *bridge) Subagents(lines []string)   { b.prog.Send(subagentsMsg{lines}) }
 
@@ -101,6 +102,7 @@ type model struct {
 	inputHist       []string
 	histIdx         int
 	processing      bool
+	cancelling      bool
 	turnStart       time.Time // when the current turn began, for the elapsed figure
 	tools           toolProgress
 	status          string
@@ -230,6 +232,12 @@ func (m *model) contentWidth() int {
 	return m.width
 }
 
+func wrappedEntry(prefix, text string, width int) string {
+	indent := ansi.StringWidth(prefix)
+	body := ansi.Wrap(text, maxInt(1, width-indent), " /")
+	return prefix + strings.ReplaceAll(body, "\n", "\n"+strings.Repeat(" ", indent))
+}
+
 func (m *model) renderEntry(e entry) string {
 	// Every entry carries text from a model, a tool or a repository, so its
 	// escape sequences are stripped before it can reach the terminal.
@@ -238,7 +246,7 @@ func (m *model) renderEntry(e entry) string {
 	case entryUser:
 		// Wrap, and indent the continuation under the sigil. A long single
 		// line of user input used to run past the terminal width unwrapped.
-		wrapped := ansi.Wordwrap(raw, maxInt(10, m.contentWidth()-2), " /")
+		wrapped := ansi.Wrap(raw, maxInt(1, m.contentWidth()-2), " /")
 		lines := strings.Split(wrapped, "\n")
 		for i, line := range lines {
 			if i == 0 {
@@ -254,13 +262,13 @@ func (m *model) renderEntry(e entry) string {
 		body := planCard.Render(renderMarkdown(raw, maxInt(20, m.contentWidth()-3)))
 		return planTitle.Render("◆ PLAN READY") + "\n" + body
 	case entryTool:
-		return toolGlyph.Render("  ├─ ") + toolStyle.Render(raw)
+		return wrappedEntry(sidebarDone.Render("  ✓  "), toolStyle.Render(raw), m.contentWidth())
 	case entryToolFailed:
-		return errorGlyph.Render("  ✗  ") + toolFailure.Render(raw)
+		return wrappedEntry(errorGlyph.Render("  ✗  "), toolFailure.Render(raw), m.contentWidth())
 	case entrySystem:
-		return systemStyle.Render(raw)
+		return systemStyle.Render(ansi.Wrap(raw, m.contentWidth(), " /"))
 	case entryError:
-		return errorGlyph.Render("⚠ ") + errorStyle.Render(raw)
+		return wrappedEntry(errorGlyph.Render("⚠ "), errorStyle.Render(raw), m.contentWidth())
 	case entryStream:
 		return m.renderStreaming(raw)
 	default:

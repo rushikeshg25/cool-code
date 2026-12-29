@@ -119,7 +119,7 @@ var grepTool = Tool{
 		"literal":    boolProp("Treat pattern as literal text instead of a regular expression."),
 		"ignoreCase": boolProp("Match without case sensitivity (default false)."),
 		"limit":      numProp("Maximum matching lines to return, 1-200 (default 100). Long lines are shortened."),
-		"include":    strProp("Optional regex to filter which file basenames are searched."),
+		"include":    strProp("Optional basename regular expression, e.g. [.]go$ for Go files. Do not use shell globs like *.go."),
 	}, "pattern"),
 	Execute: func(ctx Context, args json.RawMessage) types.ToolResult {
 		var a struct {
@@ -158,7 +158,7 @@ var grepTool = Tool{
 		if a.Include != "" {
 			includeRe, err = regexp.Compile(a.Include)
 			if err != nil {
-				return fail("Invalid pattern", "Invalid include pattern: "+err.Error())
+				return fail("Invalid include regex · use [.]go$ for Go files", "Invalid include pattern: "+err.Error()+". Use a basename regex such as [.]go$ instead of *.go.")
 			}
 		}
 		searchPath := a.Path

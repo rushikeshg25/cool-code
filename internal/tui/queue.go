@@ -26,6 +26,9 @@ func (m *model) sendQueuedNow() (tea.Model, tea.Cmd) {
 	// Do not submit a hidden main draft from another text-entry overlay.
 	if !m.hasOverlay() {
 		if draft := strings.TrimSpace(m.ti.Value()); draft != "" {
+			if localCommand(draft) != "" {
+				return m.submit()
+			}
 			m.proc.EnqueueMessage(draft)
 			m.appendSystem("(queued) " + security.Redact(draft))
 			m.ti.Reset()

@@ -110,7 +110,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 
 	case confirmReqMsg:
-		if len(m.sendNowMessages) > 0 {
+		if len(m.sendNowMessages) > 0 || m.cancelling {
 			msg.resp <- false
 			return m, nil
 		}
@@ -153,6 +153,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 func (m *model) handleDone(msg doneMsg) (tea.Model, tea.Cmd) {
 	m.answerQuestion("", context.Canceled)
 	m.processing = false
+	m.cancelling = false
 	m.status = ""
 	m.turnStart = time.Time{}
 	m.tools = toolProgress{}
@@ -229,6 +230,14 @@ func (m *model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 				m.respondConfirm(true)
 			}
 		case "n", "esc":
+			if m.edit != nil {
+				m.appendSystem("Declined · edit skipped")
+			} else {
+				m.appendSystem("Declined · action skipped")
+			}
+			m.respondConfirm(false)
+		case "ctrl+c":
+			m.interruptTurn()
 			m.respondConfirm(false)
 		case "tab", "shift+tab":
 			if m.edit != nil && len(m.edit.files) > 1 {
@@ -294,6 +303,10 @@ func (m *model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 	case tea.KeyShiftTab:
+		if m.processing {
+			m.appendError("Mode unchanged. Wait for this turn to finish or press Esc to cancel it.")
+			return m, nil
+		}
 		next := nextMode(m.proc.Mode())
 		m.proc.SetMode(next)
 		m.mode = next
@@ -606,13 +619,17 @@ func (m *model) submit() (tea.Model, tea.Cmd) {
 	}
 	m.inputHist = append(m.inputHist, value)
 	m.histIdx = len(m.inputHist)
-	if fields := strings.Fields(value); len(fields) > 0 {
-		switch strings.ToLower(fields[0]) {
-		case "/fork", "/btw", "/yolo", "/tasks", "/send", "/sessions":
-			return m.dispatchCommand(value)
-		}
-	}
 	if m.processing {
+		// Never send a local setting (or its arguments) as a prompt.
+		switch name := localCommand(value); name {
+		case "/help", "/permissions", "/fork", "/btw", "/yolo", "/tasks", "/send", "/sessions":
+			return m.dispatchCommand(value)
+		case "":
+			// Queue ordinary follow-ups.
+		default:
+			m.appendError("Use " + name + " after this turn finishes, or press Esc to cancel it.")
+			return m, nil
+		}
 		m.proc.EnqueueMessage(value)
 		m.appendSystem("(queued) " + security.Redact(value))
 		return m, nil
@@ -648,6 +665,7 @@ func (m *model) runQuery(text string) (tea.Model, tea.Cmd) {
 // interruptTurn cancels the in-flight turn; handleDone reports the outcome.
 func (m *model) interruptTurn() {
 	if m.cancelTurn != nil {
+		m.cancelling = true
 		m.status = "Cancelling…"
 		m.cancelTurn()
 	}

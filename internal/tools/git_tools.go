@@ -19,6 +19,9 @@ var gitStatusTool = Tool{
 		display := "Git status"
 		if !res.success {
 			display = "Git status failed"
+			if strings.Contains(res.stderr, "not a git repository") {
+				display = "No Git repository here · open a checkout to use Git status"
+			}
 		}
 		return types.ToolResult{Display: display, LLMResult: res.combined(), Failed: !res.success}
 	},

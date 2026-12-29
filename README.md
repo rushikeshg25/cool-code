@@ -76,7 +76,13 @@ Review the [trust model](SECURITY.md#trust-model) before opening sensitive code.
 For example, if a request at the size limit fails, start in Ask and trace
 the comparison. Switch to Plan and ask for tests just below, at and above
 the limit. Once you agree with the plan, choose **Start implementation**
-to let Agent make the change. **Shift+Tab** cycles through modes.
+to let Agent make the change. **Shift+Tab** cycles through modes between
+turns. Finish the current turn or cancel it with **Esc** before changing
+modes, models or effort. Ordinary follow-ups can still be queued.
+
+Use `/permissions` to check which actions need your approval. Ask and Plan
+only offer read-only actions. In Agent, `/yolo on` skips both command and
+edit approvals for this run. Use `/yolo off` to restore the original settings.
 
 Agent can apply edits without asking by default. To request approval when
 an edit preview is available, set this preference before starting a session.
@@ -111,9 +117,16 @@ and how many failed. The final transcript lists results in request order.
 | Keep a file in context | `/pin` and `/unpin` |
 | Inspect or summarize the conversation | `/context` and `/compact` |
 | Check task progress | `/tasks` |
+| Check command and edit approvals | `/permissions` |
 | Adjust reasoning effort or see estimated spend when available | `/effort` and `/cost` |
 | Find a saved conversation | `/sessions` or `/sessions parser` |
 | Quit | `/exit` |
+
+Use `/effort` to pick a level, or enter `/effort high` directly. The setting
+is saved for the project. Use `/effort default` to leave the choice to the
+provider. The OpenAI-compatible and OpenRouter adapters send the selected
+level. Each model decides which levels it supports. The Google and Anthropic
+adapters currently omit it and the terminal flags this when a level is set.
 
 `/sessions` lists all chats saved for this directory, newest first. Press
 **/** to search by the first prompt preview or session ID. Use **↑/↓** or
