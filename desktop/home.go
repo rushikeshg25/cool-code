@@ -3,7 +3,6 @@ package main
 import (
 	"fmt"
 	"image"
-	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -31,7 +30,7 @@ func (s *screen) projectName() string {
 	if s.root == "" {
 		return "Project"
 	}
-	return clean(filepath.Base(s.root))
+	return s.library.label(s.root)
 }
 
 // Keep only saved IDs in navigation history. A new chat gets its ID on
@@ -153,9 +152,13 @@ func (s *screen) sidebarFrame(g C, threads W, shortWindow bool) D {
 		rigid(s.toolButton("reload", "Refresh threads", icons.NavigationRefresh, s.action("refresh", ""))))
 	// History is already scoped to this folder. Keep the switcher accessible
 	// even after scrolling through a long list of threads.
+	marker := s.icon(icons.FileFolderOpen, s.accentText, 16)
+	if s.library[s.library.owner(s.root)].Icon != "" {
+		marker = s.badge(s.root)
+	}
 	project := wide(s.click("switch-project", s.goTo("Open project"), func(bg, fg ink) W {
 		return surface(bg, ink{}, 7, pad(9, 7, row(
-			rigid(s.icon(icons.FileFolderOpen, s.accentText, 16)), gap(8),
+			rigid(marker), gap(8),
 			flex(s.label(s.projectName(), 13, s.fg, true)),
 			rigid(s.icon(icons.NavigationExpandMore, fg, 15)))))
 	}, false))

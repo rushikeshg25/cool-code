@@ -98,6 +98,8 @@ func openWindow(path string) error {
 }
 
 type screen struct {
+	library                    projectLibrary
+	projectForm                projectForm
 	keys                       keyState
 	aside                      asideState
 	fileOverlay                *fileOverlay
@@ -170,6 +172,7 @@ func run(w *app.Window, root, resume string) error {
 		l.Axis = layout.Vertical
 	}
 	s.loadThemes()
+	s.loadLibrary()
 	s.chatOptions, _ = readLocal[chatOptions](chatFile)
 	if root == "" {
 		selected, err := s.chooseProject(w)
@@ -343,7 +346,12 @@ func (s *screen) show(panel string) {
 		s.web.typing.SingleLine = true
 		s.focus = &s.web.address
 	}
+	if panel == "Projects" {
+		s.projectPage("", "")
+		s.loadLibrary()
+	}
 	if panel == "Open project" {
+		s.loadLibrary()
 		s.path = widget.Editor{SingleLine: true}
 		s.focus = &s.path
 	}
@@ -425,6 +433,8 @@ func (s *screen) receive(e event) {
 			s.panelList.ScrollTo(0)
 			s.focus = &s.pageSearch
 		}
+	case "action-output":
+		s.showFileOverlay(e.name, e.text, 0)
 	case "aside-answer":
 		s.aside.rows = append(s.aside.rows, entry{role: "Cool-Code", body: e.text})
 		s.aside.list.ScrollTo(len(s.aside.rows))
@@ -703,6 +713,8 @@ func (s *screen) runCommand(raw string) {
 		} else {
 			s.start(request{action: "effort", value: arg})
 		}
+	case "/projects":
+		s.show("Projects")
 	case "/search":
 		s.show("Search project")
 		s.pageSearch.SetText(arg)

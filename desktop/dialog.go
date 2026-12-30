@@ -91,10 +91,7 @@ func (s *screen) searchInput(ed *widget.Editor, hint string) W {
 
 func (s *screen) projectResults() []string {
 	q := strings.ToLower(strings.TrimSpace(s.path.Text()))
-	paths := s.projects
-	if len(paths) == 0 && s.root != "" {
-		paths = []string{s.root}
-	}
+	paths := s.libraryPaths()
 	if q == "" {
 		return paths
 	}
@@ -105,7 +102,7 @@ func (s *screen) projectResults() []string {
 	}
 	var results []string
 	for _, p := range paths {
-		if strings.Contains(strings.ToLower(p), q) {
+		if strings.Contains(strings.ToLower(p+" "+s.library.label(p)), q) {
 			results = append(results, p)
 		}
 	}
@@ -150,13 +147,13 @@ func (s *screen) updateProjects(g C) {
 }
 
 func (s *screen) projectRow(i int, path string) W {
-	name := clean(filepath.Base(path))
+	name := s.library.label(path)
 	detail := "Local  ·  " + clean(path)
 	if path == s.root {
 		detail = "Current  ·  " + detail
 	}
 	return wide(s.click("recent-project-"+strconv.Itoa(i), s.idle(func() { s.pickProject(i) }), func(bg, fg ink) W {
-		items := []layout.FlexChild{rigid(s.projectIcon(name)), gap(9), flex(col(rigid(s.label(name, 14, s.fg, false)), gap(3), rigid(s.label(detail, 12, s.muted, false))))}
+		items := []layout.FlexChild{rigid(s.badge(path)), gap(9), flex(col(rigid(s.label(name, 14, s.fg, false)), gap(3), rigid(s.label(detail, 12, s.muted, false))))}
 		if i < 9 {
 			items = append(items, gap(8), rigid(s.keycap(strings.TrimSuffix(shortcutLabel(""), "+"))), gap(3), rigid(s.keycap(strconv.Itoa(i+1))))
 		}

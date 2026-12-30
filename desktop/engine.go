@@ -239,6 +239,7 @@ func (w *workspace) info() info {
 }
 
 type request struct {
+	script                       projectAction
 	dialog                       bool
 	line                         int
 	mailbox                      *turnMailbox
@@ -346,6 +347,8 @@ func (w *workspace) run(ctx context.Context, r request, b *bridge) error {
 	}
 	p := w.active.proc
 	switch r.action {
+	case "project-action":
+		return w.runAction(ctx, r.script, b)
 	case "organize":
 		return w.organizeThread(r.organize, b)
 	case "older":

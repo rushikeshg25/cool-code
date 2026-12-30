@@ -2,6 +2,7 @@ package main
 
 import (
 	"image"
+	"strconv"
 
 	gioevent "gioui.org/io/event"
 	"gioui.org/io/key"
@@ -267,7 +268,7 @@ func (s *screen) launcherView(g C) D {
 	}
 	d := &s.dock
 	d.choices.Axis = layout.Vertical
-	rows := []W{pad(10, 10, row(rigid(s.projectIcon(s.projectName())), gap(9), flex(s.label(s.projectName(), 14, s.fg, true)))), pad(10, 6, s.lineRule)}
+	rows := []W{pad(10, 10, row(rigid(s.badge(s.root)), gap(9), flex(s.label(s.projectName(), 14, s.fg, true)))), pad(10, 6, s.lineRule)}
 	for _, item := range choices {
 		id := "surface-" + item.name
 		rows = append(rows, wide(s.click(id, item.open, func(bg, fg ink) W {
@@ -277,6 +278,16 @@ func (s *screen) launcherView(g C) D {
 			}
 			return surface(bg, ink{}, 7, pad(10, 7, row(rigid(icon), gap(11), flex(s.label(item.name, 14, fg, false)), rigid(s.keycap(string(item.letter))))))
 		}, false)))
+	}
+	if actions := s.library.actions(s.root); len(actions) > 0 {
+		rows = append(rows, pad(10, 7, s.lineRule))
+		for i, a := range actions {
+			label := a.Name
+			if a.Shortcut != 0 {
+				label += "   " + a.hint()
+			}
+			rows = append(rows, wide(s.button("run-action-"+strconv.Itoa(i), label, icons.AVPlayArrow, false, s.idle(func() { s.runAction(a) }))))
+		}
 	}
 	list := s.list(&d.choices, len(rows), func(g C, i int) D { return rows[i](g) })
 	dims := center(width(338, pad(8, 8, list)))(g)

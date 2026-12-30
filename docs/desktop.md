@@ -48,8 +48,17 @@ Open **Settings** with **Ctrl+,** or the gear at the bottom of the sidebar. In *
 - **Ctrl+Shift+A** opens Permissions. Older restricted chats migrate to individual denials for tools that could change state. You can reset each rule separately.
 - **Permissions** shows the current defaults. Choose **Show rules and test approvals** to inspect overrides. Enter a tool name and choose **Ask first**, **Deny** or **Reset**. Changing a rule clears test approvals and automatic checks. **Clear test approvals** removes only the remembered test grants.
 - Open **Commands** from the sidebar or the grid icon in the composer. Search by name or description. Use the arrow keys and Enter to choose. With an unsent message, commands that need the composer open a separate **Run command** form. You can supply arguments or go back without losing the draft.
-- Click the project name or press **Ctrl+O**. The picker shows the current folder first, then folders from saved sessions in most recent order. Search by name, use ↑ and ↓ with Enter, or press **Ctrl+1** through **Ctrl+9**. A different project opens in a separate window. You can also enter an absolute path or a relative path such as `./examples`. Only open folders you trust.
+- Click the project name or press **Ctrl+O**. The picker shows the current folder first, then saved projects and their checkouts, followed by recent folders. Search by name, use ↑ and ↓ with Enter, or press **Ctrl+1** through **Ctrl+9**. A different project opens in a separate window. You can also enter an absolute path or a relative path such as `./examples`. Only open folders you trust.
 - The arrows above thread search move through the saved threads you visited in this window. Use **Archived** near the bottom of the sidebar to find older conversations.
+
+## Projects and actions
+
+Open **Settings → Projects** or type `/projects`. Add the full path to an existing folder, or use **Import projects and threads** to pin a folder from local Cool-Code history. Threads open in place. Removing a project clears its customizations and hides it from the picker. Your files and saved threads stay on disk.
+
+- Choose a project to set its display name and a one to three character icon. Link other local checkouts to share the name, icon and actions. Each checkout keeps separate threads. Search by name or path with **Ctrl+O**.
+- Add a **Default action** for all projects or a **Project action** for one project and its checkouts. A project action with the same name replaces its default. An optional shortcut uses Ctrl+Alt+1 through Ctrl+Alt+9 (Cmd+Alt on macOS).
+- Run an action from **Project tools** or its shortcut. Check the command and current folder before choosing **Allow once**. Actions require Bash on PATH, respect a thread's shell denial and time out after five minutes. The result opens in a preview. Actions run locally without a model.
+- Personalizations and commands are saved on this device in `~/.coolcode/desktop-projects.json`. Keep secrets out of commands.
 
 ## Keybindings
 
