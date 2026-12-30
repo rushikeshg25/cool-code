@@ -168,6 +168,8 @@ func (s *screen) workspaceView(g C) D {
 		return col(parts...)(g)
 	}
 	if !s.split {
+		// Never leave the microphone recording behind a full-width tool.
+		s.speech.stopDictation()
 		d.dragging, d.hover = false, false
 		return right(g)
 	}

@@ -97,3 +97,39 @@ func TestVoiceCannotAnswerAnApproval(t *testing.T) {
 		t.Fatal("dictation interfered with approval")
 	}
 }
+
+func TestHidingComposerCancelsRecording(t *testing.T) {
+	for _, test := range []struct {
+		name  string
+		width int
+		hide  func(*screen)
+	}{
+		{"sidebar", 605, func(s *screen) { s.toggleSidebar() }},
+		{"expanded tool", 1140, func(s *screen) { s.dock.full = true }},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			s, press := keyboardAtSize(t, image.Pt(test.width, 690))
+			if test.width > 605 {
+				s.show(launcher)
+				press(key.NameF10, 0)
+			}
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			task := &speechTask{dictation: true, cancel: cancel, finish: make(chan struct{})}
+			s.speech.task = task
+			press(key.NameF10, 0)
+			if ctx.Err() != nil {
+				t.Fatal("visible recording was interrupted")
+			}
+			test.hide(s)
+			press(key.NameF10, 0)
+			if ctx.Err() == nil || s.speech.task != nil {
+				t.Fatal("microphone remained active with its controls hidden")
+			}
+			s.receiveSpeech(speechResult{task: task, text: "late transcript"})
+			if s.editor.Len() > 0 {
+				t.Fatal("hidden recording changed the draft")
+			}
+		})
+	}
+}

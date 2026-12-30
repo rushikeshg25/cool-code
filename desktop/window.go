@@ -61,6 +61,7 @@ func (s *screen) shell(g C) D {
 		s.filterBackdrop(g)
 	}
 	if s.compact && s.drawer && s.pending == nil {
+		s.speech.stopDictation()
 		return s.sidebar(g)
 	}
 	var children []layout.FlexChild
