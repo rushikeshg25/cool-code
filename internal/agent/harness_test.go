@@ -43,43 +43,41 @@ func TestEditEvidenceAndQueue(t *testing.T) {
 	}
 }
 func TestAliasAndDiscovery(t *testing.T) {
-	for _, mode := range []types.AgentMode{types.ModeAgent, types.ModeAsk, types.ModePlan} {
-		f := &fakeProvider{responses: []llm.Message{{Role: llm.RoleAssistant, ToolCalls: []llm.ToolCall{toolCall("lookup", "tool_search", map[string]any{"query": "history"})}}}}
-		p := newTestProcessor(t, t.TempDir(), f, mode)
-		all := p.ToolMenu("all")
-		small := p.ToolMenu("compact")
-		t.Log(mode, strings.SplitN(all, "\n", 2)[0], strings.SplitN(small, "\n", 2)[0])
-		if strings.Contains(all, "open_file_at") || strings.Contains(small, "git_history") || !strings.Contains(small, "tool_search") {
-			t.Fatal(small)
+	f := &fakeProvider{responses: []llm.Message{{Role: llm.RoleAssistant, ToolCalls: []llm.ToolCall{toolCall("lookup", "tool_search", map[string]any{"query": "history"})}}}}
+	p := newTestProcessor(t, t.TempDir(), f)
+	all := p.ToolMenu("all")
+	small := p.ToolMenu("compact")
+	t.Log(strings.SplitN(all, "\n", 2)[0], strings.SplitN(small, "\n", 2)[0])
+	if strings.Contains(all, "open_file_at") || strings.Contains(small, "git_history") || !strings.Contains(small, "tool_search") {
+		t.Fatal(small)
+	}
+	reporter := &captureReporter{}
+	if _, err := p.ProcessQuery(context.Background(), "lookup", reporter); err != nil {
+		t.Fatal(err)
+	}
+	if len(reporter.tools) != 1 || reporter.tools[0] != "tool_search" {
+		t.Fatalf("reported discovery as %v", reporter.tools)
+	}
+	if !strings.Contains(p.ToolMenu(""), "git_history") {
+		t.Fatal("missing discovered tool")
+	}
+	p.Permissions([]string{"deny", "git_history"})
+	if strings.Contains(p.ToolMenu(""), "git_history") {
+		t.Fatal("kept revoked tool")
+	}
+	p.Permissions([]string{"ask", "read_file"})
+	p.Permissions([]string{"deny", "open_file_at"})
+	for _, name := range []string{"read_file", "open_file_at"} {
+		if declined, _ := p.gate(toolCall("read", name, map[string]any{})); !declined || p.Rule(name) != "deny" {
+			t.Fatal("weaker alias")
 		}
-		reporter := &captureReporter{}
-		if _, err := p.ProcessQuery(context.Background(), "lookup", reporter); err != nil {
-			t.Fatal(err)
-		}
-		if len(reporter.tools) != 1 || reporter.tools[0] != "tool_search" {
-			t.Fatalf("%s reported discovery as %v", mode, reporter.tools)
-		}
-		if !strings.Contains(p.ToolMenu(""), "git_history") {
-			t.Fatal("missing discovered tool")
-		}
-		p.Permissions([]string{"deny", "git_history"})
-		if strings.Contains(p.ToolMenu(""), "git_history") {
-			t.Fatal("kept revoked tool")
-		}
-		p.Permissions([]string{"ask", "read_file"})
-		p.Permissions([]string{"deny", "open_file_at"})
-		for _, name := range []string{"read_file", "open_file_at"} {
-			if declined, _ := p.gate(toolCall("read", name, map[string]any{})); !declined || p.Rule(name) != "deny" {
-				t.Fatal("weaker alias")
-			}
-		}
-		if strings.Contains(p.ToolMenu(""), "read_file") {
-			t.Fatal("advertised a denied alias")
-		}
-		p.ResetSessionControls()
-		if p.discovered != nil || p.Rule("open_file_at") != "" {
-			t.Fatal("session controls survived reset")
-		}
+	}
+	if strings.Contains(p.ToolMenu(""), "read_file") {
+		t.Fatal("advertised a denied alias")
+	}
+	p.ResetSessionControls()
+	if p.discovered != nil || p.Rule("open_file_at") != "" {
+		t.Fatal("session controls survived reset")
 	}
 }
 func TestReviewIsReadOnly(t *testing.T) {
@@ -95,7 +93,7 @@ func TestReviewIsReadOnly(t *testing.T) {
 		}
 	}
 	f := &fakeProvider{responses: []llm.Message{{Role: llm.RoleAssistant, ToolCalls: []llm.ToolCall{toolCall("shell", "shell_command", map[string]any{"command": "touch unsafe"})}}, {Role: llm.RoleAssistant, Text: "file.go:1 verified"}}}
-	p := newTestProcessor(t, root, f, types.ModeAgent)
+	p := newTestProcessor(t, root, f)
 	if got, err := p.Review(context.Background(), "staged", nil); err != nil || !strings.Contains(got, "file.go:1") || f.calls != 2 {
 		t.Fatal(got, err)
 	}
@@ -122,7 +120,7 @@ func (*imageProvider) Name() string  { return "openai" }
 func (*imageProvider) Model() string { return "gpt-4o" }
 func TestImageIsEphemeral(t *testing.T) {
 	f := &imageProvider{}
-	p := newTestProcessor(t, t.TempDir(), f, types.ModeAsk)
+	p := newTestProcessor(t, t.TempDir(), f)
 	path := filepath.Join(p.rootDir, "fixture.png")
 	fd, err := os.Create(path)
 	if err != nil {
@@ -140,7 +138,7 @@ func TestImageIsEphemeral(t *testing.T) {
 	if im == nil || im.Data == "" {
 		t.Fatal("attachment missing")
 	}
-	saved, _, _, _, _ := p.Snapshot()
+	saved, _, _, _ := p.Snapshot()
 	for _, m := range saved {
 		if m.Image != nil {
 			t.Fatal("persisted image")
@@ -169,7 +167,7 @@ func TestImageIsEphemeral(t *testing.T) {
 }
 
 func TestGoplsRevocation(t *testing.T) {
-	p := newTestProcessor(t, t.TempDir(), &fakeProvider{}, types.ModeAgent)
+	p := newTestProcessor(t, t.TempDir(), &fakeProvider{})
 	create := func(dir string) string {
 		path := filepath.Join(dir, "server")
 		if err := os.WriteFile(path, []byte("#!/bin/sh\nexit 0\n"), 0700); err != nil {
@@ -193,11 +191,11 @@ func TestGoplsRevocation(t *testing.T) {
 		t.Fatal("changed executable retained approval")
 	}
 	p.Checks("gopls " + exe)
-	p.SetMode(types.ModePlan)
+	p.Permissions([]string{"ask", "shell_command"})
 	if p.trustedGopls() != "" {
-		t.Fatal("retained in read-only mode")
+		t.Fatal("retained after permission change")
 	}
-	p.SetMode(types.ModeAgent)
+	p.Permissions([]string{"reset", "shell_command"})
 	p.Checks("gopls " + exe)
 	p.Permissions([]string{"deny", "diagnostics"})
 	if p.trustedGopls() != "" {

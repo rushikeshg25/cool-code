@@ -19,7 +19,7 @@ model and do not guarantee that every requirement is retained.
 
 Workflow guidance asks for consistent project setup, relevant checks, bounded
 repair attempts, and completion claims supported by tool evidence. It respects
-mode and permission limits and does not automatically run commands.
+tool permissions and does not automatically run commands.
 
 The shared behavior is covered by deterministic tool and processor regressions,
 including session restore followed by a second compaction. CLI proxy integration

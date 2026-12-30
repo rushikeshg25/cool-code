@@ -30,8 +30,8 @@ From a terminal, omit the path to use the current directory. When you launch fro
 ## First conversation
 
 1. Open **Settings → Provider and model** or press **Ctrl+M**. Select a provider and enter a model ID. **Find models** queries only that provider using existing credentials. Filter the results and press Enter to fill in the ID. Choose **Apply model** to use it.
-2. New threads start in **Agent**. Ask “Which test covers this file?” or request a change and its tests. Use **Plan** to investigate with read-only tools and get a proposal. To proceed, switch to Agent and ask it to implement the plan.
-3. Check the permission label below the composer. It reflects the current command and edit defaults. For individual edit previews, open **Settings → Permissions**, enter `edit_file` and choose **Ask first**. A test approval can be limited to one invocation or the exact command, project root and timeout in this chat. The same command can execute different code after a file changes.
+2. Ask a question, request a plan, or describe a change and its tests. For a proposal, say “Plan the change and stop before editing.” You can approve the work in the next message. This instruction leaves tool permissions in effect.
+3. Select the shield below the composer to open **Permissions**. Its label shows the current command and edit defaults. For individual edit previews, open **Settings → Permissions**, enter `edit_file` and choose **Ask first**. A test approval can be limited to one invocation or the exact command, project root and timeout in this chat. The same command can execute different code after a file changes.
 4. Choose **Changes** to inspect the working tree, staged diff or Git status. **Review** sends the selected diff to the configured model for a read-only review. **Files** previews allowed files. **Activity** shows tool results, tasks and token usage.
 
 The desktop reads the CLI’s `~/.coolcode/settings-dev.json`, `~/.coolcode/credentials-dev.json`, permitted project preferences and inherited environment. It does not load a project’s `.env`. For a custom endpoint, supply credentials through the trusted environment settings described in [Providers](../README.md#providers). The window remembers the provider, model and reasoning effort you choose for each thread, even after switching between three or more chats. A fresh thread uses your configured defaults. Restoring a choice still uses the normal credential and endpoint checks. The provider may limit which effort levels a model supports.
@@ -40,32 +40,53 @@ This build also exposes **CLI proxy** in Settings. Start your proxy, choose that
 
 ## Settings and navigation
 
-Open **Settings** with **Ctrl+,** or `/settings`. **This thread** groups provider, model, mode, reasoning effort and permissions. **Desktop** contains themes, keyboard shortcuts and zoom. Use the back arrow or Escape to return to the previous page. Escape from a model list returns to the form. Escape from a file preview returns to Files with the previous filter.
+Open **Settings** with **Ctrl+,** or `/settings`. **This thread** groups provider, model, reasoning effort and permissions. **Appearance** shows the active theme, a light or dark shortcut and zoom controls. **Desktop** contains keyboard shortcuts. Use the back arrow or Escape to return to the previous page. Escape from a model list returns to the form. Escape from a file preview returns to Files with the previous filter.
 
 - **Provider and model** keeps the form open if setup fails. Leave the API key blank to reuse existing credentials. **Save key and apply** replaces the stored key for that provider across threads. For an active custom connection, manage credentials through its environment. Switching providers or leaving the form discards an unsaved key.
-- **Permissions → Read only** blocks edits, commands and interactive browser actions. Toggle it with **Ctrl+Shift+A** and the **Read only** row, or use `/permissions read-only on` and `/permissions read-only off`. Plan stays read-only even when the setting is off. Switching modes preserves the setting and reasoning effort. Older `/ask` threads open in Agent with Read only enabled.
+- **Ctrl+Shift+A** opens Permissions. Older restricted chats migrate to individual denials for tools that could change state. You can reset each rule separately.
 - **Permissions** shows the current defaults. Choose **Show rules and test approvals** to inspect overrides. Enter a tool name and choose **Ask first**, **Deny** or **Reset**. Changing a rule clears test approvals and automatic checks. **Clear test approvals** removes only the remembered test grants.
-- **Commands** searches names and descriptions. Use the arrow keys and Enter to choose. With an unsent message, commands that need the composer open a separate **Run command** form. You can supply arguments or go back without losing the draft.
+- Open **Commands** from the sidebar or the grid icon in the composer. Search by name or description. Use the arrow keys and Enter to choose. With an unsent message, commands that need the composer open a separate **Run command** form. You can supply arguments or go back without losing the draft.
 - **Open project** accepts an absolute path or a path relative to the current project. Press Enter to open a separate window. An invalid path stays in the form for correction.
 
 ## Subagents
 
-Open **Subagents** from the toolbar or **Activity**. You can also use **Ctrl+Shift+J** or `/subagents`. Type a question such as “Where do we validate the project path?” and press **Run**. The task uses the thread’s model and permitted read-only tools. It starts with project context and your task. Include any details it needs from the chat.
+Ask in chat, for example, “Use two agents to trace login and find where settings load.” When the model starts an investigation, a name appears beside **Browser** and **Terminal**. Click the name to see the task, tool activity and report in the right pane. You can keep typing in chat.
 
-- **Stop** beside a running task cancels that child. **Stop turn** cancels the parent request and its children.
-- The parent can request parallel investigations with `spawn_agent`. Up to two run at once. Their reports return to the parent in request order. The page also shows subagent results from loaded history.
-- Tasks started with **Run** stay separate from the chat. The window keeps up to 20 of these reports per cached thread. They disappear when the window closes or the processor is evicted.
-- Subagents cannot edit files, execute shell commands, browse interactively or spawn children. They skip tools that require individual approval. In **Settings → Permissions**, use `spawn_agent` to ask before delegation or to deny it.
+- Choose another name to switch reports. In a narrow pane or a thread with more agents, open the **1 of 3** menu to see all the names. **Ctrl+Shift+J** opens an active or recent agent.
+- **Stop** inside the pane cancels only that agent. The stop button in chat cancels the whole turn. Hiding the pane leaves the work running.
+- The parent can run two investigations at once. Read each report as it finishes. The parent receives the reports in request order. Click a named chat row to reopen a report, including in saved threads.
+- To request a single investigation directly, type `/explore Where is the project path validated?` in the composer. Include the context the agent needs. These tasks run separately from chat. The desktop keeps up to 20 such reports per cached thread until the window closes or the thread leaves the cache.
+- Agents can search and read project files. They cannot edit, run shell commands, use the interactive browser or delegate. They skip tools that require individual approval. Use **Settings → Permissions** to require approval for `spawn_agent` or deny it.
+
+## Browser and terminal pane
+
+Open **Browser** or **Terminal** in the toolbar. Drag the divider to resize the pane on the right. Chat and the pane scroll independently. Switch tabs to keep a page and a shell open at the same time. Use the expand button to fill the workspace and press it again to restore the split. Narrow windows show one view at a time.
+
+**Ctrl+L** returns focus to the composer. In split view the pane stays visible while you type or send a message. **×** hides the pane and keeps both sessions running. Reopen it to pick up where you left off.
+
+### Local terminal
+
+Press **Ctrl + backtick** or use `/terminal` to start an interactive shell in the project folder. The same shell stays available across threads in this window. On Unix the desktop starts zsh, bash or fish without your usual interactive configuration, or falls back to `/bin/sh`. On Windows it starts `cmd.exe /D`.
+
+- Scroll with the wheel, drag the scrollbar or use **Shift+Page Up** and **Shift+Page Down**. The shell keeps up to 2,000 lines of scrollback.
+- **Copy view** copies the visible rows. **Ctrl+Shift+V** pastes a single line of up to 4 KiB without control characters. Press Enter to run it.
+- **Ctrl+C** interrupts the foreground command. **End shell** stops the shell. Choose **New shell** to start over. Closing the project window ends its shell.
+
+Commands you type here run with your account’s permissions, without agent approval prompts. The desktop does not send the terminal buffer to the model or save it in the chat. The agent runs its own commands separately. Both can change files in the same project.
 
 ## Integrated browser
 
-Open **Browser** from the toolbar or **Activity**, press **Ctrl+Shift+B**, or use `/browser`. In **Agent** with **Read only** off, enter a trusted HTTP or HTTPS URL and choose **Go**. The browser can reach local apps such as `http://localhost:3000`. Navigation and interactions follow the thread’s command approvals and `browser` rule. **End session** remains available after a mode or rule change.
+Open **Browser** from the toolbar or **Activity**, press **Ctrl+Shift+B**, or use `/browser`. Enter a trusted HTTP or HTTPS URL and choose **Go**. The browser can reach local apps such as `http://localhost:3000`. Navigation and interactions follow the thread’s command approvals and `browser` rule. **End session** remains available after a rule change.
 
 The desktop and the agent share one isolated headless Chrome session per processor. The preview updates after actions. Use the lower refresh button to capture changes that happen later. The upper reload button reloads the website.
 
-- Click inside **Page** to interact. To enter text, click a page field, select the keyboard icon, type into the desktop field and choose **Type**. **Enter** sends the Enter key to the page. The arrows scroll by one page.
+- Click, right-click, drag or scroll inside **Page**. A ring marks the last coordinate action. To enter text, click a page field, select the keyboard icon, type into the desktop field and choose **Type**. **Enter** sends the Enter key to the page. The arrows scroll by one page.
 - **Text** shows the last accessibility snapshot. **Console** and **Network** request diagnostics. Use a wider or taller window for all controls at high zoom.
-- **Back** leaves the panel. **End session** closes the isolated browser. Closing the window or evicting the thread also closes its session. A stored conversation does not restore a live page.
+- **×** hides the pane. **End session** closes the isolated browser. Closing the window or evicting the thread also closes its session. A stored conversation does not restore a live page.
+
+Try “Open my local app, find the Save button, hover over it, then click it and check the confirmation.” The agent can also double-click, right-click, drag between elements, toggle checkboxes, select options, type into the focused field and scroll. Pointer actions stay inside the 1280 × 720 Chrome viewport. The agent uses element references or asks for on-page coordinates. It cannot see your system desktop.
+
+Ordinary chats advertise only browser navigation. Once Chrome opens, the agent gets the full controls. It can ask for just the controls, search the page, or page through the accessibility text. Small changes return a short update. [Browser tool details](agent-tools.md#integrated-browser) explain the limits.
 
 Avoid entering secrets. The agent can inspect the same page, and browser text from agent tool calls can reach the provider and the saved conversation. The desktop keeps preview images local. Manual browsing does not create chat messages.
 
@@ -76,7 +97,7 @@ Install Google Chrome and Node.js, then run `npm install -g @playwright/cli@0.1.
 To check the driver from a source checkout, run the following commands.
 
 ```sh
-COOLCODE_BROWSER_TEST=1 go test -count=1 ./internal/tools -run TestBrowserLive
+COOLCODE_BROWSER_TEST=1 go test -count=1 ./internal/tools -run TestBrowser
 (cd desktop && COOLCODE_BROWSER_TEST=1 go test -count=1 -run TestBrowserSharedLive)
 ```
 
@@ -91,6 +112,7 @@ Press **F1** or **Ctrl+/** to open the in-app shortcut guide. On macOS use **Cmd
 | Zoom in or out in 10% steps, from 70% to 200% | Ctrl++ or Ctrl+=, Ctrl+- |
 | Reset zoom | Ctrl+0 |
 | Show or hide the sidebar | Ctrl+B |
+| Rename the open thread or highlighted search result | F2 |
 | Return to the composer | Ctrl+L |
 | Send or queue a follow-up during a turn | Enter or Ctrl+Enter |
 | Insert a newline | Shift+Enter |
@@ -102,23 +124,24 @@ Press **F1** or **Ctrl+/** to open the in-app shortcut guide. On macOS use **Cmd
 | Next or previous saved thread | Ctrl+Tab or Ctrl+Shift+Tab |
 | Start a thread or fork the current one | Ctrl+N or `/fork` |
 | Open another project in its own window | Ctrl+O |
-| Choose mode | Ctrl+Shift+D, then ↑ / ↓ and Enter, or `/agent` and `/plan` |
 | Open Settings | Ctrl+, or `/settings` |
 | Provider and model | Ctrl+M, Ctrl+Shift+M, `/model` or `/connect` |
 | Choose reasoning effort | Ctrl+Shift+E, then ↑ / ↓ and Enter, or `/effort high` |
 | Open files or working changes | Ctrl+P or Ctrl+Shift+G |
 | Inspect files and changes | `/files **/*.go`, `/file main.go`, `/diff staged`, `/review working` |
-| Run or inspect subagents | Ctrl+Shift+J, `/subagents` or `/explore TASK` |
-| Open the browser | Ctrl+Shift+B or `/browser URL` |
+| Inspect an agent | Ctrl+Shift+J or `/subagents` |
+| Start a direct investigation | `/explore TASK` |
+| Show or hide the browser | Ctrl+Shift+B or `/browser URL` |
+| Show or hide the terminal | Ctrl + backtick or `/terminal` |
 | View activity | Ctrl+Shift+U or `/tasks` |
 | Manage context | `/context`, `/pin main.go`, `/unpin main.go`, `/add-dir PATH`, `/compact preview` |
 | Manage permissions and inspect checks | Ctrl+Shift+A, `/permissions`, `/permissions clear-tests`, `/checks`, `/checkpoint` |
 | Ask an aside or attach a project image | `/btw QUESTION`, `/image path.png QUESTION` |
-| Browse available commands | Ctrl+Shift+P, `/help` or the plus button |
+| Browse available commands | Ctrl+Shift+P, `/help` or the grid icon in the composer |
 | Show keyboard shortcuts | F1, Ctrl+/, `/shortcuts` or the keyboard icon beside Commands |
-| Preview or customize a theme | Ctrl+Shift+T, `/theme` or the palette icon beside Settings |
+| Preview or customize a theme | **Settings → Appearance → Themes**, Ctrl+Shift+T or `/theme` |
 | Apply or save a theme in the picker | Ctrl+S |
-| Switch between Dark and Light | Sun or moon icon beside Settings |
+| Switch between Dark and Light | **Settings → Appearance → Use Light** or **Use Dark** |
 
 Find counts matching messages or lines. Load earlier messages to include them. With a file or diff open, Find searches that panel. Escape closes Find first.
 
@@ -126,7 +149,7 @@ During a turn, you can still zoom, check activity, find text and queue a message
 
 ## Themes
 
-Open **Themes** with **Ctrl+Shift+T** or **Cmd+Shift+T**. Select Dark, Light, Midnight, Forest, Plum or Sand to preview it. You can also use ↑ / ↓ and Enter. Choose **Apply** to keep the preview or **Cancel** to return to your previous colors.
+Open **Settings → Appearance → Themes** or press **Ctrl+Shift+T** (**Cmd+Shift+T** on macOS). The **Use Light** or **Use Dark** button in Appearance applies that preset immediately. Select Dark, Light, Midnight, Forest, Plum or Sand to preview it. You can also use ↑ / ↓ and Enter. Choose **Apply** to keep the preview or **Cancel** to return to your previous colors.
 
 Choose **Customize**, enter a name and set the background, sidebar, surface, text and accent colors. Use six-digit hex values such as `#151B25` or choose an accent swatch. The preview keeps the last readable colors if an entry is incomplete or the text contrast is too low. **Save theme** makes your theme active.
 
@@ -134,16 +157,24 @@ Use **Edit theme** to change a saved theme. A different name saves a copy. Delet
 
 ## Switching threads and stopping turns
 
-- **Drafts** stay in this window. Switch back to a saved chat to restore the text and selection. **Resume draft** or **Ctrl+N** returns to a draft started before its first send. There is one unsent new-thread draft per window.
+Search, the filter icon and the pencil share one row at the top of the sidebar. Click **Search** or press **Ctrl+K** to find a saved thread by title or ID. Use the filter icon to show **All threads**, **Last 7 days**, **With drafts**, **Pinned** or **Archived**. The filter also applies to keyboard navigation. **Esc** closes the menu first, then clears the search and filter.
+
+- Drag the sidebar’s right edge to resize it. The window remembers the width while it is open.
+- Right-click a saved thread or click **…** to **Pin**, **Rename** or **Archive** it. **F2** renames the open thread or the highlighted search result. Clear the name and save to restore its automatic title. Pins stay above other threads.
+- Archiving hides a thread from the regular desktop list and search. Choose **Archived** in the filter menu, select the thread and choose **Restore** to bring it back. Names, pins and archive state live in `~/.coolcode/desktop-threads.json`. The CLI can still resume the original conversation. Refresh the project list to see changes made in another window.
+- **Drafts** stay in this window. Switch back to a saved chat to restore the text and selection. The pencil button or **Ctrl+N** starts a new thread. A dot on the pencil means it will resume your unsent draft. There is one unsent new-thread draft per window.
 - **Follow-ups** entered during a reply run in order after it succeeds. Stop or a failed turn pauses the queue. Return to the same thread and select **Resume** to continue, **Remove** to discard the first queued prompt, or **Edit** to move it into an empty composer. Editing pauses the remaining prompts. Check the mode and model before resuming.
-- **Load earlier messages** appears above the oldest visible message when more history is available. The initial page usually contains up to 75 messages. A fork includes the full saved conversation, including earlier pages.
+- **Load earlier messages** appears above the oldest visible message when more history is available. The initial page usually contains up to 75 messages. Earlier pages are included when you fork, even if you haven’t loaded them.
+- Click **Fork** beside a finished assistant reply to open a new chat through that reply. The sidebar marks the new chat with **Fork ·**. Later messages and unsent drafts stay in the original chat. The header fork button and `/fork` copy the entire thread. Choose **Open parent** in the fork’s menu to return to its source if it is in the active list. Forks never change project files or rerun tools.
+- **Edit** beside a text prompt opens a separate fork just before that prompt and puts the text in the composer. Revise it and press **Enter** to send. One-time images and slash commands cannot be replayed this way.
+- Click **Copy code** to copy only a code block. A check mark confirms the copy. When you scroll up, **Latest** jumps to the newest response.
 - Closing the window discards unsent text, queued prompts and per-thread model choices. The desktop keeps these in memory and never adds pending prompts to the saved transcript.
 
 ## What persists
 
-The [shared session code](../internal/app/session.go) saves messages, mode, the Read only setting, pinned files, additional roots and compaction history under `~/.coolcode/sessions/`. A resumed thread can reopen in **Agent** mode with access to its saved directories. Confirm the mode before sending a prompt. Commands run with your local account’s access. Stopping a turn leaves existing edits in place.
+The [shared session code](../internal/app/session.go) saves messages, pinned files, additional roots and compaction history under `~/.coolcode/sessions/`. A resumed thread can access its saved directories. Check **Permissions** before sending a prompt. Commands run with your local account’s access. Stopping a turn leaves existing edits in place.
 
-Each window keeps at most two agent processors, each with its own permissions. Switching back checks the saved revision. A conflicting update detected before saving leaves the other client's copy untouched. Use `/fork` to save the local version separately. There is no lock between processes, so avoid simultaneous edits to a single thread. Forks inherit the conversation, mode, Read only setting and project roots. They start with fresh approval state. In-memory grants, drafts and edit checkpoints do not survive a restart.
+Each window keeps at most two agent processors, each with its own permissions. Switching back checks the saved revision. A conflicting update detected before saving leaves the other client's copy untouched. Use `/fork` to save the local version separately. There is no lock between processes, so avoid simultaneous edits to a single thread. Forks inherit the conversation, any migrated denials and project roots. They start with fresh approval state. In-memory grants, drafts and edit checkpoints do not survive a restart.
 
 The desktop currently displays basic Markdown and fenced code. File discovery uses the [first glob page](glob-pages.md). Narrow the pattern for larger repositories. The UI supports tool-driven commands and test output. For an interactive shell, keep a terminal open alongside it. See [Context and checks](context-and-checks.md) for compaction, recovery and verification limits.
 

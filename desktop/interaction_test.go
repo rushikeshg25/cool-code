@@ -7,7 +7,6 @@ import (
 	"testing"
 
 	"github.com/rushikeshg25/cool-code/internal/llm"
-	"github.com/rushikeshg25/cool-code/internal/types"
 )
 
 // Exercise the same completion boundary the window sees after a thread switch.
@@ -90,7 +89,7 @@ func transcript(n int) []llm.Message {
 func TestBoundedHistory(t *testing.T) {
 	w, b := testWorkspace(t)
 	messages := transcript(900)
-	w.active.proc.Restore(messages, "", nil, types.ModeAsk)
+	w.active.proc.Restore(messages, "", nil)
 	if err := w.save(); err != nil {
 		t.Fatal(err)
 	}
@@ -105,7 +104,7 @@ func TestBoundedHistory(t *testing.T) {
 	if err := w.run(t.Context(), request{action: "fork"}, b); err != nil {
 		t.Fatal(err)
 	}
-	all, _, _, _, _ := w.active.proc.Snapshot()
+	all, _, _, _ := w.active.proc.Snapshot()
 	if len(all) != 900 || all[0].Text != "first question" {
 		t.Fatal("fork dropped unloaded conversation")
 	}
@@ -117,7 +116,7 @@ func TestHistoryBytes(t *testing.T) {
 	for i := 1; i < len(messages); i++ {
 		messages[i].Text = strings.Repeat("x", 32<<10)
 	}
-	w.active.proc.Restore(messages, "", nil, types.ModeAsk)
+	w.active.proc.Restore(messages, "", nil)
 	if err := w.save(); err != nil {
 		t.Fatal(err)
 	}
@@ -137,7 +136,7 @@ func TestHistoryBytes(t *testing.T) {
 
 func BenchmarkHistoryOpen(b *testing.B) {
 	w, bridge := testWorkspace(b)
-	w.active.proc.Restore(transcript(10000), "", nil, types.ModeAsk)
+	w.active.proc.Restore(transcript(10000), "", nil)
 	if err := w.save(); err != nil {
 		b.Fatal(err)
 	}
@@ -212,7 +211,7 @@ func TestPageOrderAfterAppendAndReset(t *testing.T) {
 	messages := transcript(196)
 	messages[170].Text = "[SYSTEM: private reminder]"
 	messages[170].Role = llm.RoleUser
-	w.active.proc.Restore(messages, "summary", nil, types.ModePlan)
+	w.active.proc.Restore(messages, "summary", nil)
 	w.history(b, false)
 	s.editor.SetText("draft")
 	s.expanded[0] = true
@@ -236,7 +235,7 @@ func TestPageOrderAfterAppendAndReset(t *testing.T) {
 		i++
 	}
 	w.history(b, false)
-	w.active.proc.Restore(transcript(2), "replacement", nil, types.ModeAsk)
+	w.active.proc.Restore(transcript(2), "replacement", nil)
 	if err := w.run(t.Context(), request{action: "older"}, b); err != nil {
 		t.Fatal(err)
 	}
@@ -251,7 +250,7 @@ func TestOversizeRowRemainsAccessible(t *testing.T) {
 	b.emit = s.receive
 	m := transcript(3)
 	m[1].Text = strings.Repeat("β", 550000)
-	w.active.proc.Restore(m, "", nil, types.ModePlan)
+	w.active.proc.Restore(m, "", nil)
 	w.history(b, false)
 	for i := 0; i < 3 && s.more; i++ {
 		w.history(b, true)

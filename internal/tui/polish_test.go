@@ -28,12 +28,12 @@ func TestReflowOnSidebarAndOverlay(t *testing.T) {
 	}
 }
 
-func TestStatusRetainsModeAndEffortOnLongProject(t *testing.T) {
+func TestStatusRetainsBypassWarningOnLongProject(t *testing.T) {
 	m := resizeModel(t, newTestModel(t), 72, 21)
 	m.rootDir = strings.Repeat("long-name", 10)
 	m.proc.SetYOLO(true)
 	line := ansi.Strip(m.renderStatusBar(m.layout))
-	if !strings.Contains(line, "agent") || !strings.Contains(line, "YOLO") {
+	if strings.Contains(line, "agent") || !strings.Contains(line, "YOLO") {
 		t.Fatal(line)
 	}
 }
@@ -52,16 +52,13 @@ func TestApprovalRejectsPasteAndShowsDecision(t *testing.T) {
 	}
 }
 
-func TestModeAndEffortStayLocalDuringTurn(t *testing.T) {
-	m := typeLine(t, newTestModel(t), "/plan")
+func TestLocalControlsStayLocalDuringTurn(t *testing.T) {
+	m := typeLine(t, newTestModel(t), "/permissions deny browser")
 	m.processing = true
 	m.Update(tea.KeyMsg{Type: tea.KeyShiftTab})
-	if m.proc.Mode() != types.ModePlan {
-		t.Fatal("enabled edits during read-only turn")
-	}
 	for _, cmd := range []string{"/impl", "/agent", "/ask", "/permissions read-only off", "/effort high", "/model", "/connect"} {
 		m = typeLine(t, m, cmd)
-		if m.proc.PendingMessageCount() != 0 || m.proc.Mode() != types.ModePlan || !strings.Contains(m.history[len(m.history)-1].raw, "turn") {
+		if m.proc.PendingMessageCount() != 0 || m.proc.Rule("browser") != "deny" || !strings.Contains(m.history[len(m.history)-1].raw, "turn") {
 			t.Fatalf("local setting mishandled: %s", cmd)
 		}
 	}
@@ -76,31 +73,10 @@ func TestModeAndEffortStayLocalDuringTurn(t *testing.T) {
 	}
 }
 
-func TestShiftTabPreservesReadOnlyAndSuppressesImplementation(t *testing.T) {
-	m := typeLine(t, newTestModel(t), "/permissions read-only on")
-	m.Update(tea.KeyMsg{Type: tea.KeyShiftTab})
-	if m.mode != types.ModePlan || !m.proc.ReadOnly() {
-		t.Fatal("Shift+Tab did not enter Plan with read-only permission")
-	}
-	m.handleDone(doneMsg{final: "Proposed steps"})
-	if m.planMenu {
-		t.Fatal("implementation offered while locked")
-	}
-	m.startImplementation()
-	if m.processing || m.proc.Mode() != types.ModePlan {
-		t.Fatal("started implementation despite permission")
-	}
-	m.Update(tea.KeyMsg{Type: tea.KeyShiftTab})
-	status := ansi.Strip(m.renderStatusBar(m.layout))
-	if m.proc.Mode() != types.ModeAsk || !strings.Contains(status, "agent") || !strings.Contains(status, "Read only") {
-		t.Fatalf("returning to Agent lost the lock or its label: %q", status)
-	}
-}
-
 func TestPermissionsReflectGates(t *testing.T) {
 	m := newTestModel(t)
 	for _, tc := range []struct{ cmd, want string }{
-		{"/impl", "Ask each time"}, {"/yolo on", "YOLO is on"}, {"/plan", "Read only"}, {"/ask", "Read only"}, {"/impl", "Read only"}, {"/permissions read-only off", "YOLO is on"}, {"/yolo off", "Ask each time"},
+		{"/permissions", "Ask each time"}, {"/yolo on", "YOLO is on"}, {"/permissions deny edit_file", "edit_file · deny"}, {"/permissions reset edit_file", "YOLO is on"}, {"/yolo off", "Ask each time"},
 	} {
 		m = typeLine(t, m, tc.cmd)
 		m = typeLine(t, m, "/permissions")

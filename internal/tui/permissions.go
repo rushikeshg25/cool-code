@@ -2,7 +2,6 @@ package tui
 
 import (
 	"fmt"
-	"github.com/rushikeshg25/cool-code/internal/types"
 	"strings"
 )
 
@@ -43,9 +42,6 @@ func (m *model) policies() (string, string) {
 }
 
 func (m *model) permissionBadge() string {
-	if m.mode != types.ModeAgent {
-		return subtleStyle.Render("Read only")
-	}
 	commands, edits := m.policies()
 	switch {
 	case commands == "review" && edits == "review":
@@ -58,12 +54,6 @@ func (m *model) permissionBadge() string {
 }
 
 func (m *model) permissionDetails() string {
-	if m.proc.ReadOnly() {
-		return "Read only · Edits and commands are blocked across modes. Use /permissions read-only off to unlock Agent."
-	}
-	if m.mode == types.ModePlan {
-		return "Read only · Plan blocks commands and edits. Use /agent to switch back."
-	}
 	commands, edits := m.policies()
 	describe := map[string]string{"review": "Ask each time", "auto": "Automatic", "blocked": "Blocked", "mixed": "Mixed · see tool rules", "scoped": fmt.Sprintf("Scoped · %d approved test commands", m.proc.TestGrantCount())}
 	details := "Agent permissions\nCommands and tests   " + describe[commands] + "\nEdits with previews  " + describe[edits]

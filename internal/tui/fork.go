@@ -2,6 +2,7 @@ package tui
 
 import (
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/rushikeshg25/cool-code/internal/app"
 	"github.com/rushikeshg25/cool-code/internal/session"
 )
 
@@ -15,11 +16,16 @@ func (m *model) forkSession() (tea.Model, tea.Cmd) {
 		m.appendError("Could not save the original chat: " + err.Error())
 		return m, nil
 	}
+	if err := m.proc.CloseBrowser(); err != nil {
+		m.appendError("Cannot isolate the new browser session: " + err.Error())
+		return m, nil
+	}
 	child := session.NewID()
-	if err := m.saveSession(child); err != nil {
+	if err := app.SaveThrough(m.proc, child, parent, nil); err != nil {
 		m.appendError("Could not create the fork: " + err.Error())
 		return m, nil
 	}
+	m.proc.SetForkedFrom(parent)
 	m.proc.ResetSessionControls()
 	m.sessionID = child
 	m.appendSystem("Forked chat " + parent[:8] + " → " + child[:8] + ". You are now in the copy. Use /sessions to return to the original.")

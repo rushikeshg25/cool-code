@@ -13,13 +13,12 @@ var desktopCommands = []commandItem{
 	{"/sessions", "Find saved threads"},
 	{"/fork", "Copy this thread"},
 	{"/settings", "Open settings"},
-	{"/subagents", "Start a read-only task or inspect subagent reports"},
+	{"/explore ", "Ask a read-only agent to investigate a task"},
 	{"/browser", "Open the isolated browser"},
+	{"/terminal", "Open the local project terminal"},
 	{"/connect", "Select a provider and model"},
 	{"/theme", "Preview and edit colors"},
 	{"/shortcuts", "Show keyboard shortcuts"},
-	{"/agent", "Answer questions or implement changes"},
-	{"/plan", "Investigate and propose a plan without editing"},
 	{"/effort", "Choose reasoning effort"},
 	{"/files ", "List files, optionally matching a pattern"},
 	{"/file ", "Preview a project file"},
@@ -27,7 +26,7 @@ var desktopCommands = []commandItem{
 	{"/review", "Send a diff for review"},
 	{"/tasks", "Open activity"},
 	{"/tools", "List available tools"},
-	{"/permissions", "Set read-only access, tool rules and test approvals"},
+	{"/permissions", "Set tool rules and test approvals"},
 	{"/checks", "Inspect verification settings"},
 	{"/checkpoint", "Inspect the edit checkpoint"},
 	{"/context", "Show context usage and pinned files"},
@@ -63,11 +62,11 @@ func (s *screen) stageCommand(prefix string) {
 		return
 	}
 	switch prefix {
+	case "/terminal":
+		s.openPanel("Terminal")
+		return
 	case "/browser":
 		s.openPanel("Browser")
-		return
-	case "/subagents":
-		s.openPanel("Subagents")
 		return
 	case "/settings":
 		s.openPanel("Settings")
@@ -107,13 +106,11 @@ func (s *screen) runStaged() {
 
 func (s *screen) updatePage(g C) {
 	switch s.panel {
-	case "Open project", "Run command", "Subagents", "Browser":
+	case "Open project", "Run command", "Browser":
 		field := &s.pageSearch
 		switch s.panel {
 		case "Open project":
 			field = &s.path
-		case "Subagents":
-			field = &s.exploreTask
 		case "Browser":
 			field = &s.web.address
 			if g.Focused(&s.web.typing) {
@@ -140,8 +137,6 @@ func (s *screen) updatePage(g C) {
 					} else {
 						s.browse("navigate")
 					}
-				case "Subagents":
-					s.startExplore()
 				default:
 					s.runStaged()
 				}

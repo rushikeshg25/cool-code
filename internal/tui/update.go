@@ -16,7 +16,6 @@ import (
 	"github.com/rushikeshg25/cool-code/internal/creds"
 	"github.com/rushikeshg25/cool-code/internal/security"
 	"github.com/rushikeshg25/cool-code/internal/session"
-	"github.com/rushikeshg25/cool-code/internal/types"
 )
 
 func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
@@ -171,13 +170,11 @@ func (m *model) handleDone(msg doneMsg) (tea.Model, tea.Cmd) {
 		messages := append(m.sendNowMessages, m.proc.TakeQueuedMessages()...)
 		m.sendNowMessages = nil
 		m.markQueuedSent(messages)
-		m.planMenu = false
 		return m.runQuery(strings.Join(messages, "\n"))
 	}
 	if msg.err == nil {
 		if messages := m.proc.TakeQueuedMessages(); len(messages) > 0 {
 			m.markQueuedSent(messages)
-			m.planMenu = false
 			return m.runQuery(strings.Join(messages, "\n"))
 		}
 	}
@@ -191,9 +188,6 @@ func (m *model) handleDone(msg doneMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 	m.tasks = m.proc.TaskList()
-	if m.proc.Mode() == types.ModePlan && msg.final != "" {
-		m.promoteLastPlan(msg.final)
-	}
 	m.persist()
 	if m.copy && msg.final != "" {
 		if err := clipboard.WriteAll(msg.final); err != nil {
@@ -201,10 +195,6 @@ func (m *model) handleDone(msg doneMsg) (tea.Model, tea.Cmd) {
 		} else {
 			m.appendSystem("Copied to clipboard.")
 		}
-	}
-	if m.proc.Mode() == types.ModePlan && !m.proc.ReadOnly() && msg.final != "" {
-		m.planMenu = true
-		m.planIdx = 0
 	}
 	return m, nil
 }
@@ -289,11 +279,6 @@ func (m *model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m.handlePickerKey(msg)
 	}
 
-	// Post-plan action menu.
-	if m.planMenu {
-		return m.handlePlanMenu(msg)
-	}
-
 	// /connect key entry, then provider menu.
 	if m.connectFor >= 0 {
 		return m.handleConnectKey(msg)
@@ -314,17 +299,9 @@ func (m *model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			m.interruptTurn()
 		}
 		return m, nil
-	case tea.KeyShiftTab:
-		if m.processing {
-			m.appendError("Mode unchanged. Wait for this turn to finish or press Esc to cancel it.")
-			return m, nil
-		}
-		m.proc.SetMode(nextMode(m.proc.Mode()))
-		m.syncAccess()
-		return m, nil
 	case tea.KeyTab:
 		if m.showStart() && m.proc.Connected() {
-			m.setInput(starterPrompt(m.mode))
+			m.setInput(starterPrompt)
 			m.ti.CursorEnd()
 		} else if len(m.suggestions) > 0 {
 			if m.suggestMode == suggestFile {
@@ -424,44 +401,6 @@ func (m *model) fitInputHeight() {
 	m.ti.SetHeight(h)
 }
 
-func (m *model) handlePlanMenu(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
-	switch msg.String() {
-	case "up":
-		m.planIdx = (m.planIdx + len(planOptions) - 1) % len(planOptions)
-	case "down":
-		m.planIdx = (m.planIdx + 1) % len(planOptions)
-	case "1":
-		return m.startImplementation()
-	case "2", "esc":
-		m.planMenu = false
-	case "enter":
-		if m.planIdx == 0 {
-			return m.startImplementation()
-		}
-		m.planMenu = false
-	}
-	return m, nil
-}
-
-// Save changes to existing conversations even if the user sends no new turn.
-func (m *model) syncAccess() {
-	m.mode = m.proc.Mode()
-	if m.proc.GetStatus().MessageCount > 0 {
-		m.persist()
-	}
-}
-
-func (m *model) startImplementation() (tea.Model, tea.Cmd) {
-	m.planMenu = false
-	if m.proc.ReadOnly() {
-		m.appendError("Turn off Read only in Permissions before starting implementation.")
-		return m, nil
-	}
-	m.proc.SetMode(types.ModeAgent)
-	m.syncAccess()
-	return m.runQuery("The plan above is approved. Proceed with implementing it now.")
-}
-
 func (m *model) handleConnectMenu(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	switch msg.String() {
 	case "up":
@@ -503,7 +442,6 @@ func (m *model) resumeSession(id string) (tea.Model, tea.Cmd) {
 	}
 	m.fileCache = nil
 	m.sessionID = data.ID
-	m.mode = m.proc.Mode()
 	m.tasks = m.proc.TaskList()
 	m.history = nil
 	m.invalidatePrefix()

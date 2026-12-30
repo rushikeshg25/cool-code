@@ -34,9 +34,9 @@ type checkOptions struct {
 }
 
 // Recheck the approved file at dispatch. Replacing a selected executable
-// requires a new opt-in, as does changing roots, mode or permissions.
+// requires a new opt-in, as does changing roots or permissions.
 func (p *Processor) trustedGopls() string {
-	if p.Mode() != types.ModeAgent || p.checks.server == nil || p.Rule("diagnostics") != "" || p.Rule("shell_command") != "" {
+	if p.checks.server == nil || p.Rule("diagnostics") != "" || p.Rule("shell_command") != "" {
 		return ""
 	}
 	info, err := os.Lstat(p.checks.gopls)
@@ -50,7 +50,10 @@ func (p *Processor) ResetSessionControls() {
 	p.stopDetailedTrace()
 	p.discovered = nil
 	p.toolCtx.Outputs.Clear()
+	denied := p.InheritedDenials()
 	p.rules = nil
+	p.inheritedDenials = nil
+	p.RestoreDenials(denied)
 	p.mu.Lock()
 	p.testGrants = nil
 	p.mu.Unlock()
@@ -61,21 +64,7 @@ func (p *Processor) ResetSessionControls() {
 	p.ctxMgr.mu.Unlock()
 }
 
-func (p *Processor) writeHint() string {
-	if p.ReadOnly() {
-		return "Edits and commands require Agent with Read only turned off in Permissions."
-	}
-	return "Switch to Agent after approving the plan."
-}
-
 func (p *Processor) Permissions(args []string) string {
-	if len(args) > 0 && args[0] == "read-only" {
-		if len(args) != 2 || (args[1] != "on" && args[1] != "off") {
-			return "Usage: /permissions read-only on|off"
-		}
-		p.SetReadOnly(args[1] == "on")
-		args = nil
-	}
 	if len(args) == 1 && args[0] == "clear-tests" {
 		p.mu.Lock()
 		p.testGrants = nil
@@ -111,20 +100,13 @@ func (p *Processor) Permissions(args []string) string {
 		lines = append(lines, name+" · "+action)
 	}
 	sort.Strings(lines)
-	access := "off"
-	if p.ReadOnly() {
-		access = "on"
-	}
-	return fmt.Sprintf("Thread read-only setting · %s · /permissions read-only on|off\nSession rules · %d available tools · /permissions ask|deny|reset TOOL\n%s", access, len(p.availableTools()), strings.Join(lines, "\n")) + p.grantDetails()
+	return fmt.Sprintf("Session rules · %d available tools · /permissions ask|deny|reset TOOL\n%s", len(p.availableTools()), strings.Join(lines, "\n")) + p.grantDetails()
 }
 
 func (p *Processor) Checks(value string) string {
 	if value == "off" {
 		p.checks = checkOptions{}
 		return "Automatic checks off."
-	}
-	if p.Mode() != types.ModeAgent {
-		return "Automatic checks require Agent mode. " + p.writeHint()
 	}
 	if value != "" {
 		kind, command, _ := strings.Cut(value, " ")
@@ -163,7 +145,7 @@ func (p *Processor) Checks(value string) string {
 }
 
 func (p *Processor) runChecks(ctx tools.Context, calls []llm.ToolCall, results []*types.ToolResult, r Reporter, v *turnChecks) {
-	if p.Mode() != types.ModeAgent || p.checks == (checkOptions{}) {
+	if p.checks == (checkOptions{}) {
 		return
 	}
 	var target *types.ToolResult
@@ -231,9 +213,6 @@ func (p *Processor) EditCheckpoint(arg string) string {
 		p.edits = nil
 		return "Edit checkpoint cleared."
 	case "restore":
-		if p.Mode() != types.ModeAgent {
-			return "File restoration requires Agent mode. " + p.writeHint()
-		}
 		if err := p.edits.Restore(p.toolCtx); err != nil {
 			return "Restore refused. " + err.Error()
 		}
@@ -243,4 +222,29 @@ func (p *Processor) EditCheckpoint(arg string) string {
 	default:
 		return "Usage: /checkpoint [restore|forget]"
 	}
+}
+
+// RestoreDenials imports restrictions from older chats. New session rules
+// still expire on resume. A user can reset each migrated rule individually.
+func (p *Processor) RestoreDenials(names []string) {
+	for _, name := range names {
+		if !tools.IsMutating(name) || p.Rule(name) == "deny" {
+			continue
+		}
+		if p.rules == nil {
+			p.rules = make(map[string]string)
+		}
+		p.rules[name] = "deny"
+		p.inheritedDenials = append(p.inheritedDenials, name)
+	}
+}
+
+func (p *Processor) InheritedDenials() []string {
+	var active []string
+	for _, name := range p.inheritedDenials {
+		if p.Rule(name) == "deny" {
+			active = append(active, name)
+		}
+	}
+	return active
 }

@@ -10,7 +10,7 @@ import (
 
 var validatePatchTool = Tool{
 	Name:        "validate_patch",
-	Description: "Validate an apply_patch document without changing files or creating directories. Checks paths, existing content and unique hunk matches, then lists proposed operations. Available in read-only modes. Validation is not approval and does not guarantee a later apply will succeed if files change.",
+	Description: "Validate an apply_patch document without changing files or creating directories. Checks paths, existing content and unique hunk matches, then lists proposed operations. Validation is not approval and does not guarantee a later apply will succeed if files change.",
 	ReadOnly:    true,
 	Schema:      obj(map[string]any{"patch": strProp("Complete apply_patch document.")}, "patch"),
 	Execute: func(ctx Context, args json.RawMessage) types.ToolResult {

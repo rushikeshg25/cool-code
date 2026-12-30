@@ -22,14 +22,18 @@ import (
 	"github.com/rushikeshg25/cool-code/internal/security"
 	"github.com/rushikeshg25/cool-code/internal/session"
 	"github.com/rushikeshg25/cool-code/internal/tools"
-	"github.com/rushikeshg25/cool-code/internal/types"
 )
 
-type thread struct{ id, title, updated string }
+const manualReportLimit = 20
+
+type thread struct {
+	id, title, updated, parent string
+	prefs                      threadPrefs
+}
 type chat struct {
 	thread
 	proc    *agent.Processor
-	reports []entry
+	reports []agent.SubagentProgress
 }
 
 // Explicit choices outlive the two-processor cache, but never include
@@ -42,6 +46,8 @@ type workspace struct {
 	active, previous *chat
 	chats            []thread
 	cursor           *agent.TranscriptCursor
+	prefs            map[string]threadPrefs
+	prefsError       string
 }
 
 func (w *workspace) close() {
@@ -50,6 +56,14 @@ func (w *workspace) close() {
 			c.proc.Close()
 		}
 	}
+}
+
+func savedThread(d *session.Data) thread {
+	title := preview(d.Messages)
+	if d.ForkedFrom != "" {
+		title = "Fork · " + title
+	}
+	return thread{id: d.ID, title: title, updated: d.UpdatedAt, parent: d.ForkedFrom}
 }
 
 func preview(raw json.RawMessage) string {
@@ -85,9 +99,10 @@ func short(s string, n int) string {
 }
 
 func (w *workspace) list() {
+	w.loadPrefs()
 	w.chats = nil
 	for _, d := range session.List(w.root) {
-		w.chats = append(w.chats, thread{d.ID, preview(d.Messages), d.UpdatedAt})
+		w.chats = append(w.chats, savedThread(&d))
 	}
 }
 
@@ -119,11 +134,11 @@ func (w *workspace) open(id string) error {
 		selected.ReasoningEffort = choice.effort
 		cfg.LLM = selected
 	}
-	p, err := agent.New(w.root, cfg, agent.Options{Mode: types.ModeAgent, AllowMissingKey: true})
+	p, err := agent.New(w.root, cfg, agent.Options{AllowMissingKey: true})
 	if err != nil {
 		return err
 	}
-	c := &chat{thread: thread{session.NewID(), "New thread", ""}, proc: p}
+	c := &chat{thread: thread{id: session.NewID(), title: "New thread"}, proc: p}
 	if d != nil {
 		if err := app.Restore(p, d); err != nil {
 			p.Close()
@@ -132,7 +147,7 @@ func (w *workspace) open(id string) error {
 		for _, dir := range d.ExtraDirs {
 			_, _ = p.AddDir(dir)
 		}
-		c.thread = thread{d.ID, preview(d.Messages), d.UpdatedAt}
+		c.thread = savedThread(d)
 	}
 	if w.previous != nil {
 		w.previous.proc.Close()
@@ -164,8 +179,7 @@ func (w *workspace) save() error {
 		w.choices[c.id] = choice
 		delete(w.choices, "")
 	}
-	c.updated = d.UpdatedAt
-	c.title = preview(d.Messages)
+	c.thread = savedThread(d)
 	w.chats = slices.DeleteFunc(w.chats, func(t thread) bool { return t.id == c.id })
 	w.chats = append([]thread{c.thread}, w.chats...)
 	return nil
@@ -173,23 +187,39 @@ func (w *workspace) save() error {
 
 type info struct {
 	active                    thread
-	chats                     []thread
+	chats, archived           []thread
+	prefsError                string
 	status                    agent.Status
 	provider, model, effort   string
 	connected, actions, edits bool
 	customConnection          bool
 	testGrants                int
 	browserActive             bool
-	browserRule, exploreRule  string
-	reports                   []entry
+	browserRule               string
 }
 
 func (w *workspace) info() info {
-	s := info{chats: slices.Clone(w.chats)}
+	s := info{prefsError: w.prefsError}
+	// Partition once per worker update, never sort the sidebar while drawing.
+	// Keep the existing recency order within each group.
+	s.chats = make([]thread, 0, len(w.chats))
+	for _, t := range w.chats {
+		prefs := w.prefs[t.id]
+		if prefs.Archived {
+			s.archived = append(s.archived, w.decorate(t))
+		} else if prefs.Pinned {
+			s.chats = append(s.chats, w.decorate(t))
+		}
+	}
+	for _, t := range w.chats {
+		if p := w.prefs[t.id]; !p.Archived && !p.Pinned {
+			s.chats = append(s.chats, w.decorate(t))
+		}
+	}
 	if c := w.active; c != nil {
 		p := c.proc
 		cfg := p.LLMConfig()
-		s.active = c.thread
+		s.active = w.decorate(c.thread)
 		s.status = p.GetStatus()
 		s.provider = llm.ResolveProvider(cfg)
 		s.model = cfg.Model
@@ -199,8 +229,6 @@ func (w *workspace) info() info {
 		s.testGrants = p.TestGrantCount()
 		s.browserActive = p.BrowserActive()
 		s.browserRule = p.Rule("browser")
-		s.exploreRule = p.Rule("spawn_agent")
-		s.reports = slices.Clone(c.reports)
 		s.actions, s.edits = p.ApprovalChecks()
 	}
 	return s
@@ -209,6 +237,8 @@ func (w *workspace) info() info {
 type request struct {
 	action, value, provider, key string
 	resumeDraft                  bool
+	organize                     *threadChange
+	fork                         *agent.ForkPoint
 	browser                      tools.BrowserAction
 }
 
@@ -306,6 +336,8 @@ func (w *workspace) run(ctx context.Context, r request, b *bridge) error {
 	}
 	p := w.active.proc
 	switch r.action {
+	case "organize":
+		return w.organizeThread(r.organize, b)
 	case "older":
 		if w.cursor != nil {
 			w.history(b, true)
@@ -314,9 +346,12 @@ func (w *workspace) run(ctx context.Context, r request, b *bridge) error {
 	case "refresh":
 		w.list()
 		return nil
-	case "fork":
+	case "fork", "edit-prompt":
+		if r.action == "edit-prompt" && r.fork == nil {
+			return errors.New("Select an earlier text prompt to edit.")
+		}
 		id := session.NewID()
-		if err := app.Save(p, id); err != nil {
+		if err := app.SaveThrough(p, id, w.active.id, r.fork); err != nil {
 			return err
 		}
 		w.list()
@@ -327,7 +362,6 @@ func (w *workspace) run(ctx context.Context, r request, b *bridge) error {
 			return err
 		}
 		w.history(b, false)
-		b.note("Forked into an independent thread.")
 		return nil
 	case "catalog":
 		if !slices.Contains(llm.ProviderNames(), r.provider) {
@@ -360,16 +394,6 @@ func (w *workspace) run(ctx context.Context, r request, b *bridge) error {
 		}
 		w.choices[draftKey(w.active.thread)] = modelChoice{llm.ResolveProvider(cfg), cfg.Model, cfg.ReasoningEffort}
 		return nil
-	case "mode":
-		mode := types.AgentMode(r.value)
-		if !mode.Valid() {
-			return errors.New("choose Agent or Plan")
-		}
-		p.SetMode(mode)
-		if w.active.updated != "" {
-			return w.save()
-		}
-		return nil
 	case "git_status", "git_diff", "glob", "read_file":
 		body, err := w.inspect(ctx, r.action, r.value)
 		if err == nil {
@@ -396,32 +420,40 @@ func (w *workspace) run(ctx context.Context, r request, b *bridge) error {
 		}
 		return nil
 	case "explore":
+		b.manualID = ""
 		answer, err := p.Explore(ctx, r.value, b)
-		if err != nil {
-			msg := err.Error()
-			if ctx.Err() != nil {
-				msg = "Subagent stopped."
-			}
-			answer = strings.TrimSpace(msg + "\n" + answer)
+		if b.manualID == "" {
+			return err // Declined before starting.
 		}
+		state := "completed"
+		if err != nil {
+			state = "failed"
+			if ctx.Err() != nil {
+				state = "cancelled"
+			} else {
+				answer = strings.TrimSpace(err.Error() + "\n" + answer)
+			}
+		}
+		result := agent.SubagentProgress{Index: -1, ID: b.manualID, Task: clean(r.value), State: state, Report: clean(answer)}
+		b.emit(event{kind: "child", child: result})
 		c := w.active
-		c.reports = append(c.reports, entry{clean(r.value), clean(answer), err != nil})
-		if len(c.reports) > 20 {
-			c.reports = slices.Clone(c.reports[len(c.reports)-20:])
+		c.reports = append(c.reports, result)
+		if len(c.reports) > manualReportLimit {
+			c.reports = slices.Clone(c.reports[len(c.reports)-manualReportLimit:])
 		}
 		return err
 	case "query":
 		if !p.Connected() {
 			return p.SetupError()
 		}
-		b.user(r.value)
+		b.emit(event{kind: "You", text: clean(r.value), fork: p.PromptPoint(r.value)})
 		_, err = p.ProcessQuery(ctx, r.value, b)
 		persist = true
 	case "review":
 		var reply string
 		reply, err = p.Review(ctx, r.value, b)
 		if err == nil {
-			b.Assistant(reply)
+			b.emit(event{kind: "Cool-Code", text: clean(reply), fork: p.ReviewPoint(r.value, reply)})
 		}
 	case "image":
 		path, q, _ := strings.Cut(r.value, " ")
@@ -444,9 +476,9 @@ func (w *workspace) run(ctx context.Context, r request, b *bridge) error {
 	case "checks":
 		b.note(p.Checks(r.value))
 	case "permissions":
-		before := p.ReadOnly()
+		before := p.InheritedDenials()
 		b.note(p.Permissions(strings.Fields(r.value)))
-		persist = w.active.updated != "" && before != p.ReadOnly()
+		persist = w.active.updated != "" && !slices.Equal(before, p.InheritedDenials())
 	case "checkpoint":
 		b.note(p.EditCheckpoint(r.value))
 	case "compact":

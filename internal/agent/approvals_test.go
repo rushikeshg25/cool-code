@@ -5,11 +5,10 @@ import (
 	"testing"
 
 	"github.com/rushikeshg25/cool-code/internal/llm"
-	"github.com/rushikeshg25/cool-code/internal/types"
 )
 
 func TestTestGrantScope(t *testing.T) {
-	p := newTestProcessor(t, t.TempDir(), nil, types.ModeAgent)
+	p := newTestProcessor(t, t.TempDir(), nil)
 	p.allowDangerous = false
 	prompts := 0
 	p.SetTestConfirmHandler(func(message string) (bool, bool) {
@@ -46,9 +45,9 @@ func TestTestGrantScope(t *testing.T) {
 }
 
 func TestGrantInvalidation(t *testing.T) {
-	for _, name := range []string{"mode", "read-only", "fork", "resume", "rules", "scope", "yolo"} {
+	for _, name := range []string{"fork", "resume", "rules", "scope", "yolo"} {
 		t.Run(name, func(t *testing.T) {
-			p := newTestProcessor(t, t.TempDir(), nil, types.ModeAgent)
+			p := newTestProcessor(t, t.TempDir(), nil)
 			p.allowDangerous = false
 			p.SetTestConfirmHandler(func(string) (bool, bool) { return true, true })
 			call := toolCall("x", "run_tests", map[string]any{"command": "go test .", "directory": p.rootDir})
@@ -57,14 +56,10 @@ func TestGrantInvalidation(t *testing.T) {
 				t.Fatal("no grant")
 			}
 			switch name {
-			case "mode":
-				p.SetMode(types.ModeAsk)
-			case "read-only":
-				p.Permissions([]string{"read-only", "on"})
 			case "fork":
 				p.ResetSessionControls()
 			case "resume":
-				p.Restore(nil, "", nil, types.ModeAgent)
+				p.Restore(nil, "", nil)
 			case "rules":
 				p.Permissions([]string{"ask", "run_tests"})
 				if blocked, _ := p.gate(call); !blocked {

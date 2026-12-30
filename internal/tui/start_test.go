@@ -9,25 +9,20 @@ import (
 
 	"github.com/rushikeshg25/cool-code/internal/agent"
 	"github.com/rushikeshg25/cool-code/internal/config"
-	"github.com/rushikeshg25/cool-code/internal/types"
 )
 
-func TestStartOffersEditablePromptForCurrentMode(t *testing.T) {
-	for _, mode := range []types.AgentMode{types.ModeAsk, types.ModePlan, types.ModeAgent} {
-		m := newTestModel(t)
-		m.proc.SetMode(mode)
-		m.mode = mode
-		if !strings.Contains(ansi.Strip(m.View()), starterPrompt(mode)) {
-			t.Fatalf("missing example for %s:\n%s", mode, m.View())
-		}
-		m.Update(tea.KeyMsg{Type: tea.KeyTab})
-		m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(" more")})
-		if m.ti.Value() != starterPrompt(mode)+" more" || m.processing || len(m.history) != 0 {
-			t.Fatal("Tab should insert an editable draft without starting a turn")
-		}
-		if strings.Contains(m.View(), "Insert this prompt") {
-			t.Fatal("start screen remained over the draft")
-		}
+func TestStartOffersEditablePrompt(t *testing.T) {
+	m := newTestModel(t)
+	if !strings.Contains(ansi.Strip(m.View()), starterPrompt) {
+		t.Fatalf("missing example:\n%s", m.View())
+	}
+	m.Update(tea.KeyMsg{Type: tea.KeyTab})
+	m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(" more")})
+	if m.ti.Value() != starterPrompt+" more" || m.processing || len(m.history) != 0 {
+		t.Fatal("Tab should insert an editable draft without starting a turn")
+	}
+	if strings.Contains(m.View(), "Insert this prompt") {
+		t.Fatal("start screen remained over the draft")
 	}
 }
 

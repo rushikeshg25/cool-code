@@ -22,7 +22,7 @@ func saveTestChat(t *testing.T, root string, day int, messages ...llm.Message) s
 	id := session.NewID()
 	if err := session.Save(session.Data{
 		ID: id, Cwd: root, UpdatedAt: fmt.Sprintf("2026-12-%02dT12:00:00Z", day),
-		Mode: "ask", Messages: raw, MessageCount: len(messages),
+		LegacyMode: "ask", Messages: raw, MessageCount: len(messages),
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -42,8 +42,8 @@ func TestSessionsReachOlderChats(t *testing.T) {
 		t.Fatalf("oldest chat missing from the session picker:\n%s", view)
 	}
 	m.Update(tea.KeyMsg{Type: tea.KeyEnter})
-	if m.sessionID != oldest || m.mode != "ask" {
-		t.Fatalf("resumed %s (%s), want %s (ask)", m.sessionID, m.mode, oldest)
+	if m.sessionID != oldest || m.proc.Rule("edit_file") != "deny" {
+		t.Fatalf("resumed %s (%s), want %s (deny)", m.sessionID, m.proc.Rule("edit_file"), oldest)
 	}
 }
 
@@ -59,12 +59,12 @@ func TestSessionPickerFiltersRedactedPreviewsAndResumesMatch(t *testing.T) {
 	saveTestChat(t, t.TempDir(), 3, llm.Message{Role: llm.RoleUser, Text: "Fix parser 42 elsewhere"})
 	m = typeLine(t, m, "/sessions fix PARSER")
 	view := ansi.Strip(m.renderInputRegion())
-	for _, want := range []string{"Fix Parser 42", "[REDACTED]", "agent · read only", "3 messages", target[:8]} {
+	for _, want := range []string{"Fix Parser 42", "[REDACTED]", "3 messages", target[:8]} {
 		if !strings.Contains(view, want) {
 			t.Fatalf("missing %q:\n%s", want, view)
 		}
 	}
-	for _, bad := range []string{"hidden note", "private reply", "BAD", "legacy-secret", "Other work", "elsewhere"} {
+	for _, bad := range []string{"agent · read only", "hidden note", "private reply", "BAD", "legacy-secret", "Other work", "elsewhere"} {
 		if strings.Contains(view, bad) {
 			t.Fatalf("unexpected %q:\n%s", bad, view)
 		}

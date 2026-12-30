@@ -15,7 +15,6 @@ import (
 	"github.com/rushikeshg25/cool-code/internal/llm"
 	"github.com/rushikeshg25/cool-code/internal/session"
 	"github.com/rushikeshg25/cool-code/internal/tui"
-	"github.com/rushikeshg25/cool-code/internal/types"
 )
 
 // Version is the CLI version, overridable at build time via -ldflags.
@@ -33,8 +32,6 @@ type rootFlags struct {
 	print          bool
 	printJSON      bool
 	verbose        bool
-	mode           string
-	readOnly       bool
 }
 
 // Execute runs the root command.
@@ -69,8 +66,6 @@ func Execute() {
 	root.Flags().BoolVarP(&flags.print, "print", "p", false, "Run one turn without the TUI and print the result")
 	root.Flags().BoolVar(&flags.printJSON, "json", false, "Like --print, but emit a JSON object")
 	root.Flags().BoolVarP(&flags.verbose, "verbose", "v", false, "With --print, report tool activity on stderr")
-	root.Flags().StringVar(&flags.mode, "mode", "", "Starting mode: agent (default) or plan")
-	root.Flags().BoolVar(&flags.readOnly, "read-only", false, "Block edits and commands in this thread, including in Agent")
 
 	root.SetVersionTemplate("cool-code v{{.Version}}\n")
 	root.AddCommand(configCmd(), scanCmd(), skillCmd(), taskCmd(), modelsCmd())
@@ -82,10 +77,6 @@ func Execute() {
 }
 
 func runInteractive(flags rootFlags) error {
-	mode, err := startingMode(flags.mode)
-	if err != nil {
-		return err
-	}
 	loadEnv()
 
 	rootDir, err := os.Getwd()
@@ -111,7 +102,6 @@ func runInteractive(flags rootFlags) error {
 	}
 
 	proc, err := agent.New(rootDir, cfg, agent.Options{
-		Mode:            mode,
 		AllowDangerous:  cfg.AllowDangerous(),
 		YOLO:            flags.yolo,
 		AllowMissingKey: true,
@@ -150,7 +140,7 @@ func runInteractive(flags rootFlags) error {
 		restoreFrom = session.Latest(rootDir)
 	}
 	if restoreFrom != nil {
-		if err := restoreConversation(proc, restoreFrom, flags.mode, mode); err != nil {
+		if err := app.Restore(proc, restoreFrom); err != nil {
 			return err
 		}
 		for _, d := range restoreFrom.ExtraDirs {
@@ -162,10 +152,6 @@ func runInteractive(flags rootFlags) error {
 			short = short[:8]
 		}
 		notices = append(notices, fmt.Sprintf("Resumed session %s (%d messages).", short, restoreFrom.MessageCount))
-	}
-
-	if flags.readOnly {
-		proc.SetReadOnly(true)
 	}
 
 	// Empty chats show setup in the start screen. Keep the diagnostic when
@@ -232,27 +218,4 @@ func asMissingKey(err error, target **llm.MissingKeyError) bool {
 		return true
 	}
 	return false
-}
-
-// startingMode is shared by interactive and print startup.
-func startingMode(requested string) (types.AgentMode, error) {
-	if requested == "" {
-		return types.ModeAgent, nil
-	}
-	mode, ok := parseMode(requested)
-	if !ok {
-		return "", fmt.Errorf("invalid mode %q (use agent or plan)", requested)
-	}
-	return mode, nil
-}
-
-func restoreConversation(proc *agent.Processor, saved *session.Data, requested string, mode types.AgentMode) error {
-	if err := app.Restore(proc, saved); err != nil {
-		return err
-	}
-	// A workflow override must not remove a saved read-only permission.
-	if requested != "" {
-		proc.SetMode(mode)
-	}
-	return nil
 }

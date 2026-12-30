@@ -50,13 +50,7 @@ func runPrint(flags rootFlags, args []string) error {
 		cfg.Features.AllowDangerous = &t
 	}
 
-	mode, err := startingMode(flags.mode)
-	if err != nil {
-		return err
-	}
-
 	proc, err := agent.New(rootDir, cfg, agent.Options{
-		Mode:           mode,
 		AllowDangerous: cfg.AllowDangerous(),
 		YOLO:           flags.yolo,
 	})
@@ -68,10 +62,6 @@ func runPrint(flags rootFlags, args []string) error {
 			fmt.Fprintln(os.Stderr, "Browser cleanup:", err)
 		}
 	}()
-
-	if flags.readOnly {
-		proc.SetReadOnly(true)
-	}
 
 	// There is no one to answer a prompt in this mode. Without
 	// --allow-dangerous a confirmation is a refusal, which is the safe
@@ -96,8 +86,6 @@ func runPrint(flags rootFlags, args []string) error {
 		status := proc.GetStatus()
 		out := map[string]any{
 			"result":       final,
-			"mode":         string(mode),
-			"read_only":    status.ReadOnly || status.Mode == types.ModePlan,
 			"model":        status.Model,
 			"messages":     status.MessageCount,
 			"tools":        rep.tools,
@@ -134,18 +122,6 @@ func printPrompt(args []string) (string, error) {
 		return "", err
 	}
 	return string(raw), nil
-}
-
-func parseMode(name string) (types.AgentMode, bool) {
-	switch strings.ToLower(strings.TrimSpace(name)) {
-	case "plan":
-		return types.ModePlan, true
-	case "agent":
-		return types.ModeAgent, true
-	case "ask":
-		return types.ModeAsk, true
-	}
-	return "", false
 }
 
 // printReporter sends progress to stderr, leaving stdout for the result alone

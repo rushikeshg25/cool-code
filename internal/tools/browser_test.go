@@ -26,7 +26,7 @@ func TestBrowserCommandValidation(t *testing.T) {
 	}
 	r := RunReadOnly(Context{}, "browser", json.RawMessage(`{"action":"navigate","url":"http://localhost:3000"}`))
 	if !r.Failed || DangerReason("browser", json.RawMessage(`{"action":"click","ref":"e1"}`)) == "" {
-		t.Fatal("browser bypasses mode/approval checks")
+		t.Fatal("browser bypasses exploration or approval checks")
 	}
 }
 func TestBrowserIsLazyAndMissingDependencyIsActionable(t *testing.T) {
@@ -147,18 +147,6 @@ func TestBrowserApprovalText(t *testing.T) {
 	}
 }
 
-func TestBrowserDesktopOnlyInput(t *testing.T) {
-	for _, raw := range []string{`{"action":"point","x":20,"y":40}`, `{"action":"type","text":"sample"}`} {
-		result := Run(Context{Browser: &Browser{}}, "browser", json.RawMessage(raw))
-		if !result.Failed || !strings.Contains(result.LLMResult, "references") {
-			t.Fatalf("agent reached manual control %q", raw)
-		}
-	}
-	if _, err := browserCommand(BrowserAction{Action: "point", X: -1}); err == nil {
-		t.Error("accepted invalid coordinate")
-	}
-}
-
 func TestBrowserHistoryLive(t *testing.T) {
 	if os.Getenv("COOLCODE_BROWSER_TEST") != "1" {
 		t.Skip("requires Playwright CLI and Chrome")
@@ -191,4 +179,127 @@ func TestBrowserHistoryLive(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(b.directory, "viewport.png")); !os.IsNotExist(err) {
 		t.Fatal("preview remained on disk")
 	}
+}
+
+func TestBrowserAgentInput(t *testing.T) {
+	for _, raw := range []string{
+		`{"action":"point","x":0,"y":0}`, `{"action":"type","text":"sample"}`, `{"action":"drag","ref":"e3","to":"e4"}`,
+		`{"action":"move","x":1279,"y":719}`, `{"action":"swipe","x":100,"y":200,"dx":-100}`, `{"action":"scroll","dy":-100}`,
+	} {
+		r := Run(Context{Browser: &Browser{}}, "browser", json.RawMessage(raw))
+		if !r.Failed || !strings.Contains(r.LLMResult, "navigate to a page first") || DangerReason("browser", json.RawMessage(raw)) == "" {
+			t.Fatalf("wrong gate for %s: %+v", raw, r)
+		}
+		if !RunReadOnly(Context{Browser: &Browser{}}, "browser", json.RawMessage(raw)).Failed {
+			t.Fatal("subagent input allowed")
+		}
+	}
+	for _, raw := range []string{
+		`{"action":"point","x":1}`, `{"action":"point","x":null,"y":42}`, `{"action":"move","x":1280,"y":0}`,
+		`{"action":"swipe","x":0,"y":0,"dx":-1}`, `{"action":"scroll","dy":4097}`, `{"action":"scroll","x":0,"dy":42}`, `{"action":"move","x":0,"y":720}`,
+		`{"action":"drag","ref":"e2","to":"--config=other"}`, `{"action":"hover","ref":"#evil"}`, `{"action":"snapshot","offset":-1}`,
+		`{"action":"click","ref":"e2","button":"--config=other"}`, `{"action":"mousedown"}`, `{"action":"eval"}`,
+	} {
+		r := Run(Context{Browser: &Browser{}}, "browser", json.RawMessage(raw))
+		if !r.Failed || strings.Contains(r.LLMResult, "navigate to a page first") {
+			t.Fatalf("accepted %s: %+v", raw, r)
+		}
+	}
+}
+
+func TestBrowserCompactChanges(t *testing.T) {
+	var lines []string
+	for i := 0; i < 350; i++ {
+		lines = append(lines, "  - button \"Item "+itoa(i)+"\" [ref=e"+itoa(i)+"]")
+	}
+	full := strings.Join(lines, "\n")
+	small := browserPage(full, 0)
+	if len(small) > browserPageBytes+64 || !strings.Contains(small, "Use offset") || strings.Contains(small, "Item 349") {
+		t.Fatal("unbounded snapshot")
+	}
+	if !strings.Contains(browserPage(full, 349), "Item 349") {
+		t.Fatal("cannot reach later refs")
+	}
+	delta := browserChanges(full, strings.Replace(full, "Item 349", "Saved", 1))
+	same := browserChanges(full, full)
+	if !strings.Contains(delta, "Saved") || strings.Contains(delta, "Item 1") || len(delta) > 180 || len(same) > 100 {
+		t.Fatal("repeated page content", delta, same)
+	}
+	t.Logf("350 controls: full=%d first=%d changed=%d unchanged=%d bytes", len(full), len(small), len(delta), len(same))
+	if !strings.Contains(browserChanges(full, strings.Join(lines[:349], "\n")), "removed lines: 1") {
+		t.Fatal("removal was invisible")
+	}
+	if generatedSnapshot.MatchString("- [Snapshot](./../other.yml)") || !generatedSnapshot.MatchString("- [Snapshot](./page-2026-12-30T00-00-00-000Z.yml)") {
+		t.Fatal("unsafe snapshot path")
+	}
+}
+
+func TestBrowserPointerLive(t *testing.T) {
+	if os.Getenv("COOLCODE_BROWSER_TEST") != "1" {
+		t.Skip("requires Playwright CLI and Chrome")
+	}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html")
+		_, _ = w.Write([]byte(`<main style="height:2000px">
+   <button style="position:absolute;left:0;top:0;width:120px;height:60px" onmouseover="note('hovered')" ondblclick="note('double')" oncontextmenu="event.preventDefault();note('right')" onclick="note('clicked')" onmousedown="down=true">First</button>
+   <button style="position:absolute;left:200px;top:0;width:120px;height:60px" onmouseup="if(down) note('dropped');down=false">Second</button>
+   <div style="margin-top:90px"><input type=checkbox onchange="note(this.checked?'enabled':'disabled')"><input type=text></div>
+   <p id=output>Ready</p><p id=wheel></p><p id=offset></p></main>
+   <script>let down=false;function note(s){document.querySelector('#output').textContent=s}
+   // Hit-test the wheel before compositor scrolling can move its target.
+   addEventListener("wheel",e=>document.getElementById("wheel").textContent="wheel "+e.deltaY+" "+e.target.tagName,{passive:false});
+   addEventListener("scroll",()=>document.getElementById("offset").textContent="offset "+scrollY);</script>`))
+	}))
+	defer server.Close()
+	b := &Browser{}
+	defer b.Close()
+	run := func(a BrowserAction, want string) string {
+		t.Helper()
+		args, err := json.Marshal(a)
+		if err != nil {
+			t.Fatal(err)
+		}
+		result := Run(Context{Browser: b, Ctx: t.Context()}, "browser", args)
+		if result.Failed || !strings.Contains(result.LLMResult, want) || !strings.Contains(result.LLMResult, beginUntrusted) || strings.Contains(result.LLMResult, "[Snapshot](") || strings.Contains(result.LLMResult, "secretQuery") {
+			t.Fatalf("%s: %s", a.Action, result.LLMResult)
+		}
+		return result.LLMResult
+	}
+	if page := run(BrowserAction{Action: "navigate", URL: server.URL + "/?secretQuery=1"}, "Ready"); !strings.Contains(page, "Page "+server.URL+"/") {
+		t.Fatal("missing destination")
+	}
+	if files, _ := filepath.Glob(filepath.Join(b.directory, "page-*.yml")); len(files) > 1 {
+		t.Fatalf("action snapshot was not reused: %v", files)
+	}
+	out := run(BrowserAction{Action: "controls", Boxes: true}, "[box=0,0,120,60]")
+	if strings.Contains(out, "Ready") {
+		t.Fatal("controls included noninteractive text")
+	}
+	ref := func(label string) string {
+		t.Helper()
+		found := regexp.MustCompile(label + `[^\n]*\[ref=(e\d+)\]`).FindStringSubmatch(out)
+		if len(found) != 2 {
+			t.Fatalf("missing %s in %s", label, out)
+		}
+		return found[1]
+	}
+	first, second, check, input := ref("First"), ref("Second"), ref("checkbox"), ref("textbox")
+	run(BrowserAction{Action: "hover", Ref: first}, "hovered")
+	run(BrowserAction{Action: "point", X: 12, Y: 14}, "clicked")
+	run(BrowserAction{Action: "point", X: 14, Y: 15, Button: "right"}, "right")
+	run(BrowserAction{Action: "dblclick", Ref: first}, "double")
+	run(BrowserAction{Action: "drag", Ref: first, To: second}, "dropped")
+	run(BrowserAction{Action: "move", X: 25, Y: 10}, "hovered")
+	run(BrowserAction{Action: "swipe", X: 25, Y: 10, DX: 200}, "dropped")
+	run(BrowserAction{Action: "check", Ref: check}, "enabled")
+	run(BrowserAction{Action: "uncheck", Ref: check}, "disabled")
+	run(BrowserAction{Action: "click", Ref: input}, "textbox")
+	run(BrowserAction{Action: "type", Text: "typed"}, "typed")
+	if got := run(BrowserAction{Action: "scroll", X: 50, Y: 57, DY: 200}, "wheel 200 BUTTON"); !strings.Contains(got, "offset 200") {
+		t.Fatal("page did not scroll", got)
+	}
+	run(BrowserAction{Action: "scroll", DY: -200}, "wheel -200")
+	run(BrowserAction{Action: "snapshot"}, "offset 0")
+	run(BrowserAction{Action: "move", X: 900, Y: 550}, "No accessible text changed")
+	run(BrowserAction{Action: "find", Text: "FiRsT", Boxes: true}, "[box=")
 }

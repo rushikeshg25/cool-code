@@ -1,104 +1,282 @@
 package main
 
 import (
+	"context"
 	"fmt"
+	"hash/fnv"
+	"io"
+	"slices"
 	"strings"
 
+	"gioui.org/io/clipboard"
 	"gioui.org/layout"
+	"gioui.org/widget"
+	"github.com/rushikeshg25/cool-code/internal/agent"
 	"golang.org/x/exp/shiny/materialdesign/icons"
 )
 
-func (s *screen) explorerSummary() string {
-	if s.agents != "" {
-		return "Running · " + strings.SplitN(s.agents, "\n", 2)[0]
-	}
-	if s.exploreRule == "deny" {
-		return "Blocked by this thread’s permissions"
-	}
-	return "Investigate a task and read reports"
+const agentPanel = "Agent"
+
+type agentRun struct {
+	name, task, state, report string
+	tools, lines              []string
+	stop                      context.CancelFunc
+	manual                    bool
 }
 
-func (s *screen) startExplore() {
-	if s.busy() || s.pending != nil {
-		return
-	}
-	task := strings.TrimSpace(s.exploreTask.Text())
-	if task == "" {
-		s.pageError = "Enter a task to investigate."
-		s.focus = &s.exploreTask
-		return
-	}
-	if !s.connected {
-		s.pageError = "Connect a provider to start a subagent."
-		return
-	}
-	if s.exploreRule == "deny" {
-		s.pageError = "Subagents are blocked in Permissions."
-		return
-	}
-	s.startForm(request{action: "explore", value: task})
+type agentShelf struct {
+	runs     []*agentRun
+	batch    map[int]*agentRun
+	selected *agentRun
+	choosing bool
+	list     widget.List
 }
 
-func (s *screen) subagentView(g C, parent string) D {
-	var rows []W
-	if s.agents != "" {
-		rows = append(rows, s.section("In progress"))
-		for i, line := range strings.Split(s.agents, "\n") {
-			if line != "" {
-				detail := s.caption(line, s.accentText)
-				if stop := s.childStops[i]; stop != nil {
-					detail = row(flex(detail), rigid(s.button(fmt.Sprintf("stop-subagent-%d", i), "Stop", nil, false, stop)))
+// The random session ID seeds the name. Reopening a saved conversation
+// reproduces it without storing aliases or adding tokens to the model input.
+func (c *agentShelf) name(thread, id string) string {
+	names := [...]string{"Ada", "Amir", "Anya", "Arlo", "Ash", "Ava", "Bea", "Cleo", "Eli", "Enzo", "Finn", "Ira", "Ivy", "Jay", "Juno", "Kai", "Kiran", "Leo", "Lia", "Luis", "Mei", "Mila", "Mira", "Neel", "Nia", "Noor", "Omar", "Pia", "Ravi", "Remy", "Rina", "Rio", "Rory", "Sam", "Tara", "Theo", "Uma", "Yara", "Zara", "Zoe"}
+	h := fnv.New32a()
+	_, _ = io.WriteString(h, thread+"\x00"+id)
+	used := make(map[string]bool, len(c.runs))
+	for _, r := range c.runs {
+		used[r.name] = true
+	}
+	for i := 0; ; i++ {
+		name := names[(int(h.Sum32()%uint32(len(names)))+i)%len(names)]
+		if i >= len(names) {
+			name += fmt.Sprintf(" %d", i/len(names)+1)
+		}
+		if !used[name] {
+			return name
+		}
+	}
+}
+
+func (c *agentShelf) add(thread string, u agent.SubagentProgress) *agentRun {
+	r := &agentRun{name: c.name(thread, u.ID), task: u.Task, state: u.State, report: u.Report, manual: u.Index == -1}
+	c.runs = append(c.runs, r)
+	return r
+}
+
+func (c *agentShelf) restore(e event, older bool) {
+	if !older {
+		*c = agentShelf{}
+	}
+	n := len(c.runs)
+	for _, u := range e.children {
+		a := c.add(e.name, u)
+		if u.Index >= 0 && u.Index < len(e.messages) {
+			e.messages[u.Index].child = a
+		}
+	}
+	if older && len(e.children) > 0 {
+		// Names of already visible children must not change on pagination.
+		c.runs = append(slices.Clone(c.runs[n:]), c.runs[:n]...)
+	}
+}
+
+func (c *agentShelf) update(thread string, u agent.SubagentProgress) {
+	if c.batch == nil {
+		c.batch = make(map[int]*agentRun)
+	}
+	r := c.batch[u.Index]
+	if r == nil {
+		if u.Index == -1 {
+			// Match the worker's limit on standalone reports.
+			seen := 0
+			for i := len(c.runs) - 1; i >= 0; i-- {
+				if c.runs[i].manual {
+					seen++
+					if seen == manualReportLimit {
+						c.runs = slices.Delete(c.runs, i, i+1)
+						break
+					}
 				}
-				rows = append(rows, pad(9, 4, detail))
+			}
+		}
+		r = c.add(thread, u)
+		c.batch[u.Index] = r
+	}
+	if u.Stop != nil {
+		r.stop = u.Stop
+	}
+	r.state = u.State
+	if tool, ok := strings.CutPrefix(u.State, "checking "); ok {
+		r.tools = append(r.tools, tool)
+	}
+	switch u.State {
+	case "completed", "cancelled", "failed":
+		r.stop = nil
+		r.report = u.Report
+		// Ordered chat results arrive after all siblings finish.
+		if r.manual {
+			delete(c.batch, u.Index)
+		}
+	}
+}
+
+// A cancelled turn can end before all queued children start.
+func (c *agentShelf) finish() {
+	for _, r := range c.batch {
+		r.stop = nil
+		if r.running() {
+			r.state = "cancelled"
+		}
+	}
+	c.batch = nil
+}
+
+func (c *agentShelf) current() *agentRun {
+	if c.selected != nil {
+		return c.selected
+	}
+	if len(c.batch) > 0 {
+		for i := len(c.runs) - 1; i >= 0; i-- {
+			if c.runs[i].running() {
+				return c.runs[i]
 			}
 		}
 	}
-	var reports []entry
-	for i := len(s.reports) - 1; i >= 0; i-- {
-		reports = append(reports, s.reports[i])
+	if len(c.runs) > 0 {
+		return c.runs[len(c.runs)-1]
 	}
-	for i := len(s.messages) - 1; i >= 0; i-- {
-		m := s.messages[i]
-		if m.role != "Tool · spawn_agent" {
-			continue
-		}
-		title, text, ok := strings.Cut(m.body, "\n")
-		if !ok {
-			title, text = "Thread task", m.body
-		}
-		reports = append(reports, entry{title, text, m.failed})
+	return nil
+}
+
+func (a *agentRun) running() bool {
+	return a.state != "completed" && a.state != "failed" && a.state != "cancelled"
+}
+func (a *agentRun) status() string {
+	switch a.state {
+	case "completed":
+		return "Completed"
+	case "failed":
+		return "Failed"
+	case "cancelled":
+		return "Stopped"
+	case "queued":
+		return "Queued"
+	case "starting":
+		return "Starting"
 	}
-	if len(reports) == 0 && s.agents == "" {
-		rows = append(rows, s.section("Read-only exploration"), pad(9, 2, s.caption("Ask a focused question about this project. Subagents can inspect files and search. They cannot edit, run commands, open the browser or delegate.", s.muted)))
-	} else if len(reports) > 0 {
-		rows = append(rows, s.section(fmt.Sprintf("Reports  ·  %d", len(reports))))
-		for _, r := range reports {
-			state, c := "Completed", s.muted
-			if r.failed {
-				state, c = "Failed", s.warn
-				if strings.HasPrefix(r.body, "[subagent cancelled]") || strings.HasPrefix(r.body, "Subagent stopped.") {
-					state = "Stopped"
-				}
+	return "Working"
+}
+
+func (s *screen) inspectAgent(a *agentRun) {
+	if a == nil || s.pending != nil {
+		return
+	}
+	if s.panel != agentPanel {
+		s.toggleTool(agentPanel)
+	}
+	s.crew.selected = a
+	s.crew.choosing = false
+	s.crew.list = widget.List{}
+}
+
+// Show the selected run and the newest sibling in the available space.
+// Keep their order stable as individual jobs finish.
+func (s *screen) agentTabs(id string, two bool) []layout.FlexChild {
+	a := s.crew.current()
+	if a == nil {
+		return nil
+	}
+	runs := s.crew.runs
+	n := len(runs) - 1
+	button := func(r *agentRun, id string, extra int) layout.FlexChild {
+		return rigid(s.agentTab(r, id, s.panel == agentPanel && s.crew.selected == r, extra))
+	}
+	if n == 0 || !two {
+		return []layout.FlexChild{button(a, id, n)}
+	}
+	first, second := runs[n-1], runs[n]
+	if a != first && a != second {
+		first = a
+	}
+	return []layout.FlexChild{button(first, id+"-previous", 0), button(second, id, n-1)}
+}
+
+func (s *screen) agentTab(a *agentRun, id string, selected bool, extra int) W {
+	label := a.name
+	if extra > 0 && !selected {
+		label += fmt.Sprintf(" +%d", extra)
+	}
+	icon := icons.SocialPersonOutline
+	if a.running() {
+		icon = icons.ImageTimeLapse
+	} else if a.state == "failed" {
+		icon = icons.AlertErrorOutline
+	}
+	return s.button(id, label, icon, selected, func() {
+		if !selected || s.crew.choosing {
+			s.inspectAgent(a)
+		}
+	})
+}
+
+func (s *screen) agentView(g C) D {
+	c := &s.crew
+	a := c.current()
+	if a == nil {
+		return D{}
+	}
+	c.list.Axis = layout.Vertical
+	color := s.muted
+	if a.running() {
+		color = s.accentText
+	} else if a.state == "failed" {
+		color = s.warn
+	}
+	head := []layout.FlexChild{rigid(s.label(a.status(), 13, color, true)), space()}
+	if n := len(c.runs); n > 1 {
+		t := fmt.Sprintf("%d of %d", slices.Index(c.runs, a)+1, n)
+		head = append(head, rigid(s.button("pick-agent", t, icons.NavigationExpandMore, c.choosing, func() {
+			c.choosing = !c.choosing
+			c.list = widget.List{}
+		})))
+	}
+	if a.running() {
+		stop := a.stop
+		if a.manual {
+			stop = s.stop
+		}
+		if stop != nil {
+			head = append(head, rigid(s.button("stop-agent", "Stop", icons.AVStop, false, stop)))
+		}
+	} else if a.report != "" {
+		head = append(head, rigid(s.button("copy-agent", "Copy", icons.ContentContentCopy, false, func() {
+			g.Execute(clipboard.WriteCmd{Type: "text/plain", Data: io.NopCloser(strings.NewReader(a.report))})
+		})))
+	}
+	var body W
+	if c.choosing {
+		body = s.list(&c.list, len(c.runs), func(g C, i int) D {
+			r := c.runs[len(c.runs)-1-i]
+			return s.option("agent-choice-"+r.name, r.name+" · "+r.status(), short(r.task, 120), icons.SocialPersonOutline, r == a, func() { s.inspectAgent(r) })(g)
+		})
+	} else {
+		rows := []W{s.section("Task"), pad(9, 3, s.body(a.task, s.fg, false))}
+		if len(a.tools) > 0 {
+			rows = append(rows, layout.Spacer{Height: 10}.Layout, s.section("Activity"))
+			for _, tool := range a.tools {
+				rows = append(rows, pad(9, 3, s.caption(tool, s.muted)))
 			}
-			rows = append(rows, pad(9, 6, col(rigid(s.label(state, 12, c, true)), gap(4), rigid(s.caption(r.role, s.fg)), gap(6), rigid(s.body(r.body, s.muted, false)))))
 		}
+		if a.report != "" {
+			rows = append(rows, layout.Spacer{Height: 10}.Layout, s.section("Report"))
+			if a.lines == nil {
+				a.lines = strings.Split(a.report, "\n")
+			}
+		} else if a.running() {
+			rows = append(rows, pad(9, 10, s.caption("Investigating with read-only tools…", s.muted)))
+		}
+		body = s.list(&c.list, len(rows)+len(a.lines), func(g C, i int) D {
+			if i < len(rows) {
+				return rows[i](g)
+			}
+			return pad(9, 2, s.body(a.lines[i-len(rows)], s.fg, false))(g)
+		})
 	}
-	title := []layout.FlexChild{rigid(s.button("back", parent, icons.NavigationArrowBack, false, s.back)), gap(8), flex(s.label("Subagents", 17, s.fg, true))}
-	if s.busy() {
-		title = append(title, rigid(s.button("stop-explore", "Stop turn", icons.AVStop, false, s.stop)))
-	}
-	parts := []layout.FlexChild{rigid(row(title...)), gap(8)}
-	switch {
-	case s.exploreRule == "deny":
-		parts = append(parts, rigid(s.caption("Blocked by this thread’s spawn_agent rule.", s.warn)))
-	case !s.connected:
-		parts = append(parts, rigid(s.button("explore-connect", "Connect a provider", icons.ActionSettingsEthernet, false, s.idle(func() { s.openPanel("Connection") }))))
-	case !s.busy():
-		parts = append(parts, rigid(row(flex(s.formEdit(&s.exploreTask, "What should I investigate?")), gap(6), rigid(s.primary("start-explore", "Run", nil, s.startExplore)))))
-	}
-	if s.pageError != "" {
-		parts = append(parts, gap(5), rigid(s.caption(short(s.pageError, 130), s.warn)))
-	}
-	parts = append(parts, gap(6), flex(s.list(&s.panelList, len(rows), func(g C, i int) D { return rows[i](g) })))
-	return pad(14, 9, col(parts...))(g)
+	return pad(12, 6, col(rigid(pad(9, 0, row(head...))), gap(8), flex(body)))(g)
 }

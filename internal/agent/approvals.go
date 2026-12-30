@@ -9,7 +9,6 @@ import (
 
 	"github.com/rushikeshg25/cool-code/internal/llm"
 	"github.com/rushikeshg25/cool-code/internal/security"
-	"github.com/rushikeshg25/cool-code/internal/types"
 )
 
 // Test approvals never apply to shell_command, edit tools or another root.
@@ -25,7 +24,7 @@ func (p *Processor) SetTestConfirmHandler(fn func(string) (bool, bool)) {
 }
 
 func (p *Processor) testApproval(call llm.ToolCall, reason string) (handled, allowed bool) {
-	if call.Name != "run_tests" || p.confirmTest == nil || p.Mode() != types.ModeAgent || p.rules["run_tests"] != "" || p.rules["shell_command"] != "" {
+	if call.Name != "run_tests" || p.confirmTest == nil || p.rules["run_tests"] != "" || p.rules["shell_command"] != "" {
 		return false, false
 	}
 	var key testGrant

@@ -83,11 +83,6 @@ func (b *bridge) confirmEdit(message, preview string) bool {
 	return <-ch
 }
 
-var planOptions = []string{
-	"Start implementation (switch to Agent and proceed)",
-	"Keep planning (talk / refine the plan)",
-}
-
 type model struct {
 	proc      *agent.Processor
 	bridge    *bridge
@@ -115,7 +110,6 @@ type model struct {
 	turnStart       time.Time // when the current turn began, for the elapsed figure
 	tools           toolProgress
 	status          string
-	mode            types.AgentMode
 	tasks           *types.TaskList
 	subagents       []string
 	cancelTurn      context.CancelFunc
@@ -131,9 +125,6 @@ type model struct {
 	confirmResp  chan bool
 	confirmOff   int
 	edit         *editReview
-
-	planMenu bool
-	planIdx  int
 
 	aside            *asideDialog
 	asideGeneration  int
@@ -196,7 +187,6 @@ func newModel(proc *agent.Processor, rootDir, version string, copyOut bool, sess
 		followOutput: true,
 		ti:           ti,
 		sp:           sp,
-		mode:         proc.Mode(),
 		tasks:        proc.TaskList(),
 		streamIdx:    -1,
 		connectFor:   -1,
@@ -217,7 +207,6 @@ type entryKind int
 const (
 	entryUser entryKind = iota
 	entryAssistant
-	entryPlan
 	entryTool
 	entryToolFailed
 	entrySystem
@@ -269,9 +258,6 @@ func (m *model) renderEntry(e entry) string {
 		return strings.Join(lines, "\n")
 	case entryAssistant:
 		return renderMarkdown(raw, m.contentWidth())
-	case entryPlan:
-		body := planCard.Render(renderMarkdown(raw, maxInt(20, m.contentWidth()-3)))
-		return planTitle.Render("◆ PLAN READY") + "\n" + body
 	case entryTool:
 		if e.repeats > 1 {
 			raw += fmt.Sprintf(" ×%d", e.repeats)
@@ -381,7 +367,7 @@ func (m *model) rerenderHistory() {
 // current message history, so a resumed conversation is shown and not just
 // restored into context. Shared by startup resume and in-session /sessions.
 func (m *model) repopulateTranscript() {
-	messages, _, _, _, _ := m.proc.Snapshot()
+	messages, _, _, _ := m.proc.Snapshot()
 	for _, msg := range messages {
 		switch msg.Role {
 		case llm.RoleUser:
@@ -393,25 +379,6 @@ func (m *model) repopulateTranscript() {
 				m.appendAssistant(msg.Text)
 			}
 		}
-	}
-	if m.proc.Mode() == types.ModePlan {
-		m.promoteLastPlan("")
-	}
-}
-
-// promoteLastPlan turns the final assistant response in a Plan-mode turn into
-// a visually distinct plan card. final may be empty when restoring a session.
-func (m *model) promoteLastPlan(final string) {
-	for i := len(m.history) - 1; i >= 0; i-- {
-		entry := &m.history[i]
-		if entry.kind != entryAssistant || (final != "" && entry.raw != final) {
-			continue
-		}
-		entry.kind = entryPlan
-		entry.rendered = m.renderEntry(*entry)
-		m.invalidatePrefix()
-		m.syncViewport()
-		return
 	}
 }
 

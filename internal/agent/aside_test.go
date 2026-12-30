@@ -7,15 +7,14 @@ import (
 	"testing"
 
 	"github.com/rushikeshg25/cool-code/internal/llm"
-	"github.com/rushikeshg25/cool-code/internal/types"
 )
 
 func TestAsideKeepsConversationAndToolsSeparate(t *testing.T) {
 	provider := &fakeProvider{responses: []llm.Message{{Text: "Side answer", Usage: llm.Usage{Input: 20, Output: 4}}}}
-	p := newTestProcessor(t, t.TempDir(), provider, types.ModePlan)
+	p := newTestProcessor(t, t.TempDir(), provider)
 	p.ctxMgr.addUser("Main question")
 	p.ctxMgr.addAssistant(llm.Message{Role: llm.RoleAssistant, Text: "Main answer"})
-	before, _, _, _, _ := p.Snapshot()
+	before, _, _, _ := p.Snapshot()
 	rawBefore, _ := json.Marshal(before)
 	ask := p.PrepareAside()
 	p.ctxMgr.addUser("Later main turn") // Captured context must not follow subsequent edits.
@@ -27,9 +26,9 @@ func TestAsideKeepsConversationAndToolsSeparate(t *testing.T) {
 	if len(req.Tools) != 0 || len(req.Messages) != 1 || req.Messages[0].Text != "A side question" || strings.Contains(req.System, "Later main turn") || !strings.Contains(req.System, "Main question") {
 		t.Fatalf("bad aside request: %+v", req)
 	}
-	after, _, _, mode, _ := p.Snapshot()
+	after, _, _, _ := p.Snapshot()
 	rawAfter, _ := json.Marshal(after[:len(before)])
-	if string(rawAfter) != string(rawBefore) || len(after) != len(before)+1 || mode != types.ModePlan {
+	if string(rawAfter) != string(rawBefore) || len(after) != len(before)+1 {
 		t.Fatal("aside altered main conversation")
 	}
 	if p.totalUsage.Input != 20 || p.lastUsage.Input != 0 {
@@ -38,7 +37,7 @@ func TestAsideKeepsConversationAndToolsSeparate(t *testing.T) {
 }
 func TestAsideRejectsToolsAndCancellation(t *testing.T) {
 	provider := &fakeProvider{responses: []llm.Message{{ToolCalls: []llm.ToolCall{{Name: "shell_command"}}}}}
-	p := newTestProcessor(t, t.TempDir(), provider, types.ModeAgent)
+	p := newTestProcessor(t, t.TempDir(), provider)
 	ask := p.PrepareAside()
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()

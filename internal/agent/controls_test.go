@@ -21,7 +21,7 @@ func TestBatchChecksAndRestore(t *testing.T) {
 		toolCall("e1", "edit_file", map[string]any{"filePath": file, "oldString": "a", "newString": "b"}),
 		toolCall("e2", "edit_file", map[string]any{"filePath": file, "oldString": "b", "newString": "c"}),
 	}}}}
-	p := newTestProcessor(t, root, f, types.ModeAgent)
+	p := newTestProcessor(t, root, f)
 	p.Checks("test echo checked >> count; exit 7")
 	if _, err := p.ProcessQuery(context.Background(), "edit", nil); err != nil {
 		t.Fatal(err)
@@ -50,14 +50,14 @@ func TestBatchChecksAndRestore(t *testing.T) {
 	if got, _ := os.ReadFile(file); string(got) != "a" {
 		t.Fatal("original bytes were not restored")
 	}
-	p.SetMode(types.ModePlan)
-	if p.checks.test != "" || !strings.Contains(p.Checks("test touch marker"), "Agent mode") {
+	p.Permissions([]string{"ask", "run_tests"})
+	if p.checks.test != "" || !strings.Contains(p.Checks("test touch marker"), "prevent") {
 		t.Fatal("retained automatic execution")
 	}
 }
 
 func TestSessionRules(t *testing.T) {
-	p := newTestProcessor(t, t.TempDir(), nil, types.ModeAgent)
+	p := newTestProcessor(t, t.TempDir(), nil)
 	p.Permissions([]string{"deny", "shell_command"})
 	p.SetYOLO(true)
 	call := toolCall("a", "shell_command", map[string]any{"command": "echo hello"})
@@ -78,14 +78,14 @@ func TestSessionRules(t *testing.T) {
 	if no, _ := p.gate(toolCall("b", "shell_command", map[string]any{"command": "echo different"})); !no || n != 2 {
 		t.Fatal("reused old approval")
 	}
-	p.Restore(nil, "", nil, types.ModeAsk)
+	p.Restore(nil, "", nil)
 	if len(p.rules) != 0 {
 		t.Fatal("rules leaked across sessions")
 	}
 }
 
 func TestWorkerBounds(t *testing.T) {
-	p := newTestProcessor(t, t.TempDir(), nil, types.ModeAgent)
+	p := newTestProcessor(t, t.TempDir(), nil)
 	for ch, want := range map[chan struct{}]int{p.readSlots: 4, p.agentSlots: 2} {
 		if cap(ch) != want {
 			t.Fatal("wrong worker limit")
@@ -113,7 +113,7 @@ func TestCheckResultBelongsToApprovedEdit(t *testing.T) {
 		toolCall("e1", "edit_file", map[string]any{"filePath": file, "oldString": "a", "newString": "b"}),
 		toolCall("e2", "edit_file", map[string]any{"filePath": file, "oldString": "b", "newString": "c"}),
 	}}}}
-	p := newTestProcessor(t, root, f, types.ModeAgent)
+	p := newTestProcessor(t, root, f)
 	p.confirmEdits = true
 	approvals := 0
 	p.confirmEdit = func(string, string) bool { approvals++; return approvals == 1 }

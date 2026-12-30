@@ -13,12 +13,15 @@ import (
 	"github.com/rushikeshg25/cool-code/internal/agent"
 	"github.com/rushikeshg25/cool-code/internal/llm"
 	"github.com/rushikeshg25/cool-code/internal/security"
+	"github.com/rushikeshg25/cool-code/internal/session"
 	"github.com/rushikeshg25/cool-code/internal/tools"
 	"github.com/rushikeshg25/cool-code/internal/types"
 )
 
 type entry struct {
 	role, body string
+	child      *agentRun
+	fork       *agent.ForkPoint
 	failed     bool
 }
 type event struct {
@@ -26,12 +29,13 @@ type event struct {
 	failed           bool
 	prompt           *prompt
 	messages         []entry
+	fork             *agent.ForkPoint
 	more             bool
 	catalog          *llm.ModelCatalog
 	state            *info
 	preview          *tools.BrowserPreview
-	index            int
-	stop             context.CancelFunc
+	child            agent.SubagentProgress
+	children         []agent.SubagentProgress
 }
 type prompt struct {
 	title, detail  string
@@ -46,10 +50,11 @@ type decision struct {
 }
 
 type bridge struct {
-	ctx     context.Context
-	emit    func(event)
-	prompts sync.Mutex
-	proc    *agent.Processor
+	ctx      context.Context
+	emit     func(event)
+	prompts  sync.Mutex
+	manualID string
+	proc     *agent.Processor
 }
 
 var _ agent.Reporter = (*bridge)(nil)
@@ -60,18 +65,24 @@ func (b *bridge) user(s string)           { b.line("You", s) }
 func (b *bridge) note(s string)           { b.line("Workspace", s) }
 func (b *bridge) Status(s string)         { b.line("status", s) }
 func (b *bridge) AssistantDelta(s string) { b.line("delta", s) }
-func (b *bridge) Assistant(s string)      { b.line("Cool-Code", s) }
-func (b *bridge) AssistantDiscard()       { b.line("discard", "") }
-func (b *bridge) Compacted(s string)      { b.note(s) }
+func (b *bridge) Assistant(s string) {
+	var point *agent.ForkPoint
+	if b.proc != nil {
+		point = b.proc.ReplyPoint()
+	}
+	b.emit(event{kind: "Cool-Code", text: clean(s), fork: point})
+}
+func (b *bridge) AssistantDiscard()  { b.line("discard", "") }
+func (b *bridge) Compacted(s string) { b.note(s) }
 func (b *bridge) Tool(name, s string, failed bool) {
 	b.emit(event{kind: "tool", name: clean(name), text: clean(s), failed: failed})
-	if name == "browser" && b.proc != nil && !failed {
-		if !b.proc.BrowserActive() {
-			b.emit(event{kind: "browser"})
-			return
-		}
-		_ = b.refreshBrowser(b.proc)
+}
+func (b *bridge) BrowserUpdated(p *agent.Processor) {
+	if !p.BrowserActive() {
+		b.emit(event{kind: "browser"})
+		return
 	}
+	_ = b.refreshBrowser(p)
 }
 func (b *bridge) refreshBrowser(p *agent.Processor) error {
 	preview, err := p.BrowserPreview(b.ctx)
@@ -82,21 +93,30 @@ func (b *bridge) refreshBrowser(p *agent.Processor) error {
 	b.emit(event{kind: "browser", preview: &preview})
 	return nil
 }
-func (b *bridge) SubagentControl(index int, stop context.CancelFunc) {
-	b.emit(event{kind: "childControl", index: index, stop: stop})
+func (b *bridge) SubagentProgress(u agent.SubagentProgress) {
+	if u.Index == -1 {
+		if b.manualID == "" {
+			b.manualID = session.NewID()
+		}
+		u.ID = b.manualID
+	}
+	u.Task, u.State, u.Report = clean(u.Task), clean(u.State), clean(u.Report)
+	b.emit(event{kind: "child", child: u})
 }
-func (b *bridge) SubagentResult(task, report string, failed bool) {
+func (b *bridge) SubagentResult(index int, task, report string, failed bool) {
 	if task == "" {
 		task = "Invalid subagent task"
 	}
-	b.Tool("spawn_agent", task+"\n"+report, failed)
+	b.emit(event{kind: "childResult", child: agent.SubagentProgress{Index: index}, text: clean(task + "\n" + report), failed: failed})
 }
 func (b *bridge) ToolStarted(i, n int, s string) {
 	b.Status(fmt.Sprintf("Tool %d/%d · %s", i+1, n, s))
 }
 func (b *bridge) ToolFinished(_ int, _ bool) {}
 func (b *bridge) ToolBlocked(s string)       { b.Tool("Blocked", s, true) }
-func (b *bridge) Subagents(s []string)       { b.line("agents", strings.Join(s, "\n")) }
+
+// The desktop gets structured progress instead of the CLI’s formatted lines.
+func (b *bridge) Subagents([]string) {}
 func (b *bridge) Tasks(list *types.TaskList) {
 	var rows []string
 	if list != nil {
@@ -116,8 +136,9 @@ func (w *workspace) history(b *bridge, older bool) {
 	w.cursor = next
 	rows := make([]entry, 0, len(messages))
 	if summary != "" {
-		rows = append(rows, entry{"Summary", security.SanitizeTerminal(summary), false})
+		rows = append(rows, entry{role: "Summary", body: security.SanitizeTerminal(summary)})
 	}
+	var children []agent.SubagentProgress
 	tasks := map[string]string{}
 	for _, m := range messages {
 		var role string
@@ -144,20 +165,36 @@ func (w *workspace) history(b *bridge, older bool) {
 		}
 		if m.Text != "" {
 			body := m.Text
-			if m.Role == llm.RoleTool && m.ToolName == "spawn_agent" && tasks[m.ToolCallID] != "" {
-				body = tasks[m.ToolCallID] + "\n" + body
+			if m.Role == llm.RoleTool && m.ToolName == "spawn_agent" {
+				task := tasks[m.ToolCallID]
+				if task == "" {
+					task = "Saved investigation"
+				} // The call may be on the preceding history page.
+				// Denied or malformed calls never started a child.
+				if !m.Failed || strings.HasPrefix(body, "[subagent ") {
+					state := "completed"
+					if m.Failed {
+						state = "failed"
+						if strings.HasPrefix(body, "[subagent cancelled]") {
+							state = "cancelled"
+						}
+					}
+					children = append(children, agent.SubagentProgress{Index: len(rows), ID: m.ToolCallID, Task: task, State: state, Report: clean(body)})
+				}
+				body = task + "\n" + body
 			}
 			if m.Role == llm.RoleTool && (m.ToolName == "shell_command" || m.ToolName == "run_tests") {
 				body = commandResult(body)
 			}
-			rows = append(rows, entry{role, security.SanitizeTerminal(body), m.Failed})
+			rows = append(rows, entry{role: role, body: security.SanitizeTerminal(body), failed: m.Failed, fork: m.Fork})
 		}
 	}
 	kind := "older"
 	if reset {
 		kind = "history"
+		children = append(children, w.active.reports...)
 	}
-	b.emit(event{kind: kind, messages: rows, more: next != nil})
+	b.emit(event{kind: kind, name: w.active.id, messages: rows, more: next != nil, children: children})
 	if reset {
 		b.Tasks(p.TaskList())
 	}

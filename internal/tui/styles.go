@@ -59,8 +59,6 @@ var (
 	activityStyle = lipgloss.NewStyle().Foreground(muted)
 	taskStyle     = lipgloss.NewStyle().Foreground(muted)
 	taskCount     = lipgloss.NewStyle().Foreground(accent).Bold(true)
-	planTitle     = lipgloss.NewStyle().Foreground(warn).Bold(true)
-	planCard      = lipgloss.NewStyle().BorderLeft(true).BorderStyle(lipgloss.NormalBorder()).BorderForeground(accentDim).PaddingLeft(1)
 
 	// Errors used to render as entrySystem, faint and italic, which made a
 	// failure the least prominent thing on screen. danger was reserved for
@@ -104,16 +102,5 @@ func taskGlyph(status types.TaskStatus) (string, lipgloss.Style) {
 		return "✗", sidebarFail
 	default:
 		return "○", sidebarTodo
-	}
-}
-
-func modeStyle(mode types.AgentMode) lipgloss.Style {
-	switch mode {
-	case types.ModePlan:
-		return lipgloss.NewStyle().Foreground(warn).Bold(true)
-	case types.ModeAsk:
-		return lipgloss.NewStyle().Foreground(blue).Bold(true)
-	default:
-		return lipgloss.NewStyle().Foreground(success).Bold(true)
 	}
 }

@@ -18,7 +18,6 @@ import (
 	"github.com/rushikeshg25/cool-code/internal/creds"
 	"github.com/rushikeshg25/cool-code/internal/llm"
 	"github.com/rushikeshg25/cool-code/internal/session"
-	"github.com/rushikeshg25/cool-code/internal/types"
 )
 
 func testWorkspace(t testing.TB) (*workspace, *bridge) {
@@ -82,7 +81,7 @@ func TestStreamAndResume(t *testing.T) {
 		}
 		view.receive(e)
 	}
-	for _, r := range []request{{action: "mode", value: "plan"}, {action: "effort", value: "high"}, {action: "query", value: "Explain this file."}} {
+	for _, r := range []request{{action: "effort", value: "high"}, {action: "query", value: "Explain this file."}} {
 		if err := w.run(t.Context(), r, b); err != nil {
 			t.Fatal(err)
 		}
@@ -92,7 +91,7 @@ func TestStreamAndResume(t *testing.T) {
 	}
 	id := w.active.id
 	d, err := session.Resolve(w.root, id)
-	if err != nil || d.MessageCount != 2 || d.Mode != "plan" || w.active.title != "Explain this file." {
+	if err != nil || d.MessageCount != 2 || d.LegacyMode != "" || w.active.title != "Explain this file." {
 		t.Fatalf("unexpected saved chat %+v: %v", d, err)
 	}
 	fresh := &workspace{root: w.root}
@@ -100,51 +99,11 @@ func TestStreamAndResume(t *testing.T) {
 	if err := fresh.run(t.Context(), request{action: "start", value: id[:8]}, b); err != nil {
 		t.Fatal(err)
 	}
-	if fresh.active.proc.Mode() != types.ModePlan || len(view.messages) != 2 || view.messages[1].body != "A sample reply." {
-		t.Fatal("did not restore the saved transcript and mode")
+	if len(view.messages) != 2 || view.messages[1].body != "A sample reply." {
+		t.Fatal("did not restore the saved transcript")
 	}
 	if _, err := session.Resolve(t.TempDir(), id); err == nil {
 		t.Fatal("opened thread in a different project")
-	}
-}
-
-func TestReadOnlyPersistsIndependentlyOfMode(t *testing.T) {
-	w, b := testWorkspace(t)
-	if s := w.info().status; s.Mode != types.ModeAgent || s.ReadOnly {
-		t.Fatalf("unexpected new thread: %+v", s)
-	}
-	if err := w.save(); err != nil {
-		t.Fatal(err)
-	}
-	id := w.active.id
-	for _, r := range []request{{action: "mode", value: "plan"}, {action: "permissions", value: "read-only on"}} {
-		if err := w.run(t.Context(), r, b); err != nil {
-			t.Fatal(err)
-		}
-	}
-	other := &workspace{root: w.root}
-	defer other.close()
-	if err := other.open(id); err != nil {
-		t.Fatal(err)
-	}
-	if s := other.info().status; s.Mode != types.ModePlan || !s.ReadOnly {
-		t.Fatal("locked Plan was not restored")
-	}
-	if err := other.run(t.Context(), request{action: "mode", value: "agent"}, b); err != nil {
-		t.Fatal(err)
-	}
-	if s := other.info().status; s.Mode != types.ModeAgent || !s.ReadOnly {
-		t.Fatal("workflow change silently unlocked the thread")
-	}
-	d, err := session.Resolve(w.root, id)
-	if err != nil || d.Mode != "ask" || !d.ReadOnly {
-		t.Fatalf("older clients must also resume read-only: %+v, %v", d, err)
-	}
-	if err := other.run(t.Context(), request{action: "permissions", value: "read-only off"}, b); err != nil {
-		t.Fatal(err)
-	}
-	if err := w.open(id); err != nil || w.active.proc.Mode() != types.ModeAgent || w.active.proc.ReadOnly() {
-		t.Fatalf("explicit unlock was not saved: %v", err)
 	}
 }
 
@@ -166,14 +125,14 @@ func TestSwitchForkAndExternalUpdate(t *testing.T) {
 	}
 	d := session.Load(original.id)
 	d.UpdatedAt = "2030-01-01T00:00:00Z"
-	d.Mode = "plan"
+	d.LegacyMode = "plan"
 	if err := session.Save(*d); err != nil {
 		t.Fatal(err)
 	}
 	if err := w.save(); err == nil {
 		t.Fatal("overwrote a thread updated by another client")
 	}
-	if err := w.open(original.id); err != nil || w.active == original || w.active.proc.Mode() != types.ModePlan {
+	if err := w.open(original.id); err != nil || w.active == original || w.active.proc.Rule("edit_file") != "deny" {
 		t.Fatalf("stale session cache: %v", err)
 	}
 	valid := w.active
@@ -337,7 +296,7 @@ func TestAgentApprovalFlow(t *testing.T) {
 			view.respond(decision{})
 		}
 	}
-	for _, r := range []request{{action: "model", provider: fixtureProvider, value: "gpt-5"}, {action: "mode", value: "agent"}, {action: "permissions", value: "ask edit_file"}, {action: "query", value: "Update the example."}} {
+	for _, r := range []request{{action: "model", provider: fixtureProvider, value: "gpt-5"}, {action: "permissions", value: "ask edit_file"}, {action: "query", value: "Update the example."}} {
 		if err := w.run(ctx, r, b); err != nil {
 			t.Fatal(err)
 		}
@@ -375,7 +334,7 @@ func TestAgentApprovalFlow(t *testing.T) {
 	if m := results["shell_command"]; !m.Failed || !strings.Contains(m.Text, "declined") {
 		t.Fatalf("missing command denial: %+v", m)
 	}
-	if err := w.run(ctx, request{action: "mode", value: "ask"}, b); err != nil || w.active.proc.TestGrantCount() != 0 {
-		t.Fatalf("mode change retained a test approval: %v", err)
+	if err := w.run(ctx, request{action: "permissions", value: "ask shell_command"}, b); err != nil || w.active.proc.TestGrantCount() != 0 {
+		t.Fatalf("permission change retained a test approval: %v", err)
 	}
 }

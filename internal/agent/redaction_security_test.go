@@ -11,18 +11,17 @@ import (
 
 	"github.com/rushikeshg25/cool-code/internal/config"
 	"github.com/rushikeshg25/cool-code/internal/llm"
-	"github.com/rushikeshg25/cool-code/internal/types"
 )
 
 func TestQueuedSecretsDoNotReachProviderOrSession(t *testing.T) {
 	t.Setenv("COOLCODE_TEST_API_KEY", "queued-environment-value")
 	provider := &fakeProvider{responses: []llm.Message{{Role: llm.RoleAssistant, ToolCalls: []llm.ToolCall{toolCall("1", "project_summary", map[string]any{})}}}}
-	p := newTestProcessor(t, t.TempDir(), provider, types.ModeAgent)
+	p := newTestProcessor(t, t.TempDir(), provider)
 	p.EnqueueMessage("follow-up queued-environment-value password=synthetic-password")
 	if _, err := p.ProcessQuery(context.Background(), "inspect", nil); err != nil {
 		t.Fatal(err)
 	}
-	messages, summary, _, _, _ := p.Snapshot()
+	messages, summary, _, _ := p.Snapshot()
 	persisted, _ := json.Marshal(map[string]any{"messages": messages, "summary": summary})
 	request, _ := json.Marshal(provider.lastReq)
 	for _, data := range []string{string(persisted), string(request)} {
@@ -38,9 +37,9 @@ func TestQueuedSecretsDoNotReachProviderOrSession(t *testing.T) {
 }
 
 func TestRestoredConversationRedactsLegacyQueuedSecrets(t *testing.T) {
-	p := newTestProcessor(t, t.TempDir(), &fakeProvider{}, types.ModeAgent)
-	p.Restore([]llm.Message{{Role: llm.RoleUser, Text: "password=legacy-secret"}}, "password=legacy-secret", nil, types.ModeAsk)
-	messages, summary, _, _, _ := p.Snapshot()
+	p := newTestProcessor(t, t.TempDir(), &fakeProvider{})
+	p.Restore([]llm.Message{{Role: llm.RoleUser, Text: "password=legacy-secret"}}, "password=legacy-secret", nil)
+	messages, summary, _, _ := p.Snapshot()
 	data, _ := json.Marshal(messages)
 	if strings.Contains(string(data)+summary, "legacy-secret") {
 		t.Fatal("legacy secret retained")

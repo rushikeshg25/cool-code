@@ -12,7 +12,6 @@ import (
 	"github.com/rushikeshg25/cool-code/internal/security"
 	"github.com/rushikeshg25/cool-code/internal/skills"
 	"github.com/rushikeshg25/cool-code/internal/tools"
-	"github.com/rushikeshg25/cool-code/internal/types"
 )
 
 // contextManager holds the conversation and builds the system prompt + windowed
@@ -26,11 +25,11 @@ type contextManager struct {
 	projectInstructions string
 
 	mu            sync.Mutex
-	mode          types.AgentMode
 	messages      []llm.Message
 	summary       string
 	draft         *draftSummary
 	history       historyRecord
+	forkedFrom    string
 	historyEpoch  uint64 // changes when history is replaced or trimmed
 	fileTree      string
 	index         []repoPath
@@ -50,7 +49,6 @@ func newContextManager(rootDir string, cfg config.Config, checker project.GitIgn
 		rootDir:   rootDir,
 		gitIgnore: checker,
 		cfg:       cfg,
-		mode:      types.ModeAgent,
 		maxTokens: cfg.MaxContextTokens(),
 		fileTree:  tree, index: index,
 		projectInstructions: memory.LoadProjectInstructions(rootDir),
@@ -131,12 +129,6 @@ func (c *contextManager) closeOpenToolCalls(note string) {
 	}
 }
 
-func (c *contextManager) setMode(mode types.AgentMode) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	c.mode = mode
-}
-
 func (c *contextManager) buildSystem() string {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -144,7 +136,7 @@ func (c *contextManager) buildSystem() string {
 }
 
 func (c *contextManager) buildSystemLocked() string {
-	parts := []string{basePrompt, modePrompts[c.mode]}
+	parts := []string{basePrompt}
 	// COOLCODE.md and the skills catalog are files in the repository, so
 	// opening a cloned project is enough to put someone else's words into the
 	// system prompt. Mark them as data rather than instructions.
@@ -365,6 +357,7 @@ func (c *contextManager) restore(messages []llm.Message, summary string, pinned 
 	c.historyEpoch++
 	c.draft = nil
 	c.history = historyRecord{}
+	c.forkedFrom = ""
 	c.messages = make([]llm.Message, len(messages))
 	for i, message := range messages {
 		c.messages[i] = redactMessage(message)

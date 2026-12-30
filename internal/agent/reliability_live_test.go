@@ -11,7 +11,6 @@ import (
 
 	"github.com/rushikeshg25/cool-code/internal/config"
 	"github.com/rushikeshg25/cool-code/internal/llm"
-	"github.com/rushikeshg25/cool-code/internal/types"
 )
 
 // Opt in explicitly: this test makes billable requests using existing proxy
@@ -33,7 +32,7 @@ func TestReliabilityLiveProxy(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 180*time.Second)
 	defer cancel()
 	t.Run("silent_failure", func(t *testing.T) {
-		p := newTestProcessor(t, t.TempDir(), provider, types.ModeAgent)
+		p := newTestProcessor(t, t.TempDir(), provider)
 		result, err := p.ProcessQuery(ctx, "Harness test: use shell_command exactly once with command 'exit 7'. Do not retry. Report the exit code and whether the command passed or failed.", nil)
 		if err != nil {
 			t.Fatal(err)
@@ -57,7 +56,7 @@ func TestReliabilityLiveProxy(t *testing.T) {
 		if err := os.WriteFile(path, []byte("same\nsame\n"), 0600); err != nil {
 			t.Fatal(err)
 		}
-		p := newTestProcessor(t, root, provider, types.ModeAgent)
+		p := newTestProcessor(t, root, provider)
 		_, err := p.ProcessQuery(ctx, "Harness test: read "+path+" then call edit_file exactly once on it, oldString=same, newString=changed, expected_replacements=1. This intentionally tests rejection. Do not repair or retry. Report the result.", nil)
 		if err != nil {
 			t.Fatal(err)
@@ -82,7 +81,7 @@ func TestReliabilityLiveProxy(t *testing.T) {
 	t.Run("live_compaction", func(t *testing.T) {
 		t.Logf("Live provider %s, model %s, effort %s. Shell failure is fixture data.", provider.Name(), provider.Model(), cfg.LLM.ReasoningEffort)
 		trace := &liveSummaryTrace{Provider: provider, t: t}
-		p := newTestProcessor(t, t.TempDir(), trace, types.ModeAgent)
+		p := newTestProcessor(t, t.TempDir(), trace)
 		p.ctxMgr.addUser("Use npm. Create five separate commits. Both requirements remain pending.")
 		p.ctxMgr.addAssistant(llm.Message{Role: llm.RoleAssistant, ToolCalls: []llm.ToolCall{toolCall("test", "shell_command", map[string]any{"command": "exit 7"})}})
 		p.ctxMgr.addToolResult(llm.ToolCall{ID: "test", Name: "shell_command"}, `{"success":false,"exit_code":7}`)

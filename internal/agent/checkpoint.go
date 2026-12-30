@@ -7,7 +7,6 @@ import (
 
 	"github.com/rushikeshg25/cool-code/internal/llm"
 	"github.com/rushikeshg25/cool-code/internal/security"
-	"github.com/rushikeshg25/cool-code/internal/types"
 )
 
 // Keep one undo delta, never a chain of full sessions. The ordinal belongs to
@@ -129,21 +128,40 @@ func (input *summaryInput) checkpoint() (historyRecord, error) {
 }
 
 func (p *Processor) SavedConversation() ([]llm.Message, string, []string, json.RawMessage, error) {
+	return p.SavedConversationAt(nil)
+}
+
+// SavedConversationAt keeps the current project settings and limits the
+// conversation and compaction evidence to the chosen reply. Nil saves it all.
+func (p *Processor) SavedConversationAt(point *ForkPoint) ([]llm.Message, string, []string, json.RawMessage, error) {
 	c := p.ctxMgr
+	if point != nil && point.owner != c {
+		return nil, "", nil, nil, fmt.Errorf("this reply belongs to another thread")
+	}
 	c.mu.Lock()
-	msgs, summary, pins, h := append([]llm.Message(nil), c.messages...), c.summary, append([]string(nil), c.pinned...), c.history
+	source, summary, h := c.messages, c.summary, c.history
+	if point != nil {
+		source, summary, h = point.prefix, point.summary, point.history
+	}
+	pins := append([]string(nil), c.pinned...)
 	c.mu.Unlock()
+	msgs := append([]llm.Message(nil), source...)
+	if point != nil {
+		if point.reviewPrompt != "" {
+			msgs = append(msgs, llm.Message{Role: llm.RoleUser, Text: point.reviewPrompt}, llm.Message{Role: llm.RoleAssistant, Text: point.reviewReply})
+		} else if !point.beforePrompt {
+			// An assistant can introduce a tool in the same message. Its calls
+			// and results are beyond this boundary. Never leave a dangling call.
+			msgs[len(msgs)-1].ToolCalls = nil
+		}
+	}
 	data, err := json.Marshal(h)
 	return msgs, summary, pins, data, err
 }
 
-func (p *Processor) RestoreConversation(messages []llm.Message, summary string, pinned []string, mode types.AgentMode, data json.RawMessage) error {
-	if len(data) == 0 {
-		p.Restore(messages, summary, pinned, mode)
-		return nil
-	}
+func (p *Processor) RestoreConversation(messages []llm.Message, summary string, pinned []string, data json.RawMessage) error {
 	var h historyRecord
-	if len(data) > 8<<20 || json.Unmarshal(data, &h) != nil || h.Offset < 0 || len(h.evidence()) > 48000 {
+	if len(data) > 8<<20 || (len(data) > 0 && json.Unmarshal(data, &h) != nil) || h.Offset < 0 || len(h.evidence()) > 48000 {
 		return fmt.Errorf("invalid saved instruction history")
 	}
 	for i := range h.Sources {
@@ -162,7 +180,10 @@ func (p *Processor) RestoreConversation(messages []llm.Message, summary string, 
 			u.Prefix[i] = redactMessage(m)
 		}
 	}
-	p.Restore(messages, summary, pinned, mode)
+	if err := p.CloseBrowser(); err != nil {
+		return fmt.Errorf("cannot close the previous browser session: %w", err)
+	}
+	p.Restore(messages, summary, pinned)
 	c := p.ctxMgr
 	c.mu.Lock()
 	c.history = h

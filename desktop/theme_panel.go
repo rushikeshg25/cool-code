@@ -30,6 +30,13 @@ func openThemes() *themePanel {
 	return p
 }
 
+// Keep the applied name and colors together. A preview is temporary.
+func (s *screen) loadThemes() *themePanel {
+	p := openThemes()
+	s.applied, s.themeName = p.preview, p.saved.Active
+	return p
+}
+
 func (p *themePanel) selectTheme(i int) {
 	p.index = i
 	p.preview, _ = p.options[i].palette()
@@ -132,6 +139,7 @@ func (s *screen) saveTheme(remove bool) {
 	for _, t := range next.all() {
 		if t.Name == next.Active {
 			s.applied, _ = t.palette()
+			s.themeName = t.Name
 			break
 		}
 	}
@@ -145,32 +153,22 @@ func (s *screen) closeThemeEditor() {
 	s.focusChoice = true
 }
 
-// Keep the original one-click light/dark switch. Inside the picker this
-// only changes the preview, so Cancel never writes a preference.
-func (s *screen) toggleTheme() {
-	index := 1
-	if s.light {
-		index = 0
-	}
-	if s.themes != nil {
-		if !s.themes.edit {
-			s.themes.selectTheme(index)
-			s.focusChoice = true
-		}
-		return
-	}
+// The Settings shortcut applies a preset immediately. The picker still
+// previews changes until the user chooses Apply.
+func (s *screen) usePreset(t themeSpec) {
 	file, err := readThemes()
 	if err == nil {
 		next := file
-		next.Active = presets[index].Name
+		next.Active = t.Name
 		err = next.save(file)
 	}
 	if err != nil {
-		s.show("Themes")
-		s.themes.problem = err.Error()
+		s.pageError = err.Error()
 		return
 	}
-	s.applied, _ = presets[index].palette()
+	s.pageError = ""
+	s.applied, _ = t.palette()
+	s.themeName = t.Name
 }
 
 func swatch(c, edge ink) W {

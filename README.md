@@ -15,7 +15,7 @@
   <a href="#quickstart"><strong>Quickstart</strong></a> ·
   <a href="docs/desktop.md">Desktop</a> ·
   <a href="docs/benchmarks.md">Benchmarks</a> ·
-  <a href="#modes">Modes</a> ·
+  <a href="#working-with-the-agent">Working with the agent</a> ·
   <a href="#providers">Providers</a> ·
   <a href="#scripting">Scripting</a> ·
   <a href="#configuration">Configuration</a> ·
@@ -27,7 +27,7 @@ terminal. It searches files as it works, so you can start in any project
 without building an index. Use the interactive terminal for a conversation
 or run a single prompt from a script.
 
-Prefer a window? [Build the native Gio desktop](docs/desktop.md) to use the same agent, review changes beside your chat and resume saved threads. You can also [run read-only subagents](docs/desktop.md#subagents) and [test a page in isolated Chrome](docs/desktop.md#integrated-browser). See [desktop and framework benchmarks](docs/benchmarks.md).
+Prefer a window? [Build the native Gio desktop](docs/desktop.md) to use the same agent, review changes beside your chat and resume saved threads. [Open a local terminal or browser beside chat](docs/desktop.md#browser-and-terminal-pane), [ask for read-only agents in chat](docs/desktop.md#subagents) or [test a page in isolated Chrome](docs/desktop.md#integrated-browser). See [desktop and framework benchmarks](docs/benchmarks.md).
 
 ## Quickstart
 
@@ -56,50 +56,42 @@ it caches the result in `.coolcode.scan.json`. Use `--refresh` after changes.
 cool-code-dev scan --refresh
 ```
 
-Start a read-only session for your first question.
+Start a chat from a trusted project directory.
 
 ```sh
-cool-code-dev --read-only
+cool-code-dev
 ```
 
 1. If you need to connect, press **Enter** or type `/connect`, choose a [provider](#providers) and enter its API key. If you already typed a question, it stays in the composer until you send it.
 2. Use `/model` to choose a model that supports tool calls.
 3. Ask **“Where does this project parse user input? Show the entry point and the test that covers it.”**
 
-On the start screen, **Shift+Tab** changes modes. Once connected, press
-**Tab** to insert the example for that mode. Edit it before pressing **Enter**.
+Once connected, press **Tab** on the start screen to insert an example prompt. Edit it before pressing **Enter**.
 
 Cool-Code sends your prompt and the context it reads to your provider.
 Review the [trust model](SECURITY.md#trust-model) before opening sensitive code.
 
-## Modes
+## Working with the agent
 
-| Mode | Start from the shell | Switch in a session | What it can do |
-| --- | --- | --- | --- |
-| Agent | `cool-code-dev` | `/agent` | Answer questions, investigate, or implement and verify requested changes. This is the default. |
-| Plan | `cool-code-dev --mode plan` | `/plan` | Inspect the project with read-only tools and propose a plan for review. |
+Ask a question, request a plan, or describe a change in the same chat.
+For example, ask “Trace the parser bug and propose a fix. Stop before editing.”
+When ready, say “Apply that fix, add a regression test and run it.”
+Press **Esc** to cancel. You can queue a follow-up during a turn.
 
-In Agent, ask “Why does the parser reject this input?” for an explanation.
-Ask “Fix it and add a regression test” to request edits. For a proposal
-before any edits, switch to Plan. After reviewing the plan, choose
-**Start implementation** in the terminal to send it back to Agent.
-**Shift+Tab** switches between Agent and Plan between turns. Use **Esc**
-to cancel an active turn. You can queue ordinary follow-ups while it runs.
+A plan-only request guides the model. Tool permissions still govern execution.
+Use `/permissions` to inspect them, `/permissions ask edit_file` to review edits
+and `/permissions deny browser` to block the integrated browser.
+Use `/permissions reset TOOL` to restore the default for one tool.
+`/yolo on` skips default approvals for this run. Explicit ask and deny rules
+still apply. Use `/yolo off` to restore the original settings.
 
-**Read only** is a separate permission. Start with `--read-only` or use
-`/permissions read-only on` to block edits, commands and interactive browser
-actions. The setting survives switching modes, forking and resuming the thread.
-Use `/permissions read-only off` to restore Agent permissions. Plan always
-stays read-only. Reasoning effort is independent of both settings.
+**Upgrading from 2.11** removes the mode picker, related slash commands,
+`--mode` and `--read-only`. Those flags now fail at startup. The JSON output
+no longer includes `mode` or `read_only`. Older restricted chats keep their
+restrictions as individual tool denials. Review them with `/permissions`.
+For enforced inspection, use a read-only subagent or `/review`.
 
-Older `/ask` and `--mode ask` commands select Agent with Read only enabled.
-`/impl` still selects Agent. Switching to Agent never removes the restriction.
-
-Use `/permissions` to check which actions need your approval. In Agent,
-`/yolo on` skips command and edit approvals for this run. Read only and
-explicit tool denials still apply. Use `/yolo off` to restore the original settings.
-
-Agent can apply edits without asking by default. To request approval when
+The agent can apply edits without asking by default. To request approval when
 an edit preview is available, set this preference before starting a session.
 
 ```sh
@@ -164,8 +156,7 @@ search, **1–9** open the corresponding numbered chat directly.
 Sessions live in `~/.coolcode/sessions/`. From the same directory, run
 `cool-code-dev --continue` for the latest chat or `cool-code-dev --resume <id>`
 with the full ID or the eight characters shown in `/sessions`. If two chats
-share a short ID, choose one in `/sessions`. A resumed chat can restore its
-previous mode and Read only setting. Pass `--read-only` to reopen it read-only.
+share a short ID, choose one in `/sessions`. Check tool permissions after resuming.
 
 ## Providers
 
@@ -214,15 +205,14 @@ when available. Set `llm.contextWindow` if you know the context size.
 implies `--print`. Both examples require a configured provider.
 
 ```sh
-cool-code-dev --read-only --print "How do I run just the parser tests?"
-printf '%s\n' "Which tests cover invalid input?" | cool-code-dev --read-only --json
+cool-code-dev --print "How do I run just the parser tests?"
+printf '%s\n' "Which tests cover invalid input?" | cool-code-dev --json
 ```
 
-JSON output includes `result`, `mode`, `read_only`, `model`, `messages` and `tools`, plus
+JSON output includes `result`, `model`, `messages` and `tools`, plus
 `cost_usd` when pricing is available. Use `--verbose` for progress on standard
-error. Print mode declines confirmation requests by default. Use `--read-only` when
-a script should only read the project. The `read_only` field is true in Plan
-or when the permission is on. Legacy `--mode ask` still reports `"mode": "ask"`.
+error. Print mode declines confirmation requests by default. Tools that
+do not require confirmation can still run. Use a trusted directory.
 
 For structured data, `scan` inspects the local project and `task` asks the
 model for a plan with steps, assumptions and risks.
@@ -282,7 +272,7 @@ make vet
    [Bubble Tea interface](internal/tui/) or a [single turn](cmd/print.go).
 2. The [agent](internal/agent/processor.go) prepares context and sends a
    request through a [provider adapter](internal/llm/).
-3. The agent checks the requested tools against the current mode and
+3. The agent checks the requested tools against tool permissions and
    [workspace restrictions](internal/security/). Independent reads can run
    in parallel. Read-only [subagents](internal/agent/subagent.go) can
    investigate separate parts of a project.

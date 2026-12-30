@@ -7,13 +7,12 @@ import (
 	"testing"
 
 	"github.com/rushikeshg25/cool-code/internal/llm"
-	"github.com/rushikeshg25/cool-code/internal/types"
 )
 
 func TestCheckpointTenCycles(t *testing.T) {
 	f := &fakeProvider{}
 	root := t.TempDir()
-	p := newTestProcessor(t, root, f, types.ModeAsk)
+	p := newTestProcessor(t, root, f)
 	p.ctxMgr.addUser("Use yarn. Do not push.")
 	p.ctxMgr.addUser("Correction: use npm. 保留五个提交。")
 	p.ctxMgr.addToolResult(llm.ToolCall{ID: "x", Name: "shell_command"}, "User declined to run a potentially dangerous tool.")
@@ -36,8 +35,8 @@ func TestCheckpointTenCycles(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		p = newTestProcessor(t, root, f, types.ModeAsk)
-		if err = p.RestoreConversation(m, s, pins, types.ModeAsk, data); err != nil {
+		p = newTestProcessor(t, root, f)
+		if err = p.RestoreConversation(m, s, pins, data); err != nil {
 			t.Fatal(err)
 		}
 		sys := p.ctxMgr.buildSystem()
@@ -50,7 +49,7 @@ func TestCheckpointTenCycles(t *testing.T) {
 			p.ctxMgr.addUser("Later correction")
 			note := p.UndoCompaction(false)
 			got := p.ctxMgr.snapshotMessages()
-			if len(got) != before+1 || got[before].Text != "Later correction" || p.Mode() != types.ModeAsk {
+			if len(got) != before+1 || got[before].Text != "Later correction" {
 				t.Fatal(note)
 			}
 			if !strings.Contains(p.UndoCompaction(false), "No previous") {
@@ -61,7 +60,7 @@ func TestCheckpointTenCycles(t *testing.T) {
 }
 
 func TestStaleDraftAndForget(t *testing.T) {
-	p := newTestProcessor(t, t.TempDir(), &fakeProvider{}, types.ModeAgent)
+	p := newTestProcessor(t, t.TempDir(), &fakeProvider{})
 	for i := 0; i < 30; i++ {
 		p.ctxMgr.addUser("continue")
 	}
@@ -75,7 +74,7 @@ func TestStaleDraftAndForget(t *testing.T) {
 	if !strings.Contains(p.UndoCompaction(false), "No previous") {
 		t.Fatal("forgotten checkpoint remained")
 	}
-	if err := p.RestoreConversation(nil, "", nil, types.ModeAsk, []byte(`{"undo":{"sources":12}}`)); err == nil || p.Mode() != types.ModeAgent {
+	if err := p.RestoreConversation(nil, "", nil, []byte(`{"undo":{"sources":12}}`)); err == nil {
 		t.Fatal("invalid saved state accepted")
 	}
 }
@@ -94,7 +93,7 @@ func (f *overflowProvider) Complete(ctx context.Context, req llm.Request) (llm.M
 }
 func TestOverflowRecovery(t *testing.T) {
 	f := &overflowProvider{}
-	p := newTestProcessor(t, t.TempDir(), f, types.ModeAgent)
+	p := newTestProcessor(t, t.TempDir(), f)
 	p.ctxMgr.addUser("No deploy.")
 	p.ctxMgr.addAssistant(llm.Message{Role: llm.RoleAssistant, Text: strings.Repeat("prior output ", 1000)})
 	if _, err := p.ProcessQuery(context.Background(), "next", nil); err != nil || f.calls != 3 || !strings.Contains(f.lastReq.System, "No deploy.") {
@@ -104,7 +103,7 @@ func TestOverflowRecovery(t *testing.T) {
 
 func TestOverBudgetStopsBeforeSending(t *testing.T) {
 	f := &fakeProvider{}
-	p := newTestProcessor(t, t.TempDir(), f, types.ModeAgent)
+	p := newTestProcessor(t, t.TempDir(), f)
 	size := 5000
 	p.cfg.LLM.ContextWindow = &size
 	if _, err := p.ProcessQuery(context.Background(), "hi", nil); err == nil || f.calls != 0 {
@@ -114,7 +113,7 @@ func TestOverBudgetStopsBeforeSending(t *testing.T) {
 
 func TestVerifiedExitSurvivesOmittedFailure(t *testing.T) {
 	f := &fakeProvider{responses: []llm.Message{{Text: "Use npm and create five separate commits. Both pending."}, {Text: "Pending requirements remain."}}}
-	p := newTestProcessor(t, t.TempDir(), f, types.ModeAgent)
+	p := newTestProcessor(t, t.TempDir(), f)
 	c := p.ctxMgr
 	c.addUser("Use npm and create five separate commits.")
 	bad := toolCall("failed", "shell_command", map[string]any{"command": "exit 7"})
@@ -132,8 +131,8 @@ func TestVerifiedExitSurvivesOmittedFailure(t *testing.T) {
 		if err != nil || !strings.Contains(s, "[3] shell_command failed (exit code 7)") || strings.Contains(s, "exit code 0") {
 			t.Fatalf("incorrect evidence on round %d: %v %s %s", i, err, note, s)
 		}
-		p = newTestProcessor(t, t.TempDir(), f, types.ModeAsk)
-		if err := p.RestoreConversation(m, s, pins, types.ModeAsk, h); err != nil {
+		p = newTestProcessor(t, t.TempDir(), f)
+		if err := p.RestoreConversation(m, s, pins, h); err != nil {
 			t.Fatal(err)
 		}
 	}

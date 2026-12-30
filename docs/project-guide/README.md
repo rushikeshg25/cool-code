@@ -4,7 +4,7 @@
 
 ## What this is
 
-Cool-Code is a Go command-line coding agent for developers who want to ask questions, plan changes, or edit a local project through model-selected tools ([CLI entry](../../cmd/root.go#L39), [modes](../../internal/types/types.go#L7)). It runs either an interactive Bubble Tea terminal UI or a single non-interactive turn, sharing the same agent processor ([interactive](../../cmd/root.go#L109), [print](../../cmd/print.go#L58)). The processor repeatedly exchanges messages and structured tool calls with an Anthropic, OpenAI, or Google backend, executes permitted tools locally, and returns the answer ([loop](../../internal/agent/processor.go#L146), [provider selection](../../internal/llm/llm.go#L129)).
+Cool-Code is a Go command-line coding agent for developers who want to ask questions, plan changes, or edit a local project through model-selected tools ([CLI entry](../../cmd/root.go#L39), [tool permissions](../../internal/agent/controls.go)). It runs either an interactive Bubble Tea terminal UI or a single non-interactive turn, sharing the same agent processor ([interactive](../../cmd/root.go#L109), [print](../../cmd/print.go#L58)). The processor repeatedly exchanges messages and structured tool calls with an Anthropic, OpenAI, or Google backend, executes permitted tools locally, and returns the answer ([loop](../../internal/agent/processor.go#L146), [provider selection](../../internal/llm/llm.go#L129)).
 
 ## The five-file tour
 
@@ -28,15 +28,15 @@ make build
 ./cool-code
 # In the UI, use /connect to select a provider and enter its API key.
 
-# After configuring a provider, run a read-only scripted query:
-./cool-code --read-only --print "Explain the agent loop"
+# After configuring a provider, ask for an explanation in a trusted project.
+./cool-code --print "Explain the agent loop"
 
 # Development checks:
 make test
 make vet
 ```
 
-Build and check targets come from [Makefile:9](../../Makefile#L9); `--print` and `--mode` are wired in [cmd/root.go:66](../../cmd/root.go#L66). The provider menu is defined in [internal/tui/app.go:140](../../internal/tui/app.go#L140). Interactive startup tolerates a missing key and offers `/connect`; print mode needs credentials immediately ([cmd/root.go:109](../../cmd/root.go#L109), [cmd/print.go:58](../../cmd/print.go#L58)).
+Build and check targets come from [Makefile:9](../../Makefile#L9); `--print` and `--json` are wired in [cmd/root.go:66](../../cmd/root.go#L66). The provider menu is defined in [internal/tui/app.go:140](../../internal/tui/app.go#L140). Interactive startup tolerates a missing key and offers `/connect`; print mode needs credentials immediately ([cmd/root.go:109](../../cmd/root.go#L109), [cmd/print.go:58](../../cmd/print.go#L58)).
 
 Alternatively, configure the matching provider environment variable: `GOOGLE_GENERATIVE_AI_API_KEY`, `OPENAI_API_KEY`, or `ANTHROPIC_API_KEY` ([provider map](../../internal/llm/llm.go#L89)). Select non-default models with `./cool-code config set llm.model MODEL_ID`; model/provider/endpoint settings are written to trusted global settings ([scope rules](../../internal/config/config.go#L202)). See [credential precedence](01-architecture.md#boundaries-and-contracts) before using a proxy.
 

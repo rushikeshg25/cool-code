@@ -51,7 +51,7 @@ func TestConnectCLIProxyAndKeepModelRouting(t *testing.T) {
 	}
 }
 
-func TestProxyModeAndEffortRequests(t *testing.T) {
+func TestProxyPermissionsAndEffortRequests(t *testing.T) {
 	t.Setenv("CLIPROXY_BASE_URL", "")
-	testModeAndEffortRequests(t, "cliproxy")
+	testPermissionsAndEffortRequests(t, "cliproxy")
 }

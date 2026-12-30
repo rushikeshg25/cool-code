@@ -54,7 +54,7 @@ func TestUsageLedgerToolAttribution(t *testing.T) {
 		{Usage: llm.Usage{Input: 100, Output: 10, Reported: true}, ToolCalls: []llm.ToolCall{toolCall("PRIVATE_CONTENT", "read_file", map[string]any{"absolutePath": path})}},
 		{Text: "PRIVATE_CONTENT", Usage: llm.Usage{Input: 120, Output: 5, Reported: true}},
 	}}
-	p := newTestProcessor(t, root, provider, types.ModeAgent)
+	p := newTestProcessor(t, root, provider)
 	if _, err := p.ProcessQuery(context.Background(), "PRIVATE_CONTENT", nil); err != nil {
 		t.Fatal(err)
 	}
@@ -86,7 +86,7 @@ func TestUsageToolSearch(t *testing.T) {
 		t.Run(tc.status, func(t *testing.T) {
 			call := toolCall("lookup", "tool_search", map[string]any{"query": tc.query})
 			provider := &fakeProvider{responses: []llm.Message{{Role: llm.RoleAssistant, ToolCalls: []llm.ToolCall{call}}}}
-			p := newTestProcessor(t, t.TempDir(), provider, types.ModeAsk)
+			p := newTestProcessor(t, t.TempDir(), provider)
 			p.ToolMenu("compact")
 			if tc.status == "blocked" {
 				p.Permissions([]string{"deny", "tool_search"})
@@ -122,7 +122,7 @@ func (usageFailureProvider) Complete(context.Context, llm.Request) (llm.Message,
 }
 
 func TestUsageMissingAndFailure(t *testing.T) {
-	p := newTestProcessor(t, t.TempDir(), usageFailureProvider{}, types.ModeAgent)
+	p := newTestProcessor(t, t.TempDir(), usageFailureProvider{})
 	_, _, err := p.completeMetered(context.Background(), "main", p.provider, llm.Request{}, nil)
 	if err == nil {
 		t.Fatal("lost provider error")
@@ -140,7 +140,7 @@ func TestUsageMissingAndFailure(t *testing.T) {
 }
 
 func TestUsageConcurrentLedger(t *testing.T) {
-	p := newTestProcessor(t, t.TempDir(), nil, types.ModeAgent)
+	p := newTestProcessor(t, t.TempDir(), nil)
 	var wg sync.WaitGroup
 	for i := 0; i < 40; i++ {
 		wg.Add(1)
@@ -163,7 +163,7 @@ func TestUsageLogFailureDoesNotFailRequest(t *testing.T) {
 	if err := os.Symlink(outside, filepath.Join(root, "logs")); err != nil {
 		t.Skip(err)
 	}
-	p := newTestProcessor(t, root, &fakeProvider{}, types.ModeAgent)
+	p := newTestProcessor(t, root, &fakeProvider{})
 	if _, err := p.ProcessQuery(context.Background(), "hello", nil); err != nil {
 		t.Fatal(err)
 	}
@@ -178,7 +178,7 @@ func TestUsageLogFailureDoesNotFailRequest(t *testing.T) {
 
 func TestUsageSubagentAndCompaction(t *testing.T) {
 	provider := &fakeProvider{responses: []llm.Message{{Text: "explored", Usage: llm.Usage{Input: 7, Output: 3}}, {Text: "summary", Usage: llm.Usage{Input: 8, Output: 4}}}}
-	p := newTestProcessor(t, t.TempDir(), provider, types.ModeAgent)
+	p := newTestProcessor(t, t.TempDir(), provider)
 	p.runSubagent(context.Background(), "explore", func(string) {})
 	for i := 0; i < 40; i++ {
 		p.ctxMgr.addUser("message")
@@ -192,7 +192,7 @@ func TestUsageSubagentAndCompaction(t *testing.T) {
 
 func TestTraceCapturesInputsOutputsAndRedactsSecrets(t *testing.T) {
 	t.Setenv("TEST_API_KEY", "trace-secret-value")
-	p := newTestProcessor(t, t.TempDir(), &fakeProvider{responses: []llm.Message{{Text: "answer trace-secret-value", Reasoning: "provider reasoning password=hiddenvalue", Usage: llm.Usage{Input: 2, Output: 1}}}}, types.ModeAgent)
+	p := newTestProcessor(t, t.TempDir(), &fakeProvider{responses: []llm.Message{{Text: "answer trace-secret-value", Reasoning: "provider reasoning password=hiddenvalue", Usage: llm.Usage{Input: 2, Output: 1}}}})
 	p.SetTraceMode("full")
 	_, _, err := p.completeMetered(context.Background(), "main", p.provider, llm.Request{System: "system instructions", Messages: []llm.Message{{Role: llm.RoleUser, Text: "user message trace-secret-value"}}}, nil)
 	if err != nil {
@@ -228,7 +228,7 @@ func TestTraceCapturesInputsOutputsAndRedactsSecrets(t *testing.T) {
 }
 
 func TestTraceRecordsPendingAndSideInput(t *testing.T) {
-	p := newTestProcessor(t, t.TempDir(), &fakeProvider{}, types.ModeAgent)
+	p := newTestProcessor(t, t.TempDir(), &fakeProvider{})
 	p.SetTraceMode("full")
 	p.EnqueueMessage("queued message")
 	if _, err := p.PrepareAside()(context.Background(), "side question"); err != nil {
@@ -252,7 +252,7 @@ func TestTraceIncompleteToolArguments(t *testing.T) {
 
 func TestTraceBoundaries(t *testing.T) {
 	root := t.TempDir()
-	p := newTestProcessor(t, root, &fakeProvider{}, types.ModeAgent)
+	p := newTestProcessor(t, root, &fakeProvider{})
 	p.SetTraceMode("off")
 	p.TraceInput("main", "off-private")
 	if _, err := os.Stat(filepath.Join(root, "logs")); !os.IsNotExist(err) {
@@ -277,7 +277,7 @@ func TestTraceBoundaries(t *testing.T) {
 func BenchmarkDevTraceModes(b *testing.B) {
 	for _, mode := range []string{"metadata", "full", "off"} {
 		b.Run(mode, func(b *testing.B) {
-			p := &Processor{mode: types.ModeAgent}
+			p := &Processor{}
 			p.buildToolDefs()
 			p.SetTraceMode(mode)
 			req := llm.Request{System: basePrompt, Tools: p.availableTools()}
@@ -293,8 +293,8 @@ func BenchmarkDevTraceModes(b *testing.B) {
 }
 
 func TestDetailedTraceStopsAtSessionBoundary(t *testing.T) {
-	p := newTestProcessor(t, t.TempDir(), &fakeProvider{}, types.ModeAgent)
-	for _, boundary := range []func(){p.ResetSessionControls, func() { p.Restore(nil, "", nil, types.ModeAgent) }} {
+	p := newTestProcessor(t, t.TempDir(), &fakeProvider{})
+	for _, boundary := range []func(){p.ResetSessionControls, func() { p.Restore(nil, "", nil) }} {
 		p.SetTraceMode("full")
 		boundary()
 		if p.payload("private input") != nil || p.meter.mode != "metadata" {

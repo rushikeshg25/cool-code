@@ -5,8 +5,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-
-	"github.com/rushikeshg25/cool-code/internal/types"
 )
 
 func TestPrintPromptPrefersArguments(t *testing.T) {
@@ -44,23 +42,6 @@ func TestPrintPromptReadsPipedStdin(t *testing.T) {
 	}
 	if got != "summarize the repo\n" {
 		t.Errorf("printPrompt from stdin = %q", got)
-	}
-}
-
-func TestParseMode(t *testing.T) {
-	cases := map[string]types.AgentMode{
-		"plan":  types.ModePlan,
-		"AGENT": types.ModeAgent,
-		" ask ": types.ModeAsk,
-	}
-	for in, want := range cases {
-		got, ok := parseMode(in)
-		if !ok || got != want {
-			t.Errorf("parseMode(%q) = %v, %v", in, got, ok)
-		}
-	}
-	if _, ok := parseMode("supervisor"); ok {
-		t.Error("parseMode accepted an unknown mode")
 	}
 }
 

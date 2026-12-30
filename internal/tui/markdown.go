@@ -11,9 +11,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// renderers are cached per width. A single cached renderer thrashed, because
-// assistant entries render at the content width while plan cards render three
-// columns narrower, so alternating between them rebuilt the renderer every time.
+// Cache renderers by content width across terminal resizes.
 var (
 	rendererMu sync.Mutex
 	renderers  = map[int]*glamour.TermRenderer{}

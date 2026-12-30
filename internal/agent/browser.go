@@ -7,14 +7,33 @@ import (
 
 	"github.com/rushikeshg25/cool-code/internal/llm"
 	"github.com/rushikeshg25/cool-code/internal/tools"
-	"github.com/rushikeshg25/cool-code/internal/types"
 )
+
+// The rest of the browser controls only apply to a live page. Keep them
+// out of ordinary coding requests, including after the session closes.
+var openBrowserDef = llm.ToolDef{
+	Name:        "browser",
+	Description: "Open an HTTP(S) URL in isolated Chrome for JavaScript or UI testing. Returns page text and enables mouse, keyboard and inspection tools.",
+	Parameters: map[string]any{
+		"type": "object", "properties": map[string]any{
+			"action": map[string]any{"type": "string", "enum": []string{"navigate"}},
+			"url":    map[string]any{"type": "string"},
+		}, "required": []string{"action", "url"}},
+}
 
 func (p *Processor) BrowserActive() bool {
 	return p.toolCtx.Browser != nil && p.toolCtx.Browser.Active()
 }
 
-// Browse sends an operator action through the same mode, session rule, and
+// CloseBrowser drops live page state before the terminal reuses a processor.
+func (p *Processor) CloseBrowser() error {
+	if p.toolCtx.Browser != nil {
+		return p.toolCtx.Browser.Close()
+	}
+	return nil
+}
+
+// Browse sends an operator action through the same session rule and
 // confirmation checks as a model tool call. Manual actions stay out of chat.
 func (p *Processor) Browse(ctx context.Context, action tools.BrowserAction) (string, error) {
 	b := p.toolCtx.Browser
@@ -23,9 +42,6 @@ func (p *Processor) Browse(ctx context.Context, action tools.BrowserAction) (str
 	}
 	if action.Action == "close" {
 		return "", b.Close()
-	}
-	if p.Mode() != types.ModeAgent {
-		return "", errors.New("Browser unavailable. " + p.writeHint())
 	}
 	if err := ctx.Err(); err != nil {
 		return "", err
@@ -42,7 +58,7 @@ func (p *Processor) Browse(ctx context.Context, action tools.BrowserAction) (str
 
 // BrowserPreview captures only the local view of an already approved action.
 func (p *Processor) BrowserPreview(ctx context.Context) (tools.BrowserPreview, error) {
-	if p.Mode() != types.ModeAgent || p.Rule("browser") == "deny" || p.toolCtx.Browser == nil {
+	if p.Rule("browser") == "deny" || p.toolCtx.Browser == nil {
 		return tools.BrowserPreview{}, errors.New("browser view unavailable for this thread")
 	}
 	return p.toolCtx.Browser.Preview(ctx)

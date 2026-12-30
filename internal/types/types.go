@@ -1,28 +1,6 @@
 // Package types holds the small domain types shared across cool-code.
 package types
 
-// AgentMode is the operating mode of the agent.
-type AgentMode string
-
-const (
-	ModePlan  AgentMode = "plan"
-	ModeAgent AgentMode = "agent"
-	ModeAsk   AgentMode = "ask"
-)
-
-// Workflow maps the legacy read-only Agent setting to its visible mode.
-func (m AgentMode) Workflow() AgentMode {
-	if m == ModeAsk {
-		return ModeAgent
-	}
-	return m
-}
-
-// Valid reports whether m is a known mode.
-func (m AgentMode) Valid() bool {
-	return m == ModePlan || m == ModeAgent || m == ModeAsk
-}
-
 // ToolResult is what every tool returns: LLMResult is fed back to the model,
 // Display is the short human-facing status line shown in the TUI.
 type ToolResult struct {

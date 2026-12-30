@@ -149,7 +149,9 @@ func (f themeFile) validate() error {
 	return nil
 }
 
-func themesPath() (string, error) {
+func themesPath() (string, error) { return desktopPath("desktop-themes.json") }
+
+func desktopPath(name string) (string, error) {
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return "", err
@@ -158,7 +160,7 @@ func themesPath() (string, error) {
 	if st, err := os.Lstat(dir); err == nil && !st.IsDir() {
 		return "", errors.New("Expected a local .coolcode directory.")
 	}
-	return filepath.Join(dir, "desktop-themes.json"), nil
+	return filepath.Join(dir, name), nil
 }
 
 func readThemes() (themeFile, error) {
@@ -206,18 +208,23 @@ func (f themeFile) save(previous themeFile) error {
 	if err != nil {
 		return err
 	}
+	return writePreferences(path, f)
+}
+
+// Keep local desktop preferences private, even on the first write.
+func writePreferences(path string, value any) error {
 	dir := filepath.Dir(path)
-	if err = os.MkdirAll(dir, 0700); err != nil {
+	if err := os.MkdirAll(dir, 0700); err != nil {
 		return err
 	}
-	data, err := json.MarshalIndent(f, "", "  ")
+	data, err := json.MarshalIndent(value, "", "  ")
 	if err != nil {
 		return err
 	}
 	if len(data)+1 > 1<<20 {
-		return errors.New("Theme file is full. Remove a theme first.")
+		return fmt.Errorf("%s exceeds 1 MB.", filepath.Base(path))
 	}
-	tmp, err := os.CreateTemp(dir, ".themes-*")
+	tmp, err := os.CreateTemp(dir, ".desktop-*")
 	if err != nil {
 		return err
 	}

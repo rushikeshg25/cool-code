@@ -162,3 +162,76 @@ func TestThemeShortcutDuringApproval(t *testing.T) {
 		t.Fatal("theme shortcut interrupted approval")
 	}
 }
+
+func TestAppearanceInSettings(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	s, press := keyboard(t)
+	s.loadThemes()
+	s.editor.SetText("keep this draft")
+	for _, id := range []string{"theme", "appearance", "settings-toggle-theme", "settings-Themes"} {
+		if s.buttons[id] != nil {
+			t.Fatalf("home sidebar exposes %q", id)
+		}
+	}
+	click := func(id string) {
+		t.Helper()
+		if s.buttons[id] == nil {
+			t.Fatalf("missing %s in %q", id, s.panel)
+		}
+		s.buttons[id].Click()
+		press(key.NameF10, 0)
+	}
+	click("settings")
+	for _, want := range []string{"Light", "Dark"} {
+		click("settings-toggle-theme")
+		if s.panel != "Settings" || s.themeName != want || s.light != (want == "Light") || openThemes().saved.Active != want {
+			t.Fatalf("expected %s in Settings, got %q on %q: %s", want, s.themeName, s.panel, s.pageError)
+		}
+	}
+	click("settings-Themes")
+	click("theme-choice-3")
+	if s.themeName != "Dark" {
+		t.Fatal("preview replaced the active theme")
+	}
+	click("apply-theme")
+	if s.panel != "Settings" || s.themeName != "Forest" || openThemes().saved.Active != "Forest" {
+		t.Fatal("applying a theme did not update Appearance")
+	}
+	press("T", key.ModShortcut|key.ModShift)
+	click("theme-choice-1")
+	press(key.NameEscape, 0)
+	if s.panel != "Settings" || s.themeName != "Forest" || s.light {
+		t.Fatal("cancelling a preview lost the chosen theme")
+	}
+	press(key.NameEscape, 0)
+	if s.panel != "" || s.editor.Text() != "keep this draft" {
+		t.Fatal("settings lost the chat draft")
+	}
+}
+
+func TestAppearanceQuickSwitchProtectsUnreadableFile(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	s, press := keyboard(t)
+	s.loadThemes()
+	press(",", key.ModShortcut)
+	path, err := themesPath()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err = os.WriteFile(path, []byte("broken"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	s.buttons["settings-toggle-theme"].Click()
+	press(key.NameF10, 0)
+	raw, err := os.ReadFile(path)
+	if s.panel != "Settings" || s.pageError == "" || s.themeName != "Dark" || s.light || err != nil || string(raw) != "broken" {
+		t.Fatal("failed switch lost settings, hid the error or changed the file")
+	}
+}

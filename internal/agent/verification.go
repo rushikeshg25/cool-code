@@ -18,6 +18,7 @@ import (
 // A successful unrelated command must not erase a failed check.
 type turnChecks struct {
 	edited, tested bool
+	browserOnly    bool
 	lastTest       string
 	formatFailed   map[string]bool
 	failed         map[string]bool
@@ -91,6 +92,11 @@ func (p *Processor) checkedAnswer(ctx context.Context, v turnChecks, draft strin
 	}
 	if len(v.failed) > 0 {
 		return fmt.Sprintf("Verification incomplete · %d failed check(s) since the last edit. Review the failures before retrying.", len(v.failed)), nil
+	}
+	// Page interactions may have side effects, so keep the verification
+	// and failure checks above. Browsing alone is no evidence of a file edit.
+	if v.browserOnly && p.checks.verify == "" {
+		return draft, nil
 	}
 	return note + "\n\n" + draft, nil
 }
@@ -172,9 +178,6 @@ func edgeCases(query string) string {
 }
 
 func (p *Processor) testGuidance(messages []llm.Message) string {
-	if p.Mode() != types.ModeAgent {
-		return ""
-	}
 	var guidance string
 	for i := len(messages) - 1; i >= 0; i-- {
 		if messages[i].Role == llm.RoleUser {
@@ -222,16 +225,17 @@ func (v *turnChecks) record(call llm.ToolCall, r types.ToolResult, changed bool)
 		var a struct{ Action string }
 		_ = json.Unmarshal(call.Arguments, &a)
 		if a.Action == "start" {
-			v.invalidate()
+			v.invalidate(call.Name)
 		}
 	default:
 		if tools.IsMutating(call.Name) {
-			v.invalidate()
+			v.invalidate(call.Name)
 		}
 	}
 }
 
-func (v *turnChecks) invalidate() {
+func (v *turnChecks) invalidate(tool string) {
+	v.browserOnly = tool == "browser" && (!v.edited || v.browserOnly)
 	v.edited = true
 	v.tested = false
 	v.lastTest = ""
