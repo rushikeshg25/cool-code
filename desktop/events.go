@@ -19,6 +19,7 @@ import (
 )
 
 type entry struct {
+	rendered   *replyMarkdown
 	role, body string
 	child      *agentRun
 	fork       *agent.ForkPoint

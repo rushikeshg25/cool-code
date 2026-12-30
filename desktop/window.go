@@ -382,13 +382,18 @@ func (s *screen) message(g C, i int) D {
 	copyButton := s.copyAction("copy"+key, "", m.body)
 	if m.role == "Cool-Code" {
 		return pad(30, 8, func(g C) D {
-			body := pad(0, 4, s.answerBody(key, m.body))
+			body := pad(0, 4, s.answerBody(key, &s.messages[i]))
 			actions := copyButton
-			if m.fork != nil {
-				fork := s.button("fork-response-"+key, "Fork", icons.EditorMergeType, false, s.idle(func() {
-					s.show("")
-					s.start(request{action: "fork", fork: m.fork})
-				}))
+			// Keep the same text width when the completed reply becomes forkable.
+			if m.fork != nil || s.streamRow == i+1 {
+				var onFork func()
+				if m.fork != nil {
+					onFork = s.idle(func() {
+						s.show("")
+						s.start(request{action: "fork", fork: m.fork})
+					})
+				}
+				fork := s.button("fork-response-"+key, "Fork", icons.EditorMergeType, false, onFork)
 				actions = row(rigid(copyButton), gap(2), rigid(func(g C) D {
 					semantic.LabelOp("Fork from here").Add(g.Ops)
 					return fork(g)
@@ -448,36 +453,4 @@ func (s *screen) message(g C, i int) D {
 	}
 	head = append(head, rigid(copyButton))
 	return pad(30, 8, col(rigid(row(head...)), rigid(s.body(m.body, s.fg, tool))))(g)
-}
-
-// Fenced code stays literal. File references are separate, explicit actions.
-func (s *screen) markdown(key, body string) W {
-	if !strings.Contains(body, "\x60\x60\x60") && !strings.Contains(body, "# ") {
-		return s.body(body, s.fg, false)
-	}
-	var rows []layout.FlexChild
-	for i, part := range strings.Split(body, "\x60\x60\x60") {
-		if i%2 == 1 {
-			language := "Code"
-			if tag, code, ok := strings.Cut(part, "\n"); ok {
-				if tag = strings.TrimSpace(tag); tag != "" {
-					language = short(tag, 28)
-				}
-				part = code
-			}
-			code := strings.TrimSuffix(part, "\n")
-			copyCode := s.copyAction("copy-code-"+key+"-"+strconv.Itoa(i), "Copy code", code)
-			head := row(flex(s.label(language, 12, s.muted, false)), rigid(copyCode))
-			rows = append(rows, gap(6), rigid(wide(surface(s.rail, s.border, 9, pad(12, 8, col(rigid(head), gap(4), rigid(s.body(code, s.fg, true)), gap(5)))))), gap(6))
-		} else {
-			for _, line := range strings.Split(strings.TrimSpace(part), "\n") {
-				if strings.HasPrefix(line, "#") && strings.HasPrefix(strings.TrimLeft(line, "#"), " ") {
-					rows = append(rows, rigid(pad(0, 4, s.body(strings.TrimLeft(line, "# "), s.accentText, false))))
-				} else {
-					rows = append(rows, rigid(s.body(line, s.fg, false)))
-				}
-			}
-		}
-	}
-	return col(rows...)
 }

@@ -22,7 +22,7 @@ func TestLocalRefsAndPreviewPreservePane(t *testing.T) {
 	s.root = t.TempDir()
 	body := "Try [first](src/file.go:3) and `main.go`. [x](../escape.go) [u](https://remote.org/file.go) [u](%2e%2e/escape.go)\n```\n`code.go`\n```"
 	want := []fileRef{{filepath.Join("src", "file.go"), 3}, {"main.go", 0}}
-	if refs := projectRefs(s.root, body); !slices.Equal(refs, want) {
+	if refs := s.reply(&entry{body: body}).refs; !slices.Equal(refs, want) {
 		t.Fatal(refs)
 	}
 	s.editor.SetText("unsent")

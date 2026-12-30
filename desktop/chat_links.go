@@ -78,7 +78,9 @@ func (s *screen) asideView(g C) D {
 			c = s.warn
 		}
 		text := s.body(m.body, c, false)
-		if m.role == "You" {
+		if m.role == "Cool-Code" && !m.failed {
+			text = s.markdown("aside-"+strconv.Itoa(i), s.reply(&a.rows[i]))
+		} else if m.role == "You" {
 			text = surface(s.card, ink{}, 9, pad(11, 8, text))
 		}
 		return pad(0, 6, text)(g)
@@ -96,7 +98,6 @@ func (s *screen) asideView(g C) D {
 
 // Recognize local Markdown destinations and inline paths, never URLs or
 // executable links. Reading still goes through the workspace tool policy.
-var pathRef = regexp.MustCompile("\\[[^]\\n]*\\]\\(([^)\\n]+)\\)|`([^`\\n]+)`")
 var lineRef = regexp.MustCompile(`(?::|#L)([0-9]+)(?:-[L]?[0-9]+)?$`)
 
 type fileRef struct {
@@ -104,55 +105,44 @@ type fileRef struct {
 	line int
 }
 
-func projectRefs(root, body string) []fileRef {
-	if root == "" || !strings.ContainsAny(body, "[`") {
-		return nil
+func (r *replyMarkdown) addRef(path string, inline bool) {
+	if r.root == "" || len(r.refs) == 6 || strings.Contains(path, "://") || strings.ContainsAny(path, "\x00\r\n\t") {
+		return
 	}
-	var refs []fileRef
-	seen := map[string]bool{}
-	for i, part := range strings.Split(body, "```") {
-		if i%2 != 0 {
-			continue
+	line := 0
+	if m := lineRef.FindStringSubmatch(path); m != nil {
+		line, _ = strconv.Atoi(m[1])
+		path = strings.TrimSuffix(path, m[0])
+	}
+	if decoded, err := url.PathUnescape(path); err == nil {
+		path = decoded
+	}
+	if filepath.IsAbs(path) {
+		rel, err := filepath.Rel(r.root, path)
+		if err != nil {
+			return
 		}
-		for _, hit := range pathRef.FindAllStringSubmatch(part, 12) {
-			path := hit[1] + hit[2]
-			if strings.Contains(path, "://") || strings.ContainsAny(path, "\x00\r\t") {
-				continue
-			}
-			line := 0
-			if m := lineRef.FindStringSubmatch(path); m != nil {
-				line, _ = strconv.Atoi(m[1])
-				path = strings.TrimSuffix(path, m[0])
-			}
-			if decoded, err := url.PathUnescape(path); err == nil {
-				path = decoded
-			}
-			if filepath.IsAbs(path) {
-				rel, err := filepath.Rel(root, path)
-				if err != nil {
-					continue
-				}
-				path = rel
-			}
-			path = filepath.Clean(path)
-			if !filepath.IsLocal(path) || path == "." || strings.ContainsAny(path, "\x00\n\r\t:") || seen[path] || len(path) > 512 {
-				continue
-			}
-			if hit[1] == "" && (strings.Contains(path, " ") || filepath.Ext(path) == "" || strings.HasPrefix(path, ".") && !strings.Contains(path, "/")) {
-				continue
-			}
-			seen[path] = true
-			refs = append(refs, fileRef{path, line})
-			if len(refs) == 6 {
-				return refs
-			}
+		path = rel
+	}
+	path = filepath.Clean(path)
+	if !filepath.IsLocal(path) || path == "." || strings.ContainsAny(path, "\x00\n\r\t:") || len(path) > 512 {
+		return
+	}
+	if inline && (strings.Contains(path, " ") || filepath.Ext(path) == "" || strings.HasPrefix(path, ".") && !strings.Contains(path, "/")) {
+		return
+	}
+	for _, ref := range r.refs {
+		if ref.path == path {
+			return
 		}
 	}
-	return refs
+	r.refs = append(r.refs, fileRef{path, line})
 }
-func (s *screen) answerBody(key, body string) W {
-	content := s.markdown(key, body)
-	refs := projectRefs(s.root, body)
+
+func (s *screen) answerBody(key string, m *entry) W {
+	reply := s.reply(m)
+	content := s.markdown(key, reply)
+	refs := reply.refs
 	if len(refs) == 0 {
 		return content
 	}
