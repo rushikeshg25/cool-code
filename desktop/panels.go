@@ -181,13 +181,11 @@ func (s *screen) panelView(g C) D {
 			note("No tool results in the loaded messages.")
 		}
 	case "Keyboard shortcuts":
-		for _, pair := range shortcutGuide() {
-			action, keys := s.label(pair[0], 13, s.fg, false), s.label(pair[1], 13, s.muted, false)
-			if g.Constraints.Max.X < g.Dp(420) {
-				add(pad(4, 2, col(rigid(action), gap(2), rigid(keys))))
-			} else {
-				add(pad(5, 3, row(flex(action), gap(8), rigid(keys))))
-			}
+		rows, top = s.bindingRows()
+	case "Search project":
+		top = row(flex(s.edit(&s.pageSearch, "Search in project files")), gap(8), rigid(s.button("search-project", "Search", icons.ActionSearch, false, s.idle(s.searchProject))))
+		for _, line := range s.lines {
+			add(s.codeLine(line))
 		}
 	case "Run command":
 		add(s.section("Command"))

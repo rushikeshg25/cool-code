@@ -37,7 +37,14 @@ var shortcutFilters = func() []gioevent.Filter {
 
 func (s *screen) shortcuts(g C) C {
 	for {
-		ev, ok := g.Event(shortcutFilters...)
+		if s.keys.filters == nil {
+			_ = s.installKeys(bindingPrefs{})
+		}
+		filters := s.keys.filters
+		if s.keys.record != "" {
+			filters = []gioevent.Filter{key.Filter{Optional: key.ModCtrl | key.ModCommand | key.ModAlt | key.ModShift}}
+		}
+		ev, ok := g.Event(filters...)
 		if !ok {
 			break
 		}
@@ -46,6 +53,9 @@ func (s *screen) shortcuts(g C) C {
 				if k.Name == key.NameEscape {
 					s.closeOverlay()
 				}
+				continue
+			}
+			if s.bindingEvent(g, k) {
 				continue
 			}
 			// While the terminal owns the keyboard, leave Escape and common
@@ -336,17 +346,11 @@ func (s *screen) updateSearch(g C) {
 func shortcutGuide() [][2]string {
 	mod := shortcutLabel
 	return [][2]string{
-		{"Zoom in", mod("+") + "  /  " + mod("=")}, {"Zoom out", mod("−")}, {"Reset zoom", mod("0")},
-		{"Toggle sidebar", mod("B")}, {"Focus composer", mod("L")}, {"Find in chat, file or page text", mod("F")},
-		{"Next / previous match", "Enter / Shift+Enter"},
-		{"Search threads", mod("K")}, {"Rename thread", "F2"}, {"Pick thread or effort", "↑  ↓  Enter"},
-		{"New thread or resume draft", mod("N")}, {"Open project", mod("O")},
-		{"Select thread or project in picker", mod("1–9")}, {"Next / previous thread", "Ctrl+Tab / Ctrl+Shift+Tab"},
-		{"Commands", mod("Shift+P")}, {"Model", mod("M") + "  /  " + mod("Shift+M")},
-		{"Themes", mod("Shift+T")}, {"Save in Themes", mod("S")}, {"Settings", mod(",")}, {"Effort", mod("Shift+E")}, {"Permissions", mod("Shift+A")},
-		{"Browser", mod("Shift+B")}, {"Terminal", mod("`")}, {"Inspect agent", mod("Shift+J")}, {"Files", mod("P")}, {"Changes", mod("Shift+G")}, {"Activity", mod("Shift+U")},
-		{"Start or finish dictation", mod("Shift+Space")}, {"Send or queue", "Enter / " + mod("Enter")}, {"New line", "Shift+Enter"},
-		{"Stop turn", mod(".")}, {"Decline, close or stop", "Esc"}, {"Keyboard shortcuts", "F1 / " + mod("/")},
+		{"Zoom in", mod("+") + " / " + mod("=")}, {"Zoom out", mod("-")}, {"Reset zoom", mod("0")},
+		{"Next or previous match", "Enter / Shift+Enter"}, {"Rename thread", "F2"},
+		{"Select thread or project", mod("1–9")}, {"Next or previous thread", "Ctrl+Tab / Ctrl+Shift+Tab"},
+		{"Save in Themes", mod("S")}, {"Model alias", mod("Shift+M")}, {"New line", "Shift+Enter"},
+		{"Stop turn", mod(".")}, {"Decline, close or stop", "Esc"}, {"Keybindings", "F1 / " + mod("/")},
 	}
 }
 

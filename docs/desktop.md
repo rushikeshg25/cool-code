@@ -59,6 +59,15 @@ Open **Settings** with **Ctrl+,** or the gear at the bottom of the sidebar. In *
 - Click the project name or press **Ctrl+O**. The picker shows the current folder first, then folders from saved sessions in most recent order. Search by name, use ↑ and ↓ with Enter, or press **Ctrl+1** through **Ctrl+9**. A different project opens in a separate window. You can also enter an absolute path or a relative path such as `./examples`. Only open folders you trust.
 - The arrows above thread search move through the saved threads you visited in this window. Use **Archived** near the bottom of the sidebar to find older conversations.
 
+## Keybindings
+
+Press **F1** or choose **Settings → Keybindings**. Filter by command, key or focus condition. Choose **All projects** or **This project**, click a command and press a shortcut. Use Ctrl on Linux and Windows or Cmd on macOS, with a letter and optional Shift or Alt. **Add** records a second shortcut. **Reset** restores the inherited binding. The JSON button shows saved overrides in `~/.coolcode/desktop-keybindings.json`. Reserved editing keys and collisions are rejected.
+
+Click a condition to cycle through **Outside terminal**, **Always**, **Right pane open** and **Composer focused**. Choose Zed, VS Code or Cursor as the local editor. Its launcher must be on PATH.
+
+- Ctrl+[ and Ctrl+] move through visited threads. Ctrl+Shift+F searches project file contents using literal text and the current thread's grep permissions.
+- Ctrl+Alt+B toggles the pane. Ctrl+T chooses another tool and Ctrl+W hides an open pane. Ctrl+Alt+J opens side chat. Ctrl+Alt+O opens the project in the selected editor.
+
 ## Chat preferences
 
 Open **Settings → Chat** to change how the composer and saved conversations work on this device. Cool-Code shows a live Markdown excerpt above your editable source for headings, lists, bold text and code. Use **Advanced** for a larger preview.
