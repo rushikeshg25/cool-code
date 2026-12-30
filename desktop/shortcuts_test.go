@@ -26,6 +26,10 @@ func keyboardAtSize(t *testing.T, size image.Point) (*screen, func(key.Name, key
 }
 
 func keyboardFrames(t *testing.T, size image.Point, frames int) (*screen, func(key.Name, key.Modifiers)) {
+	return keyboardRouter(t, size, frames, new(input.Router))
+}
+
+func keyboardRouter(t *testing.T, size image.Point, frames int, router *input.Router) (*screen, func(key.Name, key.Modifiers)) {
 	t.Helper()
 	s := &screen{lifetime: t.Context(), jobs: make(chan job, 4), theme: material.NewTheme(),
 		buttons: map[string]*widget.Clickable{}, glyphs: map[*byte]*widget.Icon{}, expanded: map[int]bool{}}
@@ -34,7 +38,6 @@ func keyboardFrames(t *testing.T, size image.Point, frames int) (*screen, func(k
 	s.focus = &s.editor
 	s.threads.Axis, s.history.Axis, s.panelList.Axis = layout.Vertical, layout.Vertical, layout.Vertical
 	t.Cleanup(s.stop)
-	var router input.Router
 	var ops op.Ops
 	frame := func() {
 		ops.Reset()
