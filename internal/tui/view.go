@@ -243,8 +243,12 @@ func (m *model) renderStatusBar(l layout) string {
 	sep := sepStyle.Render("  ·  ")
 	// Ordered by what a narrow terminal should keep. Mode governs what the
 	// agent may do, so it never sheds; the message count is the first to go.
-	parts := []string{modeStyle(m.mode).Render(string(m.mode))}
-	if m.proc.YOLO() {
+	mode := m.mode.Workflow()
+	parts := []string{modeStyle(mode).Render(string(mode))}
+	if status.ReadOnly {
+		parts = append(parts, subtleStyle.Render("Read only"))
+	}
+	if m.proc.YOLO() && m.mode == types.ModeAgent {
 		parts = append(parts, confirmTitle.Render("YOLO"))
 	}
 	if count := m.proc.PendingMessageCount(); count > 0 {

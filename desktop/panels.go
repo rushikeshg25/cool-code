@@ -110,11 +110,13 @@ func (s *screen) panelView(g C) D {
 		}
 	case "Mode":
 		for _, opt := range []struct{ value, label, detail string }{
-			{"ask", "Ask", "Explore the project without editing files."},
-			{"plan", "Plan", "Investigate and outline a change before editing."},
-			{"agent", "Agent", "Edit files and run tools under this thread’s permissions."},
+			{"agent", "Agent", "Ask questions, investigate or request changes within your permissions."},
+			{"plan", "Plan", "Investigate and propose steps for review. No edits or commands."},
 		} {
 			choice(opt.label, opt.value, opt.detail, "mode", s.statusMode() == opt.value)
+		}
+		if s.info.status.ReadOnly {
+			note("Read only is on in Permissions. Switching modes keeps it on.")
 		}
 		note("Changing mode clears test approvals and automatic checks for this thread.")
 	case "Effort":
@@ -142,10 +144,15 @@ func (s *screen) panelView(g C) D {
 		footer = row(space(), rigid(s.primary("open-project", "Open window", icons.FileFolderOpen, s.idle(s.openProject))))
 	case "Permissions":
 		add(s.section("This thread"))
-		if s.statusMode() != "agent" {
-			note("Read only. Switch to Agent to allow edits and commands.")
+		toggle, label := "read-only on", "Read only  ·  Off"
+		if s.info.status.ReadOnly {
+			toggle, label = "read-only off", "Read only  ·  On"
 		}
-		note("Agent defaults · " + s.policy() + ". Tool rules take precedence.")
+		add(s.option("read-only", label, "Block edits, commands and browser actions in both modes.", icons.ActionLock, s.info.status.ReadOnly, s.permissionAction(toggle)))
+		if s.statusMode() == "plan" {
+			note("Plan always blocks edits and commands.")
+		}
+		note("Agent defaults · " + s.policy() + ". Changes to access clear test approvals and automatic checks.")
 		if s.rulesText != "" {
 			add(pad(9, 3, s.caption(s.rulesText, s.fg)))
 		}
@@ -160,7 +167,7 @@ func (s *screen) panelView(g C) D {
 		add(row(rigid(s.button("rule-ask", "Ask first", nil, false, s.permissionAction("ask"))),
 			rigid(s.button("rule-deny", "Deny", nil, false, s.permissionAction("deny"))),
 			rigid(s.button("rule-reset", "Reset", nil, false, s.permissionAction("reset")))))
-		note("Reset restores the default rule. Changing a rule clears test approvals and automatic checks.")
+		note("Reset restores the default rule for this tool.")
 	case "Browser":
 		return s.browserView(g, parent)
 	case "Subagents":

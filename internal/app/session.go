@@ -24,7 +24,7 @@ func Save(proc *agent.Processor, id string) error {
 	}
 	return session.Save(session.Data{
 		ID: id, History: history, Cwd: proc.RootDir(), UpdatedAt: time.Now().UTC().Format(time.RFC3339Nano),
-		Mode: string(proc.Mode()), Messages: raw, Summary: summary, PinnedFiles: pinned, ExtraDirs: proc.ExtraDirs(), MessageCount: len(messages),
+		Mode: string(proc.Mode()), ReadOnly: proc.ReadOnly(), Messages: raw, Summary: summary, PinnedFiles: pinned, ExtraDirs: proc.ExtraDirs(), MessageCount: len(messages),
 	})
 }
 
@@ -34,5 +34,11 @@ func Restore(proc *agent.Processor, saved *session.Data) error {
 	if len(saved.Messages) > 0 && json.Unmarshal(saved.Messages, &messages) != nil {
 		return fmt.Errorf("saved chat is invalid. Choose another chat in /sessions")
 	}
-	return proc.RestoreConversation(messages, saved.Summary, saved.PinnedFiles, types.AgentMode(saved.Mode), saved.History)
+	if err := proc.RestoreConversation(messages, saved.Summary, saved.PinnedFiles, types.AgentMode(saved.Mode), saved.History); err != nil {
+		return err
+	}
+	if saved.ReadOnly {
+		proc.SetReadOnly(true)
+	}
+	return nil
 }

@@ -90,6 +90,7 @@ type Processor struct {
 
 	mu         sync.Mutex
 	mode       types.AgentMode
+	readOnly   bool
 	yolo       bool
 	taskList   *types.TaskList
 	queue      []string
@@ -137,7 +138,8 @@ func New(rootDir string, cfg config.Config, opts Options) (*Processor, error) {
 		allowDangerous: opts.AllowDangerous || cfg.AllowDangerous(),
 		confirmEdits:   cfg.ConfirmEdits(),
 		yolo:           opts.YOLO,
-		mode:           mode,
+		mode:           mode.Workflow(),
+		readOnly:       mode == types.ModeAsk,
 		confirm:        opts.Confirm,
 		confirmEdit:    opts.ConfirmEdit,
 	}
@@ -325,7 +327,7 @@ func (p *Processor) processQuery(ctx context.Context, query string, reporter Rep
 		toolCtx.Edits = batch
 		treeDirty := false
 
-		// Sequential pre-pass in call order: resolve the task list, ask-mode
+		// Sequential pre-pass in call order: resolve the task list, read-only
 		// blocks, and confirmation prompts (only one overlay can exist), and
 		// partition the surviving calls into read-only and mutating sets.
 		n := len(resp.ToolCalls)
@@ -358,11 +360,12 @@ func (p *Processor) processQuery(ctx context.Context, query string, reporter Rep
 					continue
 				}
 				spawnIdx = append(spawnIdx, i)
-			case p.getMode() != types.ModeAgent && tools.IsMutating(call.Name):
+			case p.Mode() != types.ModeAgent && tools.IsMutating(call.Name):
+				reason := "Read-only mode blocked " + security.Redact(call.Name) + ". " + p.writeHint()
 				if report, ok := reporter.(blockedReporter); ok {
-					report.ToolBlocked("Read-only mode blocked " + security.Redact(call.Name) + ". Use /impl between turns for edits or commands.")
+					report.ToolBlocked(reason)
 				}
-				results[i] = &types.ToolResult{LLMResult: "[READ-ONLY MODE] Cannot execute tool '" + call.Name + "'. Switch to Agent mode to make changes or execute project code."}
+				results[i] = &types.ToolResult{Failed: true, LLMResult: "[READ-ONLY MODE] " + reason}
 			default:
 				prepared, err := tools.PrepareCommand(toolCtx, call.Name, call.Arguments)
 				if err != nil {
@@ -678,6 +681,7 @@ type Status struct {
 	Model        string
 	Effort       string
 	Mode         types.AgentMode
+	ReadOnly     bool // explicit thread permission, independent of Plan
 	MessageCount int
 	// TotalTokens is the context size: the last request's real input tokens
 	// when the provider reported usage, otherwise a len/4 estimate.
@@ -703,6 +707,7 @@ func (p *Processor) GetStatus() Status {
 	p.mu.Lock()
 	usage := p.lastUsage
 	total := p.totalUsage
+	mode, readOnly := p.mode, p.readOnly
 	p.mu.Unlock()
 	model := p.cfg.LLM.Model + " (not connected)"
 	if p.provider != nil {
@@ -711,7 +716,8 @@ func (p *Processor) GetStatus() Status {
 	s := Status{
 		Model:        model,
 		Effort:       p.cfg.LLM.ReasoningEffort,
-		Mode:         p.getMode(),
+		Mode:         mode,
+		ReadOnly:     readOnly,
 		MessageCount: count,
 		TotalTokens:  tokens,
 		MaxTokens:    p.contextWindow(),
@@ -754,25 +760,45 @@ func (p *Processor) contextWindow() int {
 	return 0
 }
 
-func (p *Processor) getMode() types.AgentMode {
+// Mode returns the effective tool policy. Keep "ask" for read-only Agent
+// sessions so older clients also enforce the restriction on resume.
+func (p *Processor) Mode() types.AgentMode {
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	if p.readOnly && p.mode == types.ModeAgent {
+		return types.ModeAsk
+	}
 	return p.mode
 }
 
-// Mode returns the current mode.
-func (p *Processor) Mode() types.AgentMode { return p.getMode() }
-
-// SetMode changes the operating mode.
-func (p *Processor) SetMode(mode types.AgentMode) {
+// ReadOnly reports the explicit permission. Plan also blocks writes on its own.
+func (p *Processor) ReadOnly() bool {
 	p.mu.Lock()
-	if p.mode != mode {
+	defer p.mu.Unlock()
+	return p.readOnly
+}
+
+// SetMode changes the workflow between turns. Only an explicit permission
+// change can remove a thread's read-only restriction.
+func (p *Processor) SetMode(mode types.AgentMode) {
+	if mode.Valid() {
+		p.setAccess(mode, p.ReadOnly() || mode == types.ModeAsk)
+	}
+}
+
+func (p *Processor) SetReadOnly(on bool) {
+	p.setAccess(p.Mode().Workflow(), on)
+}
+
+func (p *Processor) setAccess(mode types.AgentMode, readOnly bool) {
+	p.mu.Lock()
+	if p.mode != mode.Workflow() || p.readOnly != readOnly {
 		p.testGrants = nil
 		p.checks = checkOptions{}
 	}
-	p.mode = mode
+	p.mode, p.readOnly = mode.Workflow(), readOnly
 	p.mu.Unlock()
-	p.ctxMgr.setMode(mode)
+	p.ctxMgr.setMode(p.Mode())
 }
 
 // ConfigureLLM rebuilds the provider from new LLM settings (after /connect).
@@ -931,7 +957,7 @@ func (p *Processor) Connected() bool { return p.provider != nil }
 // Snapshot returns copies of the serializable session state.
 func (p *Processor) Snapshot() (messages []llm.Message, summary string, pinned []string, mode types.AgentMode, count int) {
 	messages, summary, pinned = p.ctxMgr.sessionState()
-	return messages, summary, pinned, p.getMode(), len(messages)
+	return messages, summary, pinned, p.Mode(), len(messages)
 }
 
 // Restore loads persisted session state.
@@ -955,7 +981,7 @@ func (p *Processor) Restore(messages []llm.Message, summary string, pinned []str
 	// Guard against sessions persisted mid-turn with unanswered tool calls.
 	p.ctxMgr.closeOpenToolCalls("[Session restored before this tool ran]")
 	if mode.Valid() {
-		p.SetMode(mode)
+		p.setAccess(mode, mode == types.ModeAsk)
 	}
 }
 

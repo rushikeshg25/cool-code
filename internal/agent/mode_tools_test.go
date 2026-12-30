@@ -2,6 +2,8 @@ package agent
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -13,20 +15,97 @@ import (
 func TestModeChangesNextToolCatalog(t *testing.T) {
 	provider := &fakeProvider{}
 	p := newTestProcessor(t, t.TempDir(), provider, types.ModeAgent)
-	for _, mode := range []types.AgentMode{types.ModeAgent, types.ModeAsk, types.ModePlan, types.ModeAgent} {
+	for _, tc := range []struct {
+		mode           types.AgentMode
+		lock, writable bool
+	}{
+		{types.ModeAgent, false, true},
+		{types.ModeAsk, true, false},
+		{types.ModePlan, true, false},
+		{types.ModeAgent, true, false},
+		{types.ModeAgent, false, true},
+		{types.ModePlan, false, false},
+	} {
+		mode := tc.mode
 		p.SetMode(mode)
+		if !tc.lock {
+			p.SetReadOnly(false)
+		}
+		if status := p.GetStatus(); status.Mode != mode.Workflow() || status.ReadOnly != tc.lock {
+			t.Fatalf("wrong status after %+v: %+v", tc, status)
+		}
 		if _, err := p.ProcessQuery(context.Background(), "hello", nil); err != nil {
 			t.Fatal(err)
 		}
 		got := map[string]bool{}
 		for _, d := range provider.lastReq.Tools {
 			got[d.Name] = true
-			if mode != types.ModeAgent && tools.IsMutating(d.Name) {
+			if !tc.writable && tools.IsMutating(d.Name) {
 				t.Fatalf("%s advertised %s", mode, d.Name)
 			}
 		}
-		if !got["read_file"] || !got[updateTaskListTool] || got["shell_command"] != (mode == types.ModeAgent) {
+		if !got["read_file"] || !got[updateTaskListTool] || got["shell_command"] != tc.writable {
 			t.Fatalf("unexpected tools for %s", mode)
+		}
+	}
+}
+
+func TestReadOnlyBlocksUnadvertisedActionsEvenWithYOLO(t *testing.T) {
+	root := t.TempDir()
+	target := filepath.Join(root, "forbidden")
+	f := &fakeProvider{responses: []llm.Message{{Role: llm.RoleAssistant, ToolCalls: []llm.ToolCall{
+		toolCall("write", "new_file", map[string]any{"filePath": target, "content": "blocked"}),
+		toolCall("command", "shell_command", map[string]any{"command": "touch command-ran"}),
+		toolCall("test", "run_tests", map[string]any{"command": "touch test-ran"}),
+		toolCall("browser", "browser", map[string]any{"action": "snapshot"}),
+	}}}}
+	p := newTestProcessor(t, root, f, types.ModeAgent)
+	p.SetYOLO(true)
+	p.Checks("verify touch verify-ran")
+	p.ToolMenu("compact")
+	p.Permissions([]string{"read-only", "on"})
+	if p.checks != (checkOptions{}) || !strings.Contains(p.EditCheckpoint("restore"), "Read only") {
+		t.Fatal("read-only setting retained checks or allowed file restoration")
+	}
+	if got := p.Permissions([]string{"read-only", "typo"}); !strings.Contains(got, "Usage") || !p.ReadOnly() {
+		t.Fatal("malformed permission changed the lock")
+	}
+	p.SetMode(types.ModePlan)
+	p.SetMode(types.ModeAgent)
+	rep := &blockCapture{}
+	if _, err := p.ProcessQuery(t.Context(), "Please change this project", rep); err != nil {
+		t.Fatal(err)
+	}
+	if len(rep.tools) != 0 || !strings.Contains(rep.reason, "Permissions") {
+		t.Fatalf("unexpected executions or reason: %v, %q", rep.tools, rep.reason)
+	}
+	blocked := 0
+	for _, m := range f.lastReq.Messages {
+		if m.Role == llm.RoleTool && m.Failed && strings.Contains(m.Text, "[READ-ONLY MODE]") {
+			blocked++
+		}
+	}
+	if blocked != 4 {
+		t.Fatalf("expected a refusal for each call, got %d", blocked)
+	}
+	for _, name := range []string{"forbidden", "command-ran", "test-ran", "verify-ran"} {
+		if _, err := os.Stat(filepath.Join(root, name)); !os.IsNotExist(err) {
+			t.Fatalf("unexpected side effect %s: %v", name, err)
+		}
+	}
+}
+
+func TestAgentUsesOneRequestToExplainOrPlan(t *testing.T) {
+	for _, question := range []string{"How does the test work?", "Just plan the bug fix"} {
+		f := &fakeProvider{}
+		p := newTestProcessor(t, t.TempDir(), f, types.ModeAgent)
+		if _, err := p.ProcessQuery(t.Context(), question, nil); err != nil {
+			t.Fatal(err)
+		}
+		if f.calls != 1 || !strings.Contains(f.lastReq.System, "Answer questions directly") ||
+			!strings.Contains(f.lastReq.System, "Wait for approval to implement") ||
+			!strings.Contains(f.lastReq.System, "implement the requested work and verify it") {
+			t.Fatal("missing intent guidance or unexpected routing request")
 		}
 	}
 }

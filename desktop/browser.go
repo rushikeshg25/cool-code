@@ -46,7 +46,7 @@ func (w *browserPanel) receive(e event) {
 
 func (s *screen) browserSummary() string {
 	switch {
-	case s.browserRule == "deny":
+	case s.browserRule == "deny" || s.info.status.ReadOnly:
 		return "Blocked by this thread’s permissions"
 	case s.statusMode() != "agent":
 		return "Switch to Agent mode to browse"
@@ -128,9 +128,11 @@ func (s *screen) browserView(g C, parent string) D {
 	} else if s.browserActive {
 		head = append(head, rigid(button("close", "End session", icons.NavigationClose)))
 	}
-	if s.statusMode() != "agent" || s.browserRule == "deny" {
+	if s.statusMode() != "agent" || s.browserRule == "deny" || s.info.status.ReadOnly {
 		items := []layout.FlexChild{rigid(s.caption(s.browserSummary()+".", s.muted))}
-		if s.browserRule != "deny" {
+		if s.info.status.ReadOnly || s.browserRule == "deny" {
+			items = append(items, gap(10), rigid(s.button("browser-permissions", "Permissions", icons.ActionVerifiedUser, true, s.idle(func() { s.openPanel("Permissions") }))))
+		} else {
 			items = append(items, gap(10), rigid(s.button("browser-mode", "Choose mode", icons.EditorModeEdit, true, s.idle(func() { s.openPanel("Mode") }))))
 		}
 		return pad(14, 9, col(rigid(row(head...)), flex(center(col(items...)))))(g)

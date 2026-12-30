@@ -117,6 +117,10 @@ func TestBrowserGates(t *testing.T) {
 		}
 	}
 	p.SetMode(types.ModeAgent)
+	if w.run(t.Context(), nav, b) == nil || prompts != 0 || p.BrowserActive() {
+		t.Fatal("switching back to Agent bypassed Read only")
+	}
+	p.SetReadOnly(false)
 	p.Permissions([]string{"deny", "browser"})
 	if w.run(t.Context(), nav, b) == nil || prompts != 0 || p.BrowserActive() {
 		t.Fatal("deny ignored")

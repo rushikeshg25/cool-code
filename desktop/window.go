@@ -295,8 +295,8 @@ func (s *screen) composer(g C) D {
 	if len(s.messages) > 0 {
 		hint = "Ask a follow-up…"
 	}
-	if mode == "agent" {
-		hint = "Describe a change…"
+	if mode == "agent" && !s.info.status.ReadOnly {
+		hint = "Ask a question or describe a change…"
 	} else if mode == "plan" {
 		hint = "Describe what to plan…"
 	}
@@ -341,10 +341,7 @@ func (s *screen) composer(g C) D {
 			ed.Color = s.fg
 			return ed.Layout(g)
 		})), gap(6), rigid(row(controls...)))))
-	label := "Read only"
-	if mode == "agent" {
-		label = s.policy()
-	}
+	label := s.accessLabel()
 	if s.busy() {
 		label = s.status
 	}
@@ -380,9 +377,15 @@ func (s *screen) composer(g C) D {
 }
 func (s *screen) statusMode() string {
 	if s.info.status.Mode.Valid() {
-		return string(s.info.status.Mode)
+		return string(s.info.status.Mode.Workflow())
 	}
-	return "ask"
+	return "agent"
+}
+func (s *screen) accessLabel() string {
+	if s.statusMode() == "plan" || s.info.status.ReadOnly {
+		return "Read only"
+	}
+	return s.policy()
 }
 func (s *screen) policy() string {
 	if s.actions && s.edits {

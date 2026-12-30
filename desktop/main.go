@@ -380,7 +380,7 @@ func (s *screen) receive(e event) {
 		if s.active.id != e.state.active.id {
 			s.web = browserPanel{}
 			s.exploreTask = widget.Editor{}
-		} else if !e.state.browserActive || e.state.browserRule == "deny" || string(e.state.status.Mode) != "agent" {
+		} else if !e.state.browserActive || e.state.browserRule == "deny" || e.state.status.ReadOnly || string(e.state.status.Mode) != "agent" {
 			s.web.clearPreview()
 		}
 		s.agents, s.childStops = "", nil
@@ -412,7 +412,9 @@ func (s *screen) receive(e event) {
 		}
 	default:
 		if e.kind == "Workspace" && s.formAction == "permissions" {
-			s.rulesText = e.text
+			if s.rulesText != "" || !strings.HasPrefix(s.current.value, "read-only ") {
+				s.rulesText = e.text
+			}
 			s.panelList.ScrollTo(0)
 			return
 		}

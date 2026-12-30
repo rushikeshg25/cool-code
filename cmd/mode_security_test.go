@@ -25,10 +25,19 @@ func TestStartupAndResumeHonorExplicitMode(t *testing.T) {
 				if p.Mode() != mode {
 					t.Fatalf("startup mode %s", p.Mode())
 				}
-				restoreConversation(p, &session.Data{Mode: string(saved)}, requested, mode)
+				if err := restoreConversation(p, &session.Data{Mode: string(saved)}, requested, mode); err != nil {
+					t.Fatal(err)
+				}
 				want := saved
 				if requested != "" {
 					want = mode
+				}
+				locked := saved == types.ModeAsk || requested == "ask"
+				if status := p.GetStatus(); status.Mode != want.Workflow() || status.ReadOnly != locked {
+					t.Fatalf("startup workflow %s, read only %v", status.Mode, status.ReadOnly)
+				}
+				if locked && want == types.ModeAgent {
+					want = types.ModeAsk
 				}
 				if p.Mode() != want {
 					t.Fatalf("mode %s, want %s", p.Mode(), want)

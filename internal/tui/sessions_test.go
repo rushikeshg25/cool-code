@@ -59,7 +59,7 @@ func TestSessionPickerFiltersRedactedPreviewsAndResumesMatch(t *testing.T) {
 	saveTestChat(t, t.TempDir(), 3, llm.Message{Role: llm.RoleUser, Text: "Fix parser 42 elsewhere"})
 	m = typeLine(t, m, "/sessions fix PARSER")
 	view := ansi.Strip(m.renderInputRegion())
-	for _, want := range []string{"Fix Parser 42", "[REDACTED]", "ask", "3 messages", target[:8]} {
+	for _, want := range []string{"Fix Parser 42", "[REDACTED]", "agent · read only", "3 messages", target[:8]} {
 		if !strings.Contains(view, want) {
 			t.Fatalf("missing %q:\n%s", want, view)
 		}

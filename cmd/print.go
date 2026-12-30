@@ -69,6 +69,10 @@ func runPrint(flags rootFlags, args []string) error {
 		}
 	}()
 
+	if flags.readOnly {
+		proc.SetReadOnly(true)
+	}
+
 	// There is no one to answer a prompt in this mode. Without
 	// --allow-dangerous a confirmation is a refusal, which is the safe
 	// default: a scripted run must not silently approve a shell command.
@@ -93,6 +97,7 @@ func runPrint(flags rootFlags, args []string) error {
 		out := map[string]any{
 			"result":       final,
 			"mode":         string(mode),
+			"read_only":    status.ReadOnly || status.Mode == types.ModePlan,
 			"model":        status.Model,
 			"messages":     status.MessageCount,
 			"tools":        rep.tools,

@@ -47,8 +47,11 @@ func testModeAndEffortRequests(t *testing.T, provider string) {
 		t.Fatal(err)
 	}
 	for _, tc := range []struct{ cmd, mode, level string }{
-		{"/ask", "ASK", "low"}, {"/plan", "PLAN", "high"}, {"/impl", "AGENT", "minimal"},
-		{"/ask", "ASK", "medium"}, {"/plan", "PLAN", "xhigh"}, {"/impl", "AGENT", "default"},
+		{"/agent", "AGENT", "high"},
+		{"/ask", "READ-ONLY", "low"}, {"/plan", "PLAN", "high"}, {"/impl", "READ-ONLY", "minimal"},
+		{"/permissions read-only off", "AGENT", "minimal"},
+		{"/permissions read-only on", "READ-ONLY", "medium"}, {"/plan", "PLAN", "xhigh"},
+		{"/permissions read-only off", "PLAN", "medium"}, {"/impl", "AGENT", "default"},
 	} {
 		m = typeLine(t, m, tc.cmd)
 		m = typeLine(t, m, "/effort "+tc.level)

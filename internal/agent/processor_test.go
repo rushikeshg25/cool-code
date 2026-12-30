@@ -92,7 +92,8 @@ func newTestProcessor(t *testing.T, root string, provider llm.Provider, mode typ
 		ctxMgr:         cm,
 		toolCtx:        tools.Context{RootDir: root, Config: cfg, GitIgnore: checker},
 		allowDangerous: true,
-		mode:           mode,
+		mode:           mode.Workflow(),
+		readOnly:       mode == types.ModeAsk,
 	}
 	p.buildToolDefs()
 	return p

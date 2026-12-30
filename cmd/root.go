@@ -34,6 +34,7 @@ type rootFlags struct {
 	printJSON      bool
 	verbose        bool
 	mode           string
+	readOnly       bool
 }
 
 // Execute runs the root command.
@@ -68,7 +69,8 @@ func Execute() {
 	root.Flags().BoolVarP(&flags.print, "print", "p", false, "Run one turn without the TUI and print the result")
 	root.Flags().BoolVar(&flags.printJSON, "json", false, "Like --print, but emit a JSON object")
 	root.Flags().BoolVarP(&flags.verbose, "verbose", "v", false, "With --print, report tool activity on stderr")
-	root.Flags().StringVar(&flags.mode, "mode", "", "Starting mode: plan, agent, or ask")
+	root.Flags().StringVar(&flags.mode, "mode", "", "Starting mode: agent (default) or plan")
+	root.Flags().BoolVar(&flags.readOnly, "read-only", false, "Block edits and commands in this thread, including in Agent")
 
 	root.SetVersionTemplate("cool-code v{{.Version}}\n")
 	root.AddCommand(configCmd(), scanCmd(), skillCmd(), taskCmd(), modelsCmd())
@@ -162,6 +164,10 @@ func runInteractive(flags rootFlags) error {
 		notices = append(notices, fmt.Sprintf("Resumed session %s (%d messages).", short, restoreFrom.MessageCount))
 	}
 
+	if flags.readOnly {
+		proc.SetReadOnly(true)
+	}
+
 	// Empty chats show setup in the start screen. Keep the diagnostic when
 	// notices or a restored transcript occupy that space.
 	if !proc.Connected() && len(notices) > 0 {
@@ -235,7 +241,7 @@ func startingMode(requested string) (types.AgentMode, error) {
 	}
 	mode, ok := parseMode(requested)
 	if !ok {
-		return "", fmt.Errorf("invalid mode %q (use plan, agent, or ask)", requested)
+		return "", fmt.Errorf("invalid mode %q (use agent or plan)", requested)
 	}
 	return mode, nil
 }
@@ -244,7 +250,7 @@ func restoreConversation(proc *agent.Processor, saved *session.Data, requested s
 	if err := app.Restore(proc, saved); err != nil {
 		return err
 	}
-	// An explicit operator choice overrides persisted session authority.
+	// A workflow override must not remove a saved read-only permission.
 	if requested != "" {
 		proc.SetMode(mode)
 	}

@@ -180,7 +180,7 @@ func (p *Processor) testGuidance(messages []llm.Message) string {
 		if messages[i].Role == llm.RoleUser {
 			q := strings.ToLower(messages[i].Text)
 			if strings.Contains(q, "fix") || strings.Contains(q, "regression") || strings.Contains(q, "bug") || strings.Contains(q, "test") {
-				guidance = "\n\n" + edgeCases(q)
+				guidance = "\n\nFor implementation requests only: " + edgeCases(q)
 			}
 			break
 		}

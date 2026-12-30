@@ -20,6 +20,7 @@ type Data struct {
 	Cwd          string          `json:"cwd"`
 	UpdatedAt    string          `json:"updatedAt"`
 	Mode         string          `json:"mode"`
+	ReadOnly     bool            `json:"readOnly,omitempty"`
 	Messages     json.RawMessage `json:"messages"`
 	Summary      string          `json:"summary"`
 	PinnedFiles  []string        `json:"pinnedFiles"`

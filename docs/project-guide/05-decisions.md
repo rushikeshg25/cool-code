@@ -20,7 +20,7 @@ These choices describe the inspected implementation. Explicit comments support s
 
 ## Enforce capabilities at execution, and use canonical paths for I/O
 
-- **What:** Plan/Ask block mutating tools in the processor; read-only workers dispatch through `RunReadOnly`, which rejects unknown or unauthorized tools. File tools receive a resolved allowed path, rather than validating one spelling and opening another. `.git`, `.coolcode` and `.coolcode.json` are protected against tool writes.
+- **What:** Plan and Read only block mutating tools in the processor. Read-only workers dispatch through `RunReadOnly`, which rejects unknown or unauthorized tools. File tools receive a resolved allowed path, rather than validating one spelling and opening another. `.git`, `.coolcode` and `.coolcode.json` are protected against tool writes.
 - **Evidence:** [mode gate](../../internal/agent/processor.go#L231), [read-only dispatch](../../internal/tools/registry.go#L65), [canonical read contract](../../internal/tools/safety.go#L68), [protected writes](../../internal/tools/safety.go#L87).
 - **Why, apparently:** Explicit comments distinguish actual execution permissions from tool definitions advertised to the model, and describe symlink/path alias escapes and persistent code execution through Git configuration.
 - **Tradeoff:** Adding a tool requires updating its permission metadata and using the proper resolver; legitimate edits to protected operational files need an action outside the agent file tools.
