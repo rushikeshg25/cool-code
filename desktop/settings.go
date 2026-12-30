@@ -4,7 +4,6 @@ import (
 	"errors"
 	"io/fs"
 	"path/filepath"
-	"strconv"
 	"strings"
 
 	"gioui.org/layout"
@@ -56,17 +55,6 @@ func (s *screen) back() {
 		}
 		return
 	}
-	if s.panel == "Connection" && len(s.catalog.Models) > 0 {
-		s.catalog = llm.ModelCatalog{}
-		s.pageSearch.SetText("")
-		s.pageIndex = 0
-		s.focusModel()
-		return
-	}
-	if s.formAction == "catalog" {
-		s.stop()
-		return
-	}
 	parents := s.parents
 	s.show(s.parentPanel())
 	if n := len(parents); n > 0 {
@@ -90,35 +78,28 @@ func (s *screen) startForm(r request) {
 	s.start(r)
 }
 
-// The provider grid can occupy the whole viewport at high zoom. Reveal
-// the model field before giving it keyboard focus.
-func (s *screen) focusModel() {
-	s.panelList.ScrollTo(s.modelRow)
-	s.focus = &s.modelID
-}
-
 func (s *screen) selectProvider(name string) {
-	s.focusModel()
-	if s.selectedProvider == name {
-		return
+	if s.selectedProvider != name {
+		s.selectedProvider = name
+		s.pageError = ""
+		s.secret = widget.Editor{Mask: '•', SingleLine: true}
 	}
-	s.selectedProvider = name
-	s.pageError = ""
-	s.modelID.SetText("")
-	if name == s.provider {
-		s.modelID.SetText(s.model)
+	s.focus = nil
+	if name != s.provider || !s.customConnection {
+		s.panelList.ScrollTo(s.credentialRow)
+		s.focus = &s.secret
 	}
-	s.secret = widget.Editor{Mask: '•', SingleLine: true}
 }
 
-func (s *screen) applyModel() {
-	model := strings.TrimSpace(s.modelID.Text())
-	if model == "" {
-		s.pageError = "Enter a model ID or choose Find models."
-		s.focusModel()
-		return
+func (s *screen) saveConnection() {
+	r := request{action: "connect", provider: s.selectedProvider, key: strings.TrimSpace(s.secret.Text())}
+	if s.connected && s.selectedProvider == s.provider {
+		if r.key == "" {
+			return
+		}
+		r.action, r.value = "model", s.model
 	}
-	s.startForm(request{action: "model", value: model, provider: s.selectedProvider, key: strings.TrimSpace(s.secret.Text())})
+	s.startForm(r)
 	s.secret = widget.Editor{Mask: '•', SingleLine: true}
 }
 
@@ -248,75 +229,36 @@ func (s *screen) connectionRows(g C) ([]W, W) {
 		}
 		rows = append(rows, row(group...))
 	}
-	s.modelRow = len(rows)
-	find := func() {
-		if s.secret.Len() > 0 {
-			s.pageError = "Find models uses existing credentials. Apply a model to save the new key first."
-			return
-		}
-		s.startForm(request{action: "catalog", provider: s.selectedProvider})
-	}
-	rows = append(rows,
-		row(flex(s.section("Model ID")), rigid(s.button("models", "Find models", icons.ActionSearch, false, s.idle(find)))),
-		s.formEdit(&s.modelID, "Enter the provider’s model ID"))
+	active := s.connected && s.selectedProvider == s.provider
+	s.credentialRow = len(rows)
 	if s.customConnection && s.selectedProvider == s.provider {
 		rows = append(rows, s.section("Credentials"), pad(9, 3, s.caption("This connection uses your configured endpoint or environment. Manage its key there.", s.muted)))
 	} else {
 		rows = append(rows, s.section("API key"), s.formEdit(&s.secret, "Leave blank to use existing credentials"),
 			pad(9, 3, s.caption("Entering a key replaces the saved key for "+providerLabel(s.selectedProvider)+" in the CLI credential store.", s.muted)))
 	}
-	label := "Apply model"
-	if s.secret.Len() > 0 {
-		label = "Save key and apply"
+	label := "Choose model"
+	if strings.TrimSpace(s.secret.Text()) != "" {
+		label = "Save key and continue"
 	}
-	if s.formAction == "catalog" {
-		label = "Finding models…"
-	} else if s.formAction == "model" {
-		label = "Applying…"
-	}
-	status := "No provider configured"
-	if s.connected {
-		status = "Current   ·   " + providerLabel(s.provider) + "   /   " + s.model
-	}
-	if g.Constraints.Max.X < g.Dp(470) {
-		status = ""
-	}
-	return rows, row(flex(s.label(status, 12, s.muted, false)), gap(8), rigid(s.primary("apply", label, nil, s.idle(s.applyModel))))
-}
-
-func (s *screen) modelResults() []llm.ModelInfo {
-	q := strings.ToLower(strings.TrimSpace(s.pageSearch.Text()))
-	if q == "" {
-		return s.catalog.Models
-	}
-	var matches []llm.ModelInfo
-	for _, m := range s.catalog.Models {
-		if strings.Contains(strings.ToLower(m.ID+" "+m.Name), q) {
-			matches = append(matches, m)
+	save := s.idle(s.saveConnection)
+	if active {
+		if s.customConnection {
+			return rows, nil
+		}
+		label = "Save key"
+		if strings.TrimSpace(s.secret.Text()) == "" {
+			save = nil
 		}
 	}
-	return matches
-}
-
-func (s *screen) pickModel(m llm.ModelInfo) {
-	s.modelID.SetText(m.ID)
-	s.modelID.SetCaret(s.modelID.Len(), s.modelID.Len())
-	s.back()
-}
-
-func (s *screen) modelList() W {
-	models := s.modelResults()
-	if len(models) == 0 {
-		return pad(8, 8, s.caption("No matching models.", s.muted))
+	if s.formAction == "connect" || s.formAction == "model" {
+		label = "Connecting…"
 	}
-	return s.list(&s.panelList, len(models), func(g C, i int) D {
-		m := models[i]
-		label := m.Name
-		if label == m.ID {
-			label = ""
-		}
-		return s.option("result-"+strconv.Itoa(i), m.ID, label, nil, i == s.pageIndex, func() { s.pickModel(m) })(g)
-	})
+	action := row(space(), rigid(s.primary("apply", label, nil, save)))
+	if g.Constraints.Max.Y < g.Dp(360) {
+		return rows, action
+	}
+	return append(rows, pad(0, 5, action)), nil
 }
 
 func (s *screen) permissionAction(action string) func() {

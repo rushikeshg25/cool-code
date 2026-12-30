@@ -1,0 +1,157 @@
+package main
+
+import (
+	"fmt"
+	"image"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+
+	"gioui.org/io/key"
+	"github.com/rushikeshg25/cool-code/internal/config"
+	"github.com/rushikeshg25/cool-code/internal/llm"
+)
+
+func TestChatDefaultOnlyAffectsNewThreads(t *testing.T) {
+	w, b := testWorkspace(t)
+	s, press := keyboard(t)
+	s.info = w.info()
+	s.show("Chat")
+	press(key.NameF10, 0)
+	s.buttons["default-effort"].Click()
+	press(key.NameF10, 0)
+	s.buttons["default-high"].Click()
+	press(key.NameF10, 0)
+	if s.effort != "" || w.info().effort != "" || s.busy() {
+		t.Fatal("preference changed current chat")
+	}
+	if err := w.run(t.Context(), request{action: "open"}, b); err != nil || w.info().effort != "high" {
+		t.Fatal("new chat did not get the saved preference", err)
+	}
+	if err := w.save(); err != nil {
+		t.Fatal(err)
+	}
+	saved := w.active.id
+	s.setChat(chatOptions{DefaultEffort: "low"})
+	for range 2 {
+		if err := w.run(t.Context(), request{action: "open"}, b); err != nil || w.info().effort != "low" {
+			t.Fatal("second default not applied", err)
+		}
+		if err := w.save(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := w.open(saved); err != nil || w.info().effort != "high" {
+		t.Fatal("lost original effort on eviction", err)
+	}
+	for _, tc := range []struct{ provider, value, want string }{
+		{fixtureProvider, "", "medium"}, {fixtureProvider, "invalid", "medium"}, {fixtureProvider, "default", ""}, {"google", "high", "medium"}, {"anthropic", "high", "medium"},
+	} {
+		cfg := config.LLM{Provider: tc.provider, ReasoningEffort: "medium"}
+		applyDefaultEffort(&cfg, tc.value)
+		if cfg.ReasoningEffort != tc.want {
+			t.Errorf("preference %+v got %q", tc, cfg.ReasoningEffort)
+		}
+	}
+}
+
+func TestChatFastTierAndProviderSwitch(t *testing.T) {
+	w, b := testWorkspace(t)
+	srv := httptest.NewServer(http.HandlerFunc(func(out http.ResponseWriter, r *http.Request) {
+		if r.Method != "GET" || r.URL.Path != "/v1/models" {
+			t.Error("unexpected inference")
+			http.Error(out, "bad request", 400)
+			return
+		}
+		fmt.Fprint(out, `{"data":[{"id":"gpt-5","supported_service_tiers":["default","priority"]},{"id":"gpt-x","service_tiers":["fast"]},{"id":"gpt-other","service_tiers":{"unexpected":true}}]}`)
+	}))
+	defer srv.Close()
+	t.Setenv("COOLCODE_API_BASE_URL", srv.URL+"/v1")
+	if w.info().canFast || w.run(t.Context(), request{action: "fast"}, b) == nil {
+		t.Fatal("enabled without a known capability")
+	}
+	run := func(r request) {
+		t.Helper()
+		if err := w.run(t.Context(), r, b); err != nil {
+			t.Fatal(err)
+		}
+	}
+	run(request{action: "catalog", provider: fixtureProvider})
+	if !w.info().canFast || w.info().fast {
+		t.Fatal("discovery should expose the toggle but leave it off")
+	}
+	run(request{action: "fast"})
+	run(request{action: "effort", value: "high"})
+	if cfg := w.active.proc.LLMConfig(); cfg.ServiceTier != "priority" || cfg.ReasoningEffort != "high" {
+		t.Fatal("effort changed the selected service tier")
+	}
+	run(request{action: "fast"})
+	if w.info().fast {
+		t.Fatal("toggle did not clear tier")
+	}
+	run(request{action: "model", provider: fixtureProvider, value: "gpt-x"})
+	run(request{action: "fast"})
+	if w.active.proc.LLMConfig().ServiceTier != "fast" {
+		t.Fatal("wrong service tier")
+	}
+	run(request{action: "model", provider: fixtureProvider, value: "gpt-other"})
+	if state := w.info(); state.fast || state.canFast || state.effort != "high" {
+		t.Fatal("model switch leaked fast mode or lost effort")
+	}
+	if err := w.run(t.Context(), request{action: "model", provider: fixtureProvider, value: " "}, b); err == nil {
+		t.Fatal("blank model accepted")
+	}
+}
+
+func TestFirstConnectionUsesChatPicker(t *testing.T) {
+	w, b := testWorkspace(t)
+	s, press := keyboard(t)
+	s.info = w.info()
+	s.connected = false
+	s.editor.SetText("leave me here")
+	press("M", key.ModShortcut)
+	s.buttons["apply"].Click()
+	press(key.NameF10, 0)
+	if !s.busy() || s.current.action != "connect" {
+		t.Fatal("missing credential check")
+	}
+	j := <-s.jobs
+	if err := w.run(j.ctx, j.req, b); err != nil {
+		t.Fatal(err)
+	}
+	state := w.info()
+	state.connected = false
+	s.receive(event{kind: "done", state: &state})
+	if s.panel != "" || s.modelMenu == nil || s.current.action != "catalog" || s.current.provider != fixtureProvider {
+		t.Fatal("setup did not continue in chat")
+	}
+	<-s.jobs
+	s.receive(event{kind: "Error", failed: true, text: "catalog unavailable"})
+	s.receive(event{kind: "done", state: &state, failed: true})
+	press(key.NameF10, 0)
+	press(key.NameReturn, 0)
+	if s.busy() || s.pageError == "" || s.modelMenu == nil {
+		t.Fatal("blank model should not be applied")
+	}
+	s.modelMenu.search.SetText("private-model")
+	press(key.NameReturn, 0)
+	if !s.busy() || s.current.action != "model" || s.current.value != "private-model" || s.editor.Text() != "leave me here" {
+		t.Fatal("manual fallback lost model or draft")
+	}
+}
+
+func TestModelPopoverDoesNotDisturbSplit(t *testing.T) {
+	s, press := keyboardAtSize(t, image.Pt(1300, 800))
+	s.info = info{connected: true, provider: "google", model: "gemini", models: []llm.ModelInfo{{Provider: "google", ID: "gemini"}}}
+	s.editor.SetText("untouched")
+	s.show(launcher)
+	press(key.NameF10, 0)
+	press("M", key.ModShortcut)
+	if !s.split || s.modelMenu == nil || s.buttons["chat-reasoning"] != nil || s.buttons["chat-fast"] != nil {
+		t.Fatal("lost dock or showed unsupported controls")
+	}
+	press(key.NameEscape, 0)
+	if s.modelMenu != nil || s.panel != launcher || !s.split || s.editor.Text() != "untouched" {
+		t.Fatal("dismissal changed workspace")
+	}
+}

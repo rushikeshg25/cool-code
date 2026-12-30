@@ -60,6 +60,7 @@ func saveLocal[T any](name string, current, next T) error {
 const chatFile = "desktop-chat.json"
 
 type chatOptions struct {
+	DefaultEffort                                         string
 	FullView, DockFiles                                   bool
 	Plain, ModifiedEnter, OriginalSize, Steer, LastPrompt bool
 	ExpandedPreview                                       bool
@@ -103,11 +104,25 @@ func (s *screen) chatRows() []W {
 		files = "Side panel"
 	}
 	controls := []W{
+		s.setting("Default reasoning", "Applies to new chats. Configured follows project or CLI settings.", s.button("default-effort", defaultLabel(opts.DefaultEffort), icons.NavigationExpandMore, s.preferences.chooseDefault, func() {
+			s.preferences.chooseDefault = !s.preferences.chooseDefault
+		})),
+	}
+	if s.preferences.chooseDefault {
+		for _, level := range effortLevels {
+			controls = append(controls, s.option("default-"+level, defaultLabel(level), "", nil, opts.DefaultEffort == level, func() {
+				opts.DefaultEffort = level
+				s.setChat(opts)
+				s.preferences.chooseDefault = false
+			}))
+		}
+	}
+	controls = append(controls,
 		toggle("rich", "Rich text composer", "Preview Markdown as you type. The original text is sent.", &opts.Plain, true),
 		s.setting("Send shortcut", "Shift+Enter always inserts a line break.", s.choice("send-key", send, func() { opts.ModifiedEnter = !opts.ModifiedEnter; s.setChat(opts) })),
 		toggle("resize", "Resize image attachments", "Fit /image attachments within 2,000 pixels. Keep original dimensions when off. Maximum 10 MiB.", &opts.OriginalSize, true),
 		wide(s.button("chat-advanced", "Advanced", icons.ImageTune, s.chatAdvanced, func() { s.chatAdvanced = !s.chatAdvanced })),
-	}
+	)
 	if s.chatAdvanced {
 		controls = append(controls, toggle("preview-size", "Larger Markdown preview", "Show up to eight lines above the draft.", &opts.ExpandedPreview, false))
 	}

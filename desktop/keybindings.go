@@ -50,7 +50,7 @@ var bindable = []bindingSpec{
 	{"agent", "Inspect agent", "Shift+J", outside},
 	{"aside", "Side chat", "Alt+J", outside},
 	{"voice", "Dictation", "Shift+Space", outside},
-	{"model", "Model", "M", outside},
+	{"model", "Model and reasoning", "M", outside},
 	{"effort", "Reasoning effort", "Shift+E", outside},
 	{"permissions", "Permissions", "Shift+A", outside},
 	{"appearance", "Appearance", "Shift+T", outside},

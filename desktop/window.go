@@ -57,6 +57,9 @@ func (s *screen) layout(g C) D {
 }
 
 func (s *screen) shell(g C) D {
+	if s.modelMenu != nil {
+		s.modelBackdrop(g)
+	}
 	if s.bar.open || s.menu != nil {
 		s.filterBackdrop(g)
 	}
@@ -217,15 +220,6 @@ func (s *screen) picker(id, text string, fn func()) W {
 	}, false)
 }
 func (s *screen) composer(g C) D {
-	compact := g.Constraints.Max.X < g.Dp(390)
-	model := s.model
-	if !s.connected {
-		model = "Connect model"
-	}
-	effort := s.effort
-	if effort == "" {
-		effort = "Default"
-	}
 	send := s.submit
 	icon := icons.NavigationArrowUpward
 	hint := "Ask about the code or describe a change…  / for commands"
@@ -235,7 +229,7 @@ func (s *screen) composer(g C) D {
 	if len(s.messages) > 0 {
 		hint = "Ask a follow-up…"
 	}
-	if s.busy() {
+	if s.busy() && s.modelMenu == nil {
 		if s.current.action == "query" && !s.stopping {
 			hint = "Queue a follow-up…"
 			if s.chatOptions.Steer {
@@ -253,11 +247,8 @@ func (s *screen) composer(g C) D {
 		rigid(s.toolButton("commands", "Commands", icons.NavigationApps, s.goTo("Commands"))),
 		gap(6),
 		flex(func(g C) D {
-			return layout.E.Layout(g, s.picker("model", model, s.goTo("Connection")))
+			return layout.E.Layout(g, s.modelButton)
 		}),
-	}
-	if !compact && supportsEffort(s.info.provider) {
-		controls = append(controls, gap(4), rigid(s.picker("reason", effort, s.goTo("Effort"))))
 	}
 	if t := s.speech.task; t != nil && t.dictation && !s.busy() {
 		send = nil
@@ -317,7 +308,7 @@ func (s *screen) composerFooter(g C) D {
 		}), gap(5))
 	}
 	var policy W
-	if s.busy() {
+	if s.busy() && s.modelMenu == nil {
 		policy = pad(8, 7, row(rigid(s.icon(icons.AVPlaylistPlay, s.accentText, 15)), gap(8), rigid(s.label(s.status, 13, s.muted, false))))
 	} else {
 		policy = s.button("policy", s.policy(), icons.ActionVerifiedUser, false, s.goTo("Permissions"))

@@ -306,7 +306,7 @@ func (s *screen) sendButton(icon []byte, fn func()) W {
 		if fn == nil {
 			fill, text = s.tint, mix(s.muted, s.accentText, 45)
 		}
-		if s.busy() {
+		if s.busy() && s.modelMenu == nil {
 			fill, text = rgb(0xd83b43), rgb(0xffffff)
 		}
 		if bg.A != 0 {
