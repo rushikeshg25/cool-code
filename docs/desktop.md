@@ -168,7 +168,7 @@ Zoom is per window and works in menus, previews and the startup project picker. 
 | Insert a newline | Shift+Enter |
 | Decline a prompt, close search or a panel, or stop the turn | Esc |
 | Stop the current turn directly | Ctrl+. |
-| Find in loaded messages, files, preview, status or diff | Ctrl+F, then Enter or Shift+Enter for next or previous |
+| Search loaded messages, or the open file list, preview, status, diff or browser snapshot | Ctrl+F, then Enter or Shift+Enter for next or previous |
 | Search saved threads by title or ID | Ctrl+K or `/sessions`, then ↑ / ↓ and Enter |
 | Switch to a saved thread in list order | Ctrl+1 through Ctrl+9, including filtered results |
 | Next or previous saved thread | Ctrl+Tab or Ctrl+Shift+Tab |
@@ -197,7 +197,7 @@ Zoom is per window and works in menus, previews and the startup project picker. 
 | Apply or save a theme in the picker | Ctrl+S |
 | Switch between Dark and Light | **Settings → General → Use Light** or **Use Dark** |
 
-Find counts matching messages or lines. Load earlier messages to include them. With a file or diff open, Find searches that panel. Escape closes Find first.
+Find counts matching messages or lines. Load earlier messages to include them. With files, changes or a browser snapshot open, Find searches that panel. Beside other tools, it searches chat. Press **Ctrl+L** first if the terminal has focus. **Esc** closes Find first.
 
 During a turn, you can still zoom, check activity, find text, steer the turn or queue a message. Thread switching and configuration shortcuts are disabled until the turn finishes. A pending approval takes priority. Ctrl+Enter cannot grant permission. Escape declines the request and Ctrl+. stops the turn.
 

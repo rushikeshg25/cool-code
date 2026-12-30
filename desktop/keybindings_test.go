@@ -1,10 +1,36 @@
 package main
 
 import (
+	"image"
 	"testing"
 
+	"gioui.org/io/input"
 	"gioui.org/io/key"
 )
+
+func TestCompactKeybindingSearch(t *testing.T) {
+	var router input.Router
+	s, press := keyboardRouter(t, image.Pt(600, 520), 2, &router)
+	s.zoom = 100
+	press(key.NameF1, 0)
+	var add, search bool
+	for _, node := range router.AppendSemantics(nil) {
+		switch node.Desc.Label {
+		case "Add":
+			add = true
+		case "Search":
+			search = node.Desc.Bounds.Intersect(image.Rect(0, 0, 600, 520)).Dx() >= 100
+		}
+	}
+	if !add || !search {
+		t.Errorf("no room for compact search and add controls: add=%v search=%v", add, search)
+	}
+	router.Queue(key.EditEvent{Text: "reasoning"})
+	press(key.NameF10, 0)
+	if s.pageSearch.Text() != "reasoning" || s.buttons["bind-model"] == nil {
+		t.Fatal("search did not filter the visible bindings")
+	}
+}
 
 func TestRecordProjectKeybindingAndConflicts(t *testing.T) {
 	home := t.TempDir()

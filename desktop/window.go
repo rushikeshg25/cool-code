@@ -179,7 +179,7 @@ func (s *screen) conversation(g C) D {
 			}
 			i--
 		}
-		if s.panel == "" && s.find.selected(i) {
+		if s.find.chat && s.find.selected(i) {
 			return wide(surface(s.tint, s.border, 6, func(g C) D { return s.message(g, i) }))(g)
 		}
 		return s.message(g, i)

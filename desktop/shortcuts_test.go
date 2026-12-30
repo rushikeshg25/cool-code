@@ -286,6 +286,40 @@ func TestFindShortcuts(t *testing.T) {
 	}
 }
 
+func TestFindInSplitChat(t *testing.T) {
+	for _, panel := range []string{launcher, asidePanel, "Activity", "Browser"} {
+		t.Run(panel, func(t *testing.T) {
+			var router input.Router
+			s, press := keyboardRouter(t, image.Pt(1140, 760), 2, &router)
+			s.editor.SetText("unsent draft")
+			s.messages = []entry{{body: "first"}, {body: "message match"}}
+			s.lines = []string{"stale match"}
+			s.show(panel)
+			press(key.NameF10, 0)
+			press("L", key.ModShortcut)
+			press("F", key.ModShortcut)
+			if !s.split || !s.find.open || s.buttons["find-close"] == nil {
+				t.Fatal("no search field beside the open tool")
+			}
+			router.Queue(key.EditEvent{Text: "match"})
+			press(key.NameF10, 0)
+			if !s.find.selected(1) || len(s.find.matches) != 1 || s.editor.Text() != "unsent draft" {
+				t.Fatalf("wrong search target: matches=%v draft=%q", s.find.matches, s.editor.Text())
+			}
+			press(key.NameEscape, 0)
+			if s.find.open || s.panel != panel || !s.split || s.busy() {
+				t.Fatal("Escape should close only search")
+			}
+			press("F", key.ModShortcut)
+			s.buttons["dock-expand"].Click()
+			press(key.NameF10, 0)
+			if s.find.open || s.split {
+				t.Fatal("chat search stayed active behind a full-width tool")
+			}
+		})
+	}
+}
+
 func TestFindIgnoresHiddenAssistantLabel(t *testing.T) {
 	s, press := keyboard(t)
 	s.messages = []entry{
