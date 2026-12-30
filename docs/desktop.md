@@ -57,11 +57,11 @@ The desktop reads the CLI’s `~/.coolcode/settings.json`, `~/.coolcode/credenti
 
 A new thread starts with the current folder beside the Cool-Code terminal mark. Click the folder name to switch projects. On wider windows, **Files**, **Terminal** and **Changes** sit above the composer. During a conversation, use the toolbar or the right pane to open these tools. The sidebar groups the current folder’s threads under one project switcher. It shows draft and activity labels when relevant.
 
-Open **Settings** with **Ctrl+,** or the gear at the bottom of the sidebar. In **General**, open **Chat preferences**, **Providers** or **Permissions**. **Appearance** includes theme selection, a light or dark shortcut and zoom. **Desktop** lets you hide token usage for this window and browse shortcuts. On larger screens, filter the navigation list and press Enter to open the first result. Use the Settings breadcrumb to return to General, Escape to go back, or × to close. Escape dismisses the model menu. Escape from a file preview returns to Files with the previous filter.
+Open **Settings** with **Ctrl+,** or the gear in the sidebar. **General** links to every settings page, even when the window is too narrow for the sidebar. Under **Display**, switch themes, change zoom or hide token usage for this window. On larger screens, search the navigation list and press Enter to open the first result. Click the Settings breadcrumb to return to General, press Escape to go back or click × to close.
 
 - **Providers** keeps connection errors in the form. Leave the API key blank to reuse existing credentials. **Save key** replaces the stored key for that provider. When connecting a different provider, **Save key and continue** saves the credential before opening the model menu. The chat switches providers only when you choose a model. For a custom endpoint, manage credentials through the environment. Switching providers or leaving the form discards an unsaved key.
 - **Ctrl+Shift+A** opens Permissions. Older restricted chats migrate to individual denials for tools that could change state. You can reset each rule separately.
-- **Permissions** shows the current defaults. Choose **Show rules and test approvals** to inspect overrides. Enter a tool name and choose **Ask first**, **Deny** or **Reset**. Changing a rule clears test approvals and automatic checks. **Clear test approvals** removes only the remembered test grants.
+- **Permissions** shows the current defaults. Choose **View rules and test approvals** to inspect overrides. Enter a tool name and choose **Ask first**, **Deny** or **Reset**. Changing a rule clears test approvals and automatic checks. **Clear test approvals** appears when the thread has remembered test grants and removes only those grants.
 - Open **Commands** from the sidebar or the grid icon in the composer. Search by name or description. Use the arrow keys and Enter to choose. With an unsent message, commands that need the composer open a separate **Run command** form. You can supply arguments or go back without losing the draft.
 - Click the project name or press **Ctrl+O**. The picker shows the current folder first, then saved projects and their checkouts, followed by recent folders. Search by name, use ↑ and ↓ with Enter, or press **Ctrl+1** through **Ctrl+9**. Choosing a folder switches projects in the current window. You can also enter an absolute path or a relative path such as `./examples`. Only open folders you trust.
 - Return to a project to resume its last saved chat or new thread. The picker remembers folders you visited in this window, even before you save a chat. Each folder keeps its own drafts and paused follow-ups.
@@ -95,14 +95,14 @@ Headings, emphasis, nested lists, quotes, tables and code appear as replies stre
 
 ## Chat preferences
 
-Open **Settings → Chat** to change how the composer and saved conversations work on this device. Cool-Code shows a live Markdown excerpt above your editable source for headings, lists, bold text and code. Use **Advanced** for a larger preview.
+Open **Settings → Chat** to change how the composer and saved conversations work on this device. **Preview Markdown as you type** shows a live excerpt above your draft. Turn on **Preview up to eight lines** for more context. The message keeps your original Markdown.
 
 - **Enter** sends by default. Choose **Ctrl+Enter** to let Enter insert a newline. Shift+Enter always inserts a newline. Use Cmd on macOS.
 - **Queue** waits until the current turn ends. **Steer** adds input at the next model request in that turn. It does not interrupt an active command. Press Ctrl+Enter for the opposite behavior once, or Ctrl+Shift+Enter if Ctrl+Enter is your send shortcut. On cancellation, undelivered messages stay paused.
 - **Resize image attachments** fits the longest edge of a large `/image` attachment to 2,000 pixels. Turn it off to keep original dimensions. Both modes remove metadata and require a permitted project PNG or JPEG within 10 MiB, 12 megapixels and 8,192 pixels per side.
 - **Subagents and side chats** can open in the side panel or main view. Ctrl-click or middle-click to open in the main view once. Choose **Side chat** from Project tools or use `/btw`. Each question uses the selected provider with limited thread context and no tools. Switching threads clears the side chat.
 - **File links** open a local file preview in a dialog or the right pane. The dialog leaves the pane intact. File permissions still apply.
-- **Open at my last message** scrolls a reopened conversation to the latest user message in the loaded history.
+- **Reopen at my last message** scrolls to the latest user message in the loaded history.
 
 ## Subagents
 
@@ -201,7 +201,7 @@ Press **F1** or **Ctrl+/** to see your current bindings. The table lists the def
 | Show keyboard shortcuts | F1, Ctrl+/, `/shortcuts` or the keyboard icon beside Commands |
 | Preview or customize a theme | **Settings → Appearance**, Ctrl+Shift+T or `/theme` |
 | Apply or save a theme in the picker | Ctrl+S |
-| Switch between Dark and Light | **Settings → Appearance → Use Light** or **Use Dark** |
+| Switch between Dark and Light | **Settings → General → Use Light** or **Use Dark** |
 
 Find counts matching messages or lines. Load earlier messages to include them. With a file or diff open, Find searches that panel. Escape closes Find first.
 
@@ -224,7 +224,7 @@ Audio stays in memory on this computer. The desktop stores preferences in `~/.co
 
 ## Themes
 
-Open **Settings → Appearance** or press **Ctrl+Shift+T** (**Cmd+Shift+T** on macOS). The **Use Light** or **Use Dark** button in Appearance applies that preset immediately. Select Dark, Light, Midnight, Forest, Plum or Sand to preview it. You can also use ↑ / ↓ and Enter. Choose **Apply** to keep the preview or Escape to return to your previous colors.
+Open **Settings → Appearance** or press **Ctrl+Shift+T** (**Cmd+Shift+T** on macOS). Select Dark, Light, Midnight, Forest, Plum or Sand to preview it. You can also use ↑ / ↓ and Enter. Choose **Apply** below the choices to keep the preview or Escape to return to your previous colors. The **Use Light** or **Use Dark** button in General applies that preset immediately.
 
 Choose **Customize**, enter a name and set the background, sidebar, surface, text and accent colors. Use six-digit hex values such as `#151B25` or choose an accent swatch. The preview keeps the last readable colors if an entry is incomplete or the text contrast is too low. **Save theme** makes your theme active.
 

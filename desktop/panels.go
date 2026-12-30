@@ -98,21 +98,19 @@ func (s *screen) panelView(g C) D {
 		if s.rulesText != "" {
 			add(pad(9, 3, s.caption(s.rulesText, s.fg)))
 		}
-		add(s.option("rules", "Show rules and test approvals", fmt.Sprintf("Test approvals in this thread  ·  %d", s.testGrants), icons.ActionVerifiedUser, false, s.permissionAction("")))
-		clear := s.permissionAction("clear-tests")
-		if s.testGrants == 0 {
-			clear = nil
+		add(s.option("rules", "View rules and test approvals", "", icons.ActionVerifiedUser, false, s.permissionAction("")))
+		if s.testGrants > 0 {
+			add(s.option("clear-tests", fmt.Sprintf("Clear test approvals (%d)", s.testGrants), "", icons.ActionRestore, false, s.permissionAction("clear-tests")))
 		}
-		add(s.option("clear-tests", "Clear test approvals", "", icons.ActionRestore, false, clear))
 		add(pad(0, 4, s.section("Tool name")))
-		add(pad(9, 0, s.formEdit(&s.pageSearch, "For example, edit_file")))
+		add(pad(9, 0, s.formEdit(&s.pageSearch, "e.g. edit_file")))
 		rule := func(action, label string) layout.FlexChild {
 			return rigid(s.click("rule-"+action, s.permissionAction(action), func(bg, fg ink) W {
 				return surface(bg, s.border, 7, pad(12, 8, s.label(label, 13, fg, false)))
 			}, false))
 		}
 		add(pad(9, 5, row(rule("ask", "Ask first"), gap(8), rule("deny", "Deny"), gap(8), rule("reset", "Reset"))))
-		note("Reset restores the default for this tool. Changing a rule clears test approvals and automatic checks.")
+		note("Reset restores this tool’s default. Rule changes clear test approvals and automatic checks.")
 	case "Activity":
 		add(s.option("activity-Browser", "Browser", s.browserSummary(), icons.ActionLanguage, false, func() { s.openPanel("Browser") }))
 		add(s.section("Context"))
@@ -138,7 +136,7 @@ func (s *screen) panelView(g C) D {
 			}
 		}
 		if empty {
-			note("No tool results in the loaded messages.")
+			note("No tool results here yet.")
 		}
 	case "Keyboard shortcuts":
 		rows, top = s.bindingRows()

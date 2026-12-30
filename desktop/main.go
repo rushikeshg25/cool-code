@@ -87,7 +87,6 @@ type screen struct {
 	fileOverlay                *fileOverlay
 	alternateOpen              bool
 	chatOptions                chatOptions
-	chatAdvanced               bool
 	compact, drawer, searching bool
 	zoom, threadIndex          int
 	focusChoice                bool

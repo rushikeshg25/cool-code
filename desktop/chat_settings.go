@@ -117,21 +117,22 @@ func (s *screen) chatRows() []W {
 			}))
 		}
 	}
-	controls = append(controls,
-		toggle("rich", "Rich text composer", "Preview Markdown as you type. The original text is sent.", &opts.Plain, true),
-		s.setting("Send shortcut", "Shift+Enter always inserts a line break.", s.choice("send-key", send, func() { opts.ModifiedEnter = !opts.ModifiedEnter; s.setChat(opts) })),
-		toggle("resize", "Resize image attachments", "Fit /image attachments within 2,000 pixels. Keep original dimensions when off. Maximum 10 MiB.", &opts.OriginalSize, true),
-		wide(s.button("chat-advanced", "Advanced", icons.ImageTune, s.chatAdvanced, func() { s.chatAdvanced = !s.chatAdvanced })),
-	)
-	if s.chatAdvanced {
-		controls = append(controls, toggle("preview-size", "Larger Markdown preview", "Show up to eight lines above the draft.", &opts.ExpandedPreview, false))
+	controls = append(controls, toggle("rich", "Preview Markdown as you type", "", &opts.Plain, true))
+	if !opts.Plain {
+		controls = append(controls, toggle("preview-size", "Preview up to eight lines", "", &opts.ExpandedPreview, false))
 	}
+	controls = append(controls,
+		s.setting("Send shortcut", "Shift+Enter always inserts a line break.", s.choice("send-key", send, func() { opts.ModifiedEnter = !opts.ModifiedEnter; s.setChat(opts) })),
+		toggle("resize", "Resize image attachments", "Limit the longest edge to 2,000 px. File limit 10 MiB.", &opts.OriginalSize, true),
+	)
 	return []W{
 		s.group("Composer", controls...),
-		s.group("Follow-ups", s.setting("While a reply is running", "Queue for the next turn or steer the current turn. Use "+opposite+" for the other behavior once.", s.choice("follow-mode", follow, func() { opts.Steer = !opts.Steer; s.setChat(opts) }))),
-		s.group("Subagents and side chats", s.setting("Open conversations in", "Ctrl-click or middle-click to open in the main view.", s.choice("chat-placement", where, func() { opts.FullView = !opts.FullView; s.setChat(opts) }))),
-		s.group("File links", s.setting("Open file links in", "A dialog keeps the current right pane open.", s.choice("file-placement", files, func() { opts.DockFiles = !opts.DockFiles; s.setChat(opts) }))),
-		s.group("Opening threads", toggle("last-prompt", "Open at my last message", "Start at your latest prompt with the answer below it.", &opts.LastPrompt, false)),
+		s.group("Conversation",
+			s.setting("Follow-ups", "Queue for later or steer the current reply. "+opposite+" switches once.", s.choice("follow-mode", follow, func() { opts.Steer = !opts.Steer; s.setChat(opts) })),
+			toggle("last-prompt", "Reopen at my last message", "", &opts.LastPrompt, false)),
+		s.group("Navigation",
+			s.setting("Subagents and side chats", "Ctrl-click or middle-click to open in the main view.", s.choice("chat-placement", where, func() { opts.FullView = !opts.FullView; s.setChat(opts) })),
+			s.setting("File links", "", s.choice("file-placement", files, func() { opts.DockFiles = !opts.DockFiles; s.setChat(opts) }))),
 	}
 }
 

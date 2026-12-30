@@ -241,7 +241,7 @@ func (s *screen) themeView(g C) D {
 		if p.index >= len(presets) {
 			customize = "Edit theme"
 		}
-		footer = []layout.FlexChild{rigid(s.button("customize", customize, icons.ContentCreate, false, s.editTheme)), space(), rigid(s.primary("apply-theme", "Apply", nil, save))}
+		footer = []layout.FlexChild{space(), rigid(s.button("customize", customize, icons.ContentCreate, false, s.editTheme)), gap(10), rigid(s.primary("apply-theme", "Apply", nil, save))}
 	} else {
 		title = "Custom theme"
 		rows = append(rows, s.edit(&p.fields[0], "Theme name"))
@@ -276,7 +276,12 @@ func (s *screen) themeView(g C) D {
 	if p.edit {
 		parts = append(parts, rigid(top), gap(10))
 	}
-	parts = append(parts, flex(list), gap(8))
+	// Size to the choices when they fit, reserving access to the actions
+	// even when the list or the custom editor needs to scroll.
+	parts = append(parts, flex(func(g C) D {
+		g.Constraints.Min.Y = 0
+		return list(g)
+	}), gap(8), rigid(s.lineRule), gap(12))
 	problem := p.problem
 	if p.confirm && problem == "" {
 		problem = "Delete “" + p.options[p.index].Name + "”?"

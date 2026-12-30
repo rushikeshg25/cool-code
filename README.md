@@ -109,7 +109,8 @@ reasoning** to set the starting level for new chats.
 | [Projects](docs/desktop.md#projects-and-actions) | Add a folder or pin one from local chat history. Set a name and icon, link checkouts and save actions such as `go test ./...`. Review the command and folder before each run. |
 | [Keybindings](docs/desktop.md#keybindings) | Search by action or key, record a second shortcut and choose when it works. Apply changes to one project or all projects. |
 | [Voice](docs/desktop.md#voice-dictation) | Choose a local speech model such as Parakeet or Qwen3 ASR. Press **Ctrl+Shift+Space** to dictate, then review the draft before sending. |
-| [Appearance](docs/desktop.md#themes) | Preview a theme, customize its colors and adjust zoom. |
+| [General](docs/desktop.md#settings-and-navigation) | Adjust zoom and token visibility, switch between dark and light, or open any settings page. |
+| [Appearance](docs/desktop.md#themes) | Preview a theme and customize its colors. |
 
 **During a reply**, press **Enter** to queue a follow-up or **Ctrl+Enter** to
 steer the current turn at its next model request. These are the defaults.

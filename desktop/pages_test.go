@@ -10,7 +10,39 @@ import (
 	"testing"
 
 	"gioui.org/io/key"
+	"gioui.org/layout"
+	"gioui.org/op"
+	"gioui.org/unit"
 )
+
+func TestGeneralSettingsOverview(t *testing.T) {
+	s, press := keyboardAtSize(t, image.Pt(1320, 810))
+	press(",", key.ModShortcut)
+	if s.panelList.Position.BeforeEnd {
+		t.Fatal("General shortcuts and controls should fit a desktop window")
+	}
+	for _, page := range preferencePages[1:] {
+		if s.buttons["settings-"+page.panel] == nil {
+			t.Errorf("missing General link to %s", page.title)
+		}
+	}
+	s.buttons["settings-Chat"].Click()
+	press(key.NameF10, 0)
+	if s.panel != "Chat" || s.buttons["preview-size"] == nil || s.panelList.Position.BeforeEnd {
+		t.Fatal("Chat should show composer and navigation settings together")
+	}
+}
+
+func TestNarrowSettingsKeepDetails(t *testing.T) {
+	s, _ := keyboard(t)
+	height := func(desc string) int {
+		g := C{Ops: new(op.Ops), Constraints: layout.Constraints{Max: image.Pt(346, 600)}, Metric: unit.Metric{PxPerDp: 1, PxPerSp: 1}}
+		return s.setting("Model", desc, layout.Spacer{Width: 90, Height: 30}.Layout)(g).Size.Y
+	}
+	if height("Parakeet Unified English 0.6B · 697 MB") <= height("") {
+		t.Fatal("narrow settings dropped the model details")
+	}
+}
 
 func TestSettingsNavigation(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
