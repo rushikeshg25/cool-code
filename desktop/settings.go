@@ -42,6 +42,14 @@ func (s *screen) parentPanel() string {
 }
 
 func (s *screen) back() {
+	if s.panel == "Projects" && s.projectForm.view != "" {
+		if s.projectForm.view == "action" {
+			s.returnProject(s.projectForm.root)
+		} else {
+			s.projectPage("", "")
+		}
+		return
+	}
 	if s.panel == "File preview" {
 		if !s.busy() {
 			s.action("glob", s.filePattern)()

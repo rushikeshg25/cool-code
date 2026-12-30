@@ -20,6 +20,7 @@ var desktopCommands = []commandItem{
 	{"/theme", "Preview and edit colors"},
 	{"/shortcuts", "Show keyboard shortcuts"},
 	{"/effort", "Choose reasoning effort"},
+	{"/projects", "Manage projects and actions"},
 	{"/search", "Search project contents"},
 	{"/files ", "List files, optionally matching a pattern"},
 	{"/file ", "Preview a project file"},
@@ -68,6 +69,9 @@ func (s *screen) stageCommand(prefix string) {
 		return
 	case "/browser":
 		s.openPanel("Browser")
+		return
+	case "/projects":
+		s.show("Projects")
 		return
 	case "/search":
 		s.show("Search project")

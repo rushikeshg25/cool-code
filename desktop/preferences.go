@@ -29,6 +29,7 @@ var preferencePages = []preferencePage{
 	{"Chat", "Chat", "composer send follow-ups rich text images steer file links", icons.CommunicationChatBubbleOutline},
 	{"Keyboard shortcuts", "Keybindings", "keys hotkeys bindings", icons.HardwareKeyboard},
 	{"Voice", "Voice", "microphone dictation audio parakeet speech", icons.AVMic},
+	{"Projects", "Projects", "actions folders checkout import history", icons.FileFolderOpen},
 	{"Connection", "Providers", "connection model api key", icons.ActionSettingsEthernet},
 	{"Effort", "Reasoning effort", "thinking model", icons.ActionHourglassEmpty},
 	{"Permissions", "Permissions", "commands tools approvals rules", icons.ActionVerifiedUser},
@@ -221,6 +222,6 @@ func (s *screen) settingsRows() []W {
 			nav("Themes", "Theme", "Preview presets or customize your colors.", name),
 			s.setting("Quick switch", "Apply a light or dark theme immediately.", quick),
 			s.setting("Zoom", "Adjust the size of text and controls in this window.", zoom)),
-		s.group("Desktop", s.usageSetting, nav("Keyboard shortcuts", "Keybindings", "Search, record or reset shortcuts.", shortcutLabel("/")), nav("Voice", "Voice", "Choose a local speech model and test your microphone.", "Dictation")),
+		s.group("Desktop", s.usageSetting, nav("Keyboard shortcuts", "Keybindings", "Search, record or reset shortcuts.", shortcutLabel("/")), nav("Projects", "Projects", "Organize checkouts and project actions.", "Manage"), nav("Voice", "Voice", "Choose a local speech model and test your microphone.", "Dictation")),
 	}
 }

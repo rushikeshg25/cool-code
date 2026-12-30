@@ -142,6 +142,9 @@ func (s *screen) installKeys(p bindingPrefs) error {
 	s.keys.prefs = p
 	s.keys.active = active
 	s.keys.filters = slices.Clone(shortcutFilters)
+	for _, number := range "123456789" {
+		s.keys.filters = append(s.keys.filters, key.Filter{Name: key.Name(string(number)), Required: key.ModShortcut | key.ModAlt})
+	}
 	for c := range active {
 		s.keys.filters = append(s.keys.filters, key.Filter{Name: c.name, Required: c.mods})
 	}

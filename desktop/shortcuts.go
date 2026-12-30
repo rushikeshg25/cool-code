@@ -55,6 +55,9 @@ func (s *screen) shortcuts(g C) C {
 				}
 				continue
 			}
+			if s.keys.record == "" && s.actionShortcut(k) {
+				continue
+			}
 			if s.bindingEvent(g, k) {
 				continue
 			}
@@ -348,7 +351,7 @@ func shortcutGuide() [][2]string {
 	return [][2]string{
 		{"Zoom in", mod("+") + " / " + mod("=")}, {"Zoom out", mod("-")}, {"Reset zoom", mod("0")},
 		{"Next or previous match", "Enter / Shift+Enter"}, {"Rename thread", "F2"},
-		{"Select thread or project", mod("1–9")}, {"Next or previous thread", "Ctrl+Tab / Ctrl+Shift+Tab"},
+		{"Run project action", mod("Alt+1–9")}, {"Select thread or project", mod("1–9")}, {"Next or previous thread", "Ctrl+Tab / Ctrl+Shift+Tab"},
 		{"Save in Themes", mod("S")}, {"Model alias", mod("Shift+M")}, {"New line", "Shift+Enter"},
 		{"Stop turn", mod(".")}, {"Decline, close or stop", "Esc"}, {"Keybindings", "F1 / " + mod("/")},
 	}
