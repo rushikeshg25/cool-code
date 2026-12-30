@@ -94,6 +94,9 @@ func (s *screen) libraryPaths() []string {
 			add(other)
 		}
 	}
+	for i := len(s.visited) - 1; i >= 0; i-- {
+		add(s.visited[i].root)
+	}
 	for _, p := range s.projects {
 		add(p)
 	}

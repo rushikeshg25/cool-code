@@ -268,6 +268,7 @@ type request struct {
 	mailbox                      *turnMailbox
 	originalSize                 bool
 	action, value, provider, key string
+	resume                       string
 	resumeDraft                  bool
 	organize                     *threadChange
 	fork                         *agent.ForkPoint
@@ -387,6 +388,9 @@ func (w *workspace) path(s string) string {
 }
 
 func (w *workspace) run(ctx context.Context, r request, b *bridge) error {
+	if r.action == "project" {
+		return w.switchProject(ctx, r, b)
+	}
 	if r.action == "open" || r.action == "navigate" || r.action == "start" {
 		if r.action == "start" {
 			w.list()

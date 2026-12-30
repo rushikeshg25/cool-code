@@ -237,6 +237,24 @@ func (m *BackgroundProcesses) inspect(a backgroundArgs) (processStatus, error) {
 	}
 	return job.status(a.Action == "logs", a.Tail), nil
 }
+
+// Running reports whether closing this manager would stop any jobs.
+func (m *BackgroundProcesses) Running() bool {
+	if m == nil {
+		return false
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, job := range m.jobs {
+		select {
+		case <-job.done:
+		default:
+			return true
+		}
+	}
+	return false
+}
+
 func (m *BackgroundProcesses) Close() {
 	if m == nil {
 		return

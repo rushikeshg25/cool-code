@@ -975,6 +975,9 @@ func (s *streamSink) flush() bool {
 // SetupError reports why a disconnected processor needs /connect.
 func (p *Processor) SetupError() error { return p.setupError }
 
+// HasRunningJobs reports whether Close would stop agent-started commands.
+func (p *Processor) HasRunningJobs() bool { return p.toolCtx.Processes.Running() }
+
 // Close releases optional resources owned by this processor.
 func (p *Processor) Close() error {
 	p.toolCtx.Outputs.Clear()

@@ -60,6 +60,9 @@ func TestBackgroundServerSurvivesTurnAndStops(t *testing.T) {
 		t.Fatal(err)
 	}
 	cancel() // End of the originating turn must not stop an acknowledged job.
+	if !m.Running() {
+		t.Fatal("live command missing from the shutdown check")
+	}
 	status := waitProcess(t, m, job.ID, func(s processStatus) bool { return strings.Contains(s.Logs, "LISTEN=") })
 	_, address, _ := strings.Cut(status.Logs, "LISTEN=")
 	address = strings.Fields(address)[0]
@@ -76,6 +79,9 @@ func TestBackgroundServerSurvivesTurnAndStops(t *testing.T) {
 	stopped, err := m.inspect(backgroundArgs{Action: "stop", ID: job.ID})
 	if err != nil || stopped.State != "stopped" {
 		t.Fatalf("%+v %v", stopped, err)
+	}
+	if m.Running() {
+		t.Fatal("stopped command still counts as running")
 	}
 	if _, err := client.Get("http://" + address); err == nil {
 		t.Fatal("server still reachable after stop")
