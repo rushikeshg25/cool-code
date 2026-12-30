@@ -45,16 +45,17 @@ func effortLabel(level string) string {
 }
 
 type modelMenu struct {
-	provider  string
-	models    []llm.ModelInfo
-	current   string
-	search    widget.Editor
-	list      widget.List
-	index     int
-	reasoning bool
-	viewport  image.Point
-	listSize  image.Point
-	centered  bool
+	provider   string
+	models     []llm.ModelInfo
+	current    string
+	search     widget.Editor
+	list       widget.List
+	index      int
+	reasoning  bool
+	viewport   image.Point
+	listSize   image.Point
+	listHeight int
+	centered   bool
 }
 
 func (s *screen) openModelMenu(reasoning bool) {
@@ -127,8 +128,8 @@ func (s *screen) selectChatOption(action, value string) {
 	s.formAction = "picker"
 }
 
-// Pin the active model first. A custom ID still works with private or
-// incomplete catalogs, and never requires a discovery call on startup.
+// Keep the active model first unless the search picks out an exact match.
+// A private ID still works even when catalog discovery fails.
 func (s *screen) modelOptions() []string {
 	m := s.modelMenu
 	if m.reasoning {
@@ -149,16 +150,38 @@ func (s *screen) modelOptions() []string {
 			(claudeID != qID && strings.Contains(id, "claude-") && strings.Contains(id, claudeID))
 	}
 	var ids []string
-	if m.current != "" && matches(m.current, "") {
+	if q == "" {
+		ids = make([]string, 0, len(m.models)+1)
+	}
+	current := m.current != "" && matches(m.current, "")
+	if current {
 		ids = append(ids, m.current)
 	}
 	for _, model := range m.models {
-		if model.ID != m.current && matches(model.ID, model.Name) {
+		if model.ID == m.current {
+			if !current && matches(model.ID, model.Name) {
+				ids = slices.Insert(ids, 0, m.current)
+			}
+		} else if matches(model.ID, model.Name) {
 			ids = append(ids, model.ID)
 		}
 	}
-	if query != "" && !slices.Contains(ids, query) && !strings.ContainsAny(query, " \t") {
-		ids = append(ids, query)
+	if query == "" {
+		return ids
+	}
+	exact := slices.Index(ids, query)
+	if exact < 0 {
+		exact = slices.IndexFunc(ids, func(id string) bool {
+			return strings.EqualFold(id, qID) || (claudeID != qID && strings.EqualFold(id, claudeID) && strings.EqualFold(modelLabel(id), query))
+		})
+		if !strings.ContainsAny(query, " \t") {
+			ids = append(ids, query)
+		}
+	}
+	if exact > 0 {
+		id := ids[exact]
+		copy(ids[1:], ids[:exact])
+		ids[0] = id
 	}
 	return ids
 }
@@ -367,9 +390,22 @@ func (s *screen) modelPopup(g C) D {
 		g.Constraints.Max.Y = min(g.Constraints.Max.Y, g.Dp(216))
 		if m.listSize != g.Constraints.Max {
 			m.listSize = g.Constraints.Max
+			m.listHeight = 0
 			m.list.ScrollTo(m.index)
 		}
-		return list(g)
+		// The popup is anchored above the composer. Keep the search field
+		// under the pointer as filtering removes rows.
+		if !m.reasoning && m.search.Len() > 0 {
+			g.Constraints.Min.Y = m.listHeight
+			if len(options) == 0 && s.pageError == "" && s.formAction != "catalog" {
+				return center(s.label("No matching models", 13, s.muted, false))(g)
+			}
+		}
+		d := list(g)
+		if !m.reasoning {
+			m.listHeight = d.Size.Y
+		}
+		return d
 	}))
 	if s.pageError != "" {
 		problem := material.Label(s.theme, 12, s.pageError)

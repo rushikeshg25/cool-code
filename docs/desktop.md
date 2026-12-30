@@ -48,7 +48,7 @@ The desktop reads the CLI’s `~/.coolcode/settings.json`, `~/.coolcode/credenti
 
 ### Model and reasoning
 
-- Press **Ctrl+M** or use `/model` between turns. The menu requests models from the selected provider only. Use the refresh icon to fetch the list again. If discovery fails, enter the full ID and choose **Use ID**.
+- Press **Ctrl+M** or use `/model` between turns. The current model starts at the top. An exact model ID takes priority when you search. Press **Enter** to choose the highlighted result. Refresh fetches the selected provider’s list again. If discovery fails, enter the full ID and choose **Use ID**.
 - Choose **Reasoning** in that menu or press **Ctrl+Shift+E**. Use ↑ and ↓, then Enter. **Default** lets the provider decide. You can also enter `/effort high` or `/effort default`. Providers that manage reasoning themselves have no effort selector.
 - **Settings → Chat → Default reasoning** applies to new chats on this device. **Configured** follows project and CLI settings. **Provider Default** omits the effort even when the project specifies one. Changing this setting leaves the current chat alone.
 - **Fast mode** is off unless you enable it. It requests a faster service tier and [may cost more](https://developers.openai.com/api/docs/guides/fast-mode). The switch appears for recognized OpenAI models and for compatible endpoints that advertise `fast` or `priority` for the selected model. Changing the model or provider clears it. Check the label beside Send when returning to an older thread, since this switch lasts only while the connection stays loaded.

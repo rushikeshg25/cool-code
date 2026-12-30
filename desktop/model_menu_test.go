@@ -110,6 +110,68 @@ func TestChatModelLabelsKeepExactSelection(t *testing.T) {
 	}
 }
 
+func TestModelSearchPrefersExactIDOverPinnedPrefix(t *testing.T) {
+	for _, query := range []string{"gpt-6", "GPT-6", "GPT-6 Mini"} {
+		t.Run(query, func(t *testing.T) {
+			s, press := keyboard(t)
+			s.info = info{connected: true, provider: fixtureProvider, model: "gpt-6-mini-preview",
+				models: []llm.ModelInfo{{ID: "gpt-6-mini-preview", Name: "Current preview"}, {ID: "gpt-6-mini"}, {ID: "gpt-6"}}}
+			press("M", key.ModShortcut)
+			m := s.modelMenu
+			if ids := s.modelOptions(); len(ids) != 3 || ids[0] != m.current {
+				t.Fatalf("unfiltered list %v", ids)
+			}
+			m.search.SetText("current preview")
+			if ids := s.modelOptions(); len(ids) != 1 || ids[0] != m.current {
+				t.Errorf("active model missing from name search: %v", ids)
+			}
+			m.search.SetText(query)
+			press(key.NameReturn, 0)
+			want := "gpt-6"
+			if query == "GPT-6 Mini" {
+				want = "gpt-6-mini"
+			}
+			if s.current.action != "model" || s.current.value != want {
+				t.Fatalf("%q selected %q instead of %q", query, s.current.value, want)
+			}
+		})
+	}
+}
+
+func TestModelSearchStaysPutAndExplainsEmptyResults(t *testing.T) {
+	var router input.Router
+	s, press := keyboardRouter(t, image.Pt(1310, 810), 2, &router)
+	s.info = info{connected: true, provider: fixtureProvider, model: "gpt-6"}
+	s.messages = []entry{{role: "Cool-Code", body: "Hi"}}
+	for i := range 12 {
+		s.models = append(s.models, llm.ModelInfo{ID: fmt.Sprintf("gpt-test-%d", i)})
+	}
+	press("M", key.ModShortcut)
+	bounds := func(label string) image.Rectangle {
+		t.Helper()
+		for _, node := range router.AppendSemantics(nil) {
+			if node.Desc.Label == label {
+				return node.Desc.Bounds
+			}
+		}
+		t.Fatalf("missing %s", label)
+		return image.Rectangle{}
+	}
+	before := bounds("Refresh models")
+	for _, text := range []string{"gpt-test-11", "no such model"} {
+		s.modelMenu.search.SetText(text)
+		press(key.NameF10, 0)
+		if after := bounds("Refresh models"); after.Min.Y != before.Min.Y {
+			t.Errorf("model search moved from %v to %v", before, after)
+		}
+	}
+	bounds("No matching models")
+	press(key.NameReturn, 0)
+	if s.modelMenu == nil || s.busy() {
+		t.Fatal("empty results triggered a model switch")
+	}
+}
+
 func TestChatDefaultOnlyAffectsNewThreads(t *testing.T) {
 	w, b := testWorkspace(t)
 	s, press := keyboard(t)
