@@ -32,7 +32,7 @@ Prefer a window? [Build the native Gio desktop](docs/desktop.md) to use the same
 ## Quickstart
 
 This is the **dev branch**. It adds [CLI proxy support](#cli-proxy) and
-[usage logs](#dev-token-metering) to Cool-Code 2.10.1. The
+[usage logs](#dev-token-metering) to Cool-Code 2.11.0. The
 [stable downloads](https://github.com/rushikeshg25/cool-code/releases/latest)
 use separate provider settings.
 
@@ -297,6 +297,20 @@ and [verification](docs/harness-reliability.md) for tool behavior and examples.
 See the [previous README](README-v1.md) for [earlier releases](README-v1.md#changelog).
 
 <!-- The release workflow extracts notes under a heading of the form ### X.Y.Z: Title. -->
+
+### 2.11.0-dev.1: Cool-Code Desktop and simpler modes
+
+Cool-Code Desktop brings the agent, your saved conversations and approval prompts into a native window.
+
+This development build keeps CLI proxy support and usage logging separate from the stable release.
+
+**What changed**
+
+- Ask questions and request changes in **Agent**, the new desktop default. Use **Plan** to investigate and propose steps without editing.
+- Enable **Read only** in Permissions or pass `--read-only`. The setting survives mode changes and session restores. Existing `/ask` and `/impl` commands still work.
+- Review diffs alongside chat, switch between drafts, search threads and load earlier messages on demand.
+- Run read-only subagents, stop one without cancelling the others and inspect their reports.
+- Share an isolated Chrome page with the agent under the same approval rules. Customize colors, adjust zoom and use keyboard shortcuts.
 
 ### 2.10.1-dev.1: Read-only tool discovery in Ask mode
 

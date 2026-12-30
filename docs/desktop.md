@@ -69,12 +69,13 @@ The desktop and the agent share one isolated headless Chrome session per process
 
 Avoid entering secrets. The agent can inspect the same page, and browser text from agent tool calls can reach the provider and the saved conversation. The desktop keeps preview images local. Manual browsing does not create chat messages.
 
-### Browser setup for source builds
+### Browser setup
 
-Install Google Chrome and Node.js, then install the optional driver and restart the desktop with `playwright-cli` on your PATH. Normal chat and subagents need no browser installation.
+Install Google Chrome and Node.js, then run `npm install -g @playwright/cli@0.1.23`. Restart the desktop with `playwright-cli` on your PATH. If the app menu uses a different PATH, launch from your configured terminal. Normal chat and subagents need no browser installation.
+
+To check the driver from a source checkout, run the following commands.
 
 ```sh
-npm install -g @playwright/cli@0.1.23
 COOLCODE_BROWSER_TEST=1 go test -count=1 ./internal/tools -run TestBrowserLive
 (cd desktop && COOLCODE_BROWSER_TEST=1 go test -count=1 -run TestBrowserSharedLive)
 ```
