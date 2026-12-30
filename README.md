@@ -27,11 +27,11 @@ terminal. It searches files as it works, so you can start in any project
 without building an index. Use the interactive terminal for a conversation
 or run a single prompt from a script.
 
-Prefer a window? [Build the native Gio desktop](docs/desktop.md) to use the same agent, review changes beside your chat and resume saved threads. You can also [run read-only subagents](docs/desktop.md#subagents) and [test a page in isolated Chrome](docs/desktop.md#integrated-browser). See [desktop and framework benchmarks](docs/benchmarks.md).
+Prefer a window? [Install the native Gio desktop](docs/desktop.md#install-the-desktop) to use the same agent, review changes beside your chat and resume saved threads. You can also [run read-only subagents](docs/desktop.md#subagents) and [test a page in isolated Chrome](docs/desktop.md#integrated-browser). See [desktop and framework benchmarks](docs/benchmarks.md).
 
 ## Quickstart
 
-Download a [release](https://github.com/rushikeshg25/cool-code/releases/latest)
+For the terminal, download a `cool-code_*.tar.gz` [release](https://github.com/rushikeshg25/cool-code/releases/latest)
 for Linux or macOS (x64 and Arm64) or Windows (x64). Extract the archive,
 rename the executable to `cool-code` (`cool-code.exe` on Windows) and put it
 on your `PATH`. Each archive has a SHA-256 checksum, a Sigstore bundle and
@@ -273,6 +273,34 @@ and [verification](docs/harness-reliability.md) for tool behavior and examples.
 See the [previous README](README-v1.md) for [earlier releases](README-v1.md#changelog).
 
 <!-- The release workflow extracts notes under a heading of the form ### X.Y.Z: Title. -->
+
+### 2.11.0: Cool-Code Desktop and simpler modes
+
+Cool-Code Desktop brings the agent, your saved conversations and approval prompts into a native window.
+
+**Desktop downloads**
+
+| System | Intel / AMD x64 | Arm64 |
+| --- | --- | --- |
+| Ubuntu 24.04 | [Debian package](https://github.com/rushikeshg25/cool-code/releases/download/v2.11.0/cool-code-desktop_ubuntu_amd64.deb) | [Debian package](https://github.com/rushikeshg25/cool-code/releases/download/v2.11.0/cool-code-desktop_ubuntu_arm64.deb) |
+| macOS | [Intel app](https://github.com/rushikeshg25/cool-code/releases/download/v2.11.0/cool-code-desktop_macos_amd64.zip) | [Apple silicon app](https://github.com/rushikeshg25/cool-code/releases/download/v2.11.0/cool-code-desktop_macos_arm64.zip) |
+| Windows | [Portable ZIP](https://github.com/rushikeshg25/cool-code/releases/download/v2.11.0/cool-code-desktop_windows_amd64.zip) | — |
+
+The macOS apps are ad-hoc signed and have no Apple notarization. The Windows executable has no Authenticode signature. Your OS may show a warning. See the [installation guide](https://github.com/rushikeshg25/cool-code/blob/v2.11.0/docs/desktop.md#install-the-desktop) for setup and the optional browser driver.
+
+**Terminal downloads**
+
+[Linux x64](https://github.com/rushikeshg25/cool-code/releases/download/v2.11.0/cool-code_linux_amd64.tar.gz) · [Linux Arm64](https://github.com/rushikeshg25/cool-code/releases/download/v2.11.0/cool-code_linux_arm64.tar.gz) · [macOS Intel](https://github.com/rushikeshg25/cool-code/releases/download/v2.11.0/cool-code_darwin_amd64.tar.gz) · [macOS Apple silicon](https://github.com/rushikeshg25/cool-code/releases/download/v2.11.0/cool-code_darwin_arm64.tar.gz) · [Windows x64](https://github.com/rushikeshg25/cool-code/releases/download/v2.11.0/cool-code_windows_amd64.tar.gz)
+
+Each download has a SHA-256 checksum, Sigstore bundle and SPDX software bill of materials.
+
+**What changed**
+
+- Ask questions and request changes in **Agent**, the new desktop default. Use **Plan** to investigate and propose steps without editing.
+- Enable **Read only** in Permissions or pass `--read-only`. The setting survives mode changes and session restores. Existing `/ask` and `/impl` commands still work.
+- Review diffs alongside chat, switch between drafts, search threads and load earlier messages on demand.
+- Run read-only subagents, stop one without cancelling the others and inspect their reports.
+- Share an isolated Chrome page with the agent under the same approval rules. Customize colors, adjust zoom and use keyboard shortcuts.
 
 ### 2.10.1: Read-only tool discovery in Ask mode
 

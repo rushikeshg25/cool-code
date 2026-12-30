@@ -6,6 +6,16 @@ The optional [Gio](https://gioui.org/) client runs the Go agent in the same proc
 
 This capture uses a temporary project and a scripted local provider. The edit, Git diff and Go test ran on the host.
 
+## Install the desktop
+
+Choose a `cool-code-desktop_` download from [Releases](https://github.com/rushikeshg25/cool-code/releases/latest). Download the matching `.sha256` file. Check the package before opening it.
+
+- **Ubuntu 24.04** — In the download folder, run `sha256sum -c cool-code-desktop_ubuntu_amd64.deb.sha256` and then `sudo apt install ./cool-code-desktop_ubuntu_amd64.deb`. Use `arm64` in both commands on Arm systems. Launch **Cool-Code** from the app menu or run `cool-code-desktop /path/to/project`.
+- **macOS** — Choose `arm64` for Apple silicon or `amd64` for Intel. Run `shasum -a 256 -c cool-code-desktop_macos_arm64.zip.sha256` with the matching filename. Extract the ZIP and move **Cool-Code.app** to Applications. The app is ad-hoc signed and has no Apple notarization. macOS may block it.
+- **Windows x64** — Compare `(Get-FileHash .\cool-code-desktop_windows_amd64.zip -Algorithm SHA256).Hash` in PowerShell with the checksum file. Extract the ZIP and open **cool-code-desktop.exe**. Windows may warn about the unsigned publisher.
+
+Choose a trusted project folder when prompted. You can use the agent without installing the CLI. Git powers repository views. The [integrated browser](#integrated-browser) needs Chrome and a separate driver.
+
 ## Build on Linux
 
 Use the Go version from [go.mod](../go.mod) with cgo enabled. On Ubuntu, install the native development libraries once.
@@ -67,12 +77,13 @@ The desktop and the agent share one isolated headless Chrome session per process
 
 Avoid entering secrets. The agent can inspect the same page, and browser text from agent tool calls can reach the provider and the saved conversation. The desktop keeps preview images local. Manual browsing does not create chat messages.
 
-### Browser setup for source builds
+### Browser setup
 
-Install Google Chrome and Node.js, then install the optional driver and restart the desktop with `playwright-cli` on your PATH. Normal chat and subagents need no browser installation.
+Install Google Chrome and Node.js, then run `npm install -g @playwright/cli@0.1.23`. Restart the desktop with `playwright-cli` on your PATH. If the app menu uses a different PATH, launch from your configured terminal. Normal chat and subagents need no browser installation.
+
+To check the driver from a source checkout, run the following commands.
 
 ```sh
-npm install -g @playwright/cli@0.1.23
 COOLCODE_BROWSER_TEST=1 go test -count=1 ./internal/tools -run TestBrowserLive
 (cd desktop && COOLCODE_BROWSER_TEST=1 go test -count=1 -run TestBrowserSharedLive)
 ```

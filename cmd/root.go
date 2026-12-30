@@ -19,7 +19,7 @@ import (
 )
 
 // Version is the CLI version, overridable at build time via -ldflags.
-var Version = "2.10.1"
+var Version = "2.11.0"
 
 type rootFlags struct {
 	yes            bool
