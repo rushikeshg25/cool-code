@@ -243,6 +243,7 @@ Search, the filter icon and the pencil share one row at the top of the sidebar. 
 - Click **Fork** beside a finished assistant reply to open a new chat through that reply. The sidebar marks the new chat with **Fork ·**. Later messages and unsent drafts stay in the original chat. The header fork button and `/fork` copy the entire thread. Choose **Open parent** in the fork’s menu to return to its source if it is in the active list. Forks never change project files or rerun tools.
 - **Edit** beside a text prompt opens a separate fork just before that prompt and puts the text in the composer. Revise it and press **Enter** to send. One-time images and slash commands cannot be replayed this way.
 - Click **Copy code** to copy only a code block. A check mark confirms the copy.
+- Consecutive tool calls share one line. The label shimmers while a tool runs, then shows a summary with any failures. Click the line to see individual calls. Click a finished call to read or copy its output. **Find** opens a matching result automatically. In **Activity**, each result opens independently of chat.
 - In long chats, the ticks on the left show your reading position in the accent color. Longer ticks mark prompts. Hover to preview a prompt, click to jump, or drag through a long reply. You can also scroll with the wheel or trackpad and click **Latest** to return to the newest response.
 - Closing the window discards unsent text, queued prompts and per-thread model choices. The desktop keeps these in memory and never adds pending prompts to the saved transcript.
 

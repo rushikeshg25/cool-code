@@ -83,7 +83,7 @@ func (s *screen) updateFind(g C) {
 		f.matches = f.matches[:cut]
 		for i := f.scanned; i < len(s.messages); i++ {
 			m := s.messages[i]
-			if strings.Contains(strings.ToLower(m.body), query) ||
+			if strings.Contains(strings.ToLower(m.body), query) || strings.Contains(strings.ToLower(m.toolLabel), query) ||
 				(m.role != "Cool-Code" && strings.Contains(strings.ToLower(m.role), query)) {
 				f.matches = append(f.matches, i)
 			}
@@ -119,6 +119,7 @@ func (s *screen) moveFind(step int) {
 	}
 	s.follow = false
 	if strings.HasPrefix(s.messages[i].role, "Tool ·") {
+		s.setToolsOpen(i, true)
 		s.expanded[i] = true
 	}
 	if s.more {

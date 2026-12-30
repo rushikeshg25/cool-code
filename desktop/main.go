@@ -120,6 +120,7 @@ type screen struct {
 	copiedUntil      time.Time
 	info
 	status, tasks                          string
+	toolStarted                            time.Time
 	queue                                  []string
 	paused, stopping                       bool
 	messages                               []entry
@@ -343,6 +344,9 @@ func (s *screen) show(panel string) {
 	}
 }
 func (s *screen) add(row entry) {
+	if n := len(s.messages); n > 0 && row.groupedTool() && s.messages[n-1].toolsOpen {
+		row.toolsOpen = true
+	}
 	s.messages = append(s.messages, row)
 	if !s.history.Position.BeforeEnd {
 		s.follow = true
@@ -368,6 +372,9 @@ func (s *screen) receive(e event) {
 		}
 		s.expanded = expanded
 		s.messages = append(e.messages, s.messages...)
+		if n < len(s.messages) && s.messages[n].toolsOpen {
+			s.setToolsOpen(n, true)
+		}
 		s.copied = ""
 		s.more = e.more
 		s.follow = false
@@ -466,8 +473,8 @@ func (s *screen) receive(e event) {
 		s.add(entry{role: "Tool · spawn_agent", body: e.text, failed: e.failed, child: a})
 	case "tasks":
 		s.tasks = e.text
-	case "tool":
-		s.add(entry{role: "Tool · " + e.name, body: e.text, failed: e.failed})
+	case "tool-start", "tool-finish", "tool":
+		s.receiveTool(e)
 	case "delta":
 		if s.streamRow == 0 {
 			s.add(entry{role: "Cool-Code"})
@@ -499,6 +506,7 @@ func (s *screen) receive(e event) {
 			s.add(entry{role: e.kind, body: e.text, fork: e.fork})
 		}
 	case "done":
+		s.finishTools()
 		if s.active.id != e.state.active.id {
 			s.aside = asideState{}
 			s.web = browserPanel{}

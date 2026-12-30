@@ -45,7 +45,11 @@ func (s *screen) updateProgress(g C, count int) {
 		*r = chatProgress{width: width, scale: scale}
 	}
 	for len(r.heights) < count {
-		r.heights = append(r.heights, g.Dp(64))
+		h := g.Dp(64)
+		if i := s.messageIndex(len(r.heights)); i > 0 && !s.messages[i].toolsOpen && s.messages[i].groupedTool() && s.messages[i-1].groupedTool() {
+			h = 0
+		}
+		r.heights = append(r.heights, h)
 	}
 	if !s.progressEnabled(g) || len(r.ticks) == 0 {
 		r.hover, r.dragging = false, false
