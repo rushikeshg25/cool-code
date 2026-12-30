@@ -39,6 +39,12 @@ type liveReporter interface {
 	ToolFinished(index int, failed bool)
 }
 
+// A transcript UI can update a running row in place with the same redacted
+// result it would get on resume. Other reporters keep the compact Tool event.
+type toolResultReporter interface {
+	ToolResult(index int, name, display, output string, failed bool)
+}
+
 // SubagentProgress carries one child's activity independently of its siblings.
 // Index identifies the slot in this batch. Stop belongs only to this run.
 type SubagentProgress struct {
@@ -384,7 +390,7 @@ func (p *Processor) processQuery(ctx context.Context, query string, reporter Rep
 		// Count only approved calls. Subagents have their own live display.
 		startTool := func(i int) {
 			if live != nil {
-				live.ToolStarted(i, len(readIdx)+len(mutIdx), liveToolLabel(p.rootDir, resp.ToolCalls[i]))
+				live.ToolStarted(i, len(readIdx)+len(mutIdx), ToolActivityLabel(p.rootDir, resp.ToolCalls[i]))
 			}
 		}
 		finishTool := func(i int, result types.ToolResult) {
@@ -535,7 +541,12 @@ func (p *Processor) processQuery(ctx context.Context, query string, reporter Rep
 				if call.Name == "browser" && !results[i].Failed {
 					browserUpdated = true
 				}
-				reporter.Tool(call.Name, security.Redact(results[i].Display), results[i].Failed)
+				display := security.Redact(results[i].Display)
+				if detailed, ok := reporter.(toolResultReporter); ok {
+					detailed.ToolResult(i, call.Name, display, results[i].LLMResult, results[i].Failed)
+				} else {
+					reporter.Tool(call.Name, display, results[i].Failed)
+				}
 			}
 		}
 

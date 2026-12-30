@@ -55,8 +55,9 @@ var toolLabels = map[string]string{
 	"web_search":              "Searching the web",
 }
 
-// Expose only file targets. Commands and search strings may contain secrets.
-func liveToolLabel(root string, call llm.ToolCall) string {
+// ToolActivityLabel exposes only file targets. Commands and search strings
+// may contain secrets. Live and resumed activity use the same safe label.
+func ToolActivityLabel(root string, call llm.ToolCall) string {
 	label := strings.TrimSuffix(toolStatus(call.Name), "…")
 	var path string
 	switch call.Name {
