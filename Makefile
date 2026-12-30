@@ -1,13 +1,20 @@
 BINARY := cool-code
+DESKTOP_BINARY := cool-code-desktop
 # Strip the leading "v": the version template already prints one, so a raw
 # `git describe` output rendered as "cool-code vv2.2.1".
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null | sed 's/^v//' || echo dev)
 LDFLAGS := -s -w -X github.com/rushikeshg25/cool-code/cmd.Version=$(VERSION)
 
-.PHONY: build install test vet sec fmt tidy clean run
+.PHONY: build install test vet sec fmt tidy clean run desktop desktop-test
 
 build: ## Build the binary
 	go build -trimpath -ldflags "$(LDFLAGS)" -o $(BINARY) .
+
+desktop: ## Build the optional native Gio client
+	cd desktop && go build -trimpath -ldflags="-s -w" -o ../$(DESKTOP_BINARY) .
+
+desktop-test: ## Check the separate desktop module
+	cd desktop && go vet ./... && go test -race ./...
 
 install: ## Install to GOBIN
 	go install -trimpath -ldflags "$(LDFLAGS)" .
@@ -38,5 +45,5 @@ run: build ## Build and run
 	./$(BINARY)
 
 clean: ## Remove build artifacts
-	rm -f $(BINARY)
+	rm -f $(BINARY) $(DESKTOP_BINARY)
 	go clean

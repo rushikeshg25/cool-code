@@ -1,0 +1,575 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"log"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strings"
+
+	"gioui.org/app"
+	"gioui.org/io/key"
+	"gioui.org/layout"
+	"gioui.org/op"
+	"gioui.org/widget"
+	"gioui.org/widget/material"
+	"github.com/rushikeshg25/cool-code/internal/llm"
+)
+
+const title = "Cool-Code Desktop"
+
+func main() {
+	resume := flag.String("resume", "", "Resume a saved thread in this directory")
+	flag.Usage = func() {
+		fmt.Fprintf(os.Stderr, "Usage: %s [-resume ID] [directory]\n", filepath.Base(os.Args[0]))
+		flag.PrintDefaults()
+	}
+	flag.Parse()
+	if flag.NArg() > 1 {
+		flag.Usage()
+		os.Exit(2)
+	}
+	root, err := projectRoot(flag.Arg(0))
+	if err != nil {
+		log.Fatal(err)
+	}
+	go func() {
+		w := new(app.Window)
+		w.Option(app.Title(title+" · "+filepath.Base(root)), app.Size(1140, 760), app.MinSize(600, 520))
+		if err := run(w, root, *resume); err != nil {
+			log.Fatal(err)
+		}
+		os.Exit(0)
+	}()
+	app.Main()
+}
+
+func projectRoot(path string) (string, error) {
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return "", err
+	}
+	fi, err := os.Stat(abs)
+	if err != nil {
+		return "", err
+	}
+	if !fi.IsDir() {
+		return "", errors.New("select a project directory")
+	}
+	return filepath.EvalSymlinks(abs)
+}
+
+func openWindow(path string) error {
+	root, err := projectRoot(path)
+	if err != nil {
+		return err
+	}
+	exe, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	cmd := exec.Command(exe, "--", root)
+	cmd.Dir = root
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	go func() { _ = cmd.Wait() }()
+	return nil
+}
+
+type screen struct {
+	compact, drawer, searching bool
+	zoom, threadIndex          int
+	focusChoice                bool
+	find                       findState
+	branch                     string
+	drafts                     map[string]draft
+	root                       string
+	theme                      *material.Theme
+	palette
+	applied          palette
+	themes           *themePanel
+	accentText       ink
+	light, collapsed bool
+	buttons          map[string]*widget.Clickable
+	glyphs           map[*byte]*widget.Icon
+	after            func()
+	jobs             chan job
+	events           chan event
+	lifetime         context.Context
+	cancel           context.CancelFunc
+	current          request
+	info
+	status, agents, tasks                         string
+	queue                                         []string
+	paused, stopping                              bool
+	messages                                      []entry
+	follow, split, more                           bool
+	streamRow                                     int // One-based index, zero when no assistant response is streaming.
+	expanded                                      map[int]bool
+	editor, search, answer, modelID, secret, path widget.Editor
+	focus                                         *widget.Editor
+	history, threads, panelList                   widget.List
+	panel, selectedProvider                       string
+	parents                                       []panelLocation
+	pageError, formAction, rulesText              string
+	inspectArg, commandPrefix, filePattern        string
+	pageSearch                                    widget.Editor
+	pageIndex, modelRow                           int
+	catalog                                       llm.ModelCatalog
+	lines                                         []string
+	pending                                       *prompt
+	web                                           browserPanel
+	childStops                                    map[int]context.CancelFunc
+	exploreTask                                   widget.Editor
+}
+
+func run(w *app.Window, root, resume string) error {
+	ctx, shutdown := context.WithCancel(context.Background())
+	s := &screen{root: root, theme: material.NewTheme(), lifetime: ctx, jobs: make(chan job, 1), events: make(chan event, 128),
+		buttons: map[string]*widget.Clickable{}, glyphs: map[*byte]*widget.Icon{}, expanded: map[int]bool{}}
+	for _, l := range []*widget.List{&s.history, &s.threads, &s.panelList} {
+		l.Axis = layout.Vertical
+	}
+	s.applied = openThemes().preview
+	s.editor.Submit = true
+	s.focus = &s.editor
+	for _, e := range []*widget.Editor{&s.search, &s.find.input, &s.modelID, &s.secret, &s.answer, &s.path} {
+		e.SingleLine = true
+	}
+	s.secret.Mask = '•'
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		runWorker(ctx, root, s.jobs, func(e event) {
+			select {
+			case s.events <- e:
+				w.Invalidate()
+			case <-ctx.Done():
+			}
+		})
+	}()
+	defer func() { shutdown(); <-done }()
+	s.start(request{action: "start", value: resume})
+	var ops op.Ops
+	for {
+		switch ev := w.Event().(type) {
+		case app.DestroyEvent:
+			return ev.Err
+		case app.FrameEvent:
+			g := app.NewContext(&ops, ev)
+			for n := len(s.events); n > 0; n-- {
+				s.receive(<-s.events)
+			}
+			g = s.update(g)
+			s.layout(g)
+			if s.after != nil {
+				fn := s.after
+				s.after = nil
+				fn()
+				w.Invalidate()
+			}
+			ev.Frame(g.Ops)
+		}
+	}
+}
+func (s *screen) busy() bool { return s.cancel != nil }
+func (s *screen) start(r request) {
+	if s.busy() {
+		return
+	}
+	if r.action == "open" && r.value == "" {
+		_, saved := s.drafts[""]
+		r.resumeDraft = saved || (s.active.updated == "" && (s.editor.Len() > 0 || len(s.queue) > 0))
+	}
+	ctx, cancel := context.WithCancel(s.lifetime)
+	s.cancel = cancel
+	s.status = "Working…"
+	s.current = r
+	s.current.key = ""
+	s.current.browser.Text = ""
+	s.current.browser.URL = ""
+	s.jobs <- job{ctx, r}
+}
+func (s *screen) stop() {
+	if s.busy() {
+		s.stopping = true
+		s.cancel()
+		s.pending = nil
+		s.status = "Stopping…"
+	}
+}
+func (s *screen) show(panel string) {
+	if s.searching {
+		s.closeSearch()
+	}
+	if s.find.open {
+		s.closeFind()
+	}
+	if (s.formAction == "catalog" || s.formAction == "browser") && s.busy() {
+		s.stop()
+	}
+	s.parents = nil
+	s.pageError, s.formAction, s.rulesText = "", "", ""
+	s.pageSearch = widget.Editor{SingleLine: true}
+	s.pageIndex = 0
+	s.themes = nil
+	if panel == "Themes" {
+		s.themes = openThemes()
+		s.applied = s.themes.preview
+	}
+	s.panel = panel
+	s.focusChoice = panel == "Mode" || panel == "Effort" || panel == "Themes"
+	s.split = false
+	s.drawer = false
+	s.panelList.Position = layout.Position{}
+	s.focus = &s.editor
+	s.secret = widget.Editor{Mask: '•', SingleLine: true}
+	s.catalog = llm.ModelCatalog{}
+	if panel == "Commands" || panel == "Run command" {
+		s.focus = &s.pageSearch
+	}
+	if panel == "Connection" {
+		s.selectedProvider = s.info.provider
+		s.modelID.SetText(s.model)
+		s.modelID.SetCaret(s.modelID.Len(), 0)
+		s.focus = &s.modelID
+	}
+	if panel == "Browser" {
+		s.web.address.SingleLine = true
+		s.web.typing.SingleLine = true
+		s.focus = &s.web.address
+	}
+	if panel == "Subagents" {
+		s.exploreTask.SingleLine = true
+		s.focus = &s.exploreTask
+	}
+	if panel == "Open project" {
+		s.path.SetText(s.root)
+		s.path.SetCaret(s.path.Len(), s.path.Len())
+		s.focus = &s.path
+	}
+}
+func (s *screen) add(row entry) {
+	s.messages = append(s.messages, row)
+	if !s.history.Position.BeforeEnd {
+		s.follow = true
+	}
+}
+func (s *screen) receive(e event) {
+	switch e.kind {
+	case "branch":
+		s.branch = e.text
+	case "older":
+		s.find.scanned = 0
+		// Prepend without resetting the draft, live tool rows or follow state.
+		n := len(e.messages)
+		expanded := make(map[int]bool, len(s.expanded))
+		for i, open := range s.expanded {
+			expanded[i+n] = open
+		}
+		s.expanded = expanded
+		s.messages = append(e.messages, s.messages...)
+		s.more = e.more
+		s.follow = false
+		s.history.ScrollTo(max(0, n-3))
+	case "history":
+		s.filePattern = ""
+		s.more = e.more
+		s.messages = e.messages
+		s.expanded = map[int]bool{}
+		s.streamRow = 0
+		s.history.Position = layout.Position{}
+		s.follow = true
+		s.agents = ""
+		s.tasks = ""
+		s.show("")
+	case "prompt":
+		if s.stopping || e.prompt.ctx != nil && e.prompt.ctx.Err() != nil {
+			return
+		}
+		s.pending = e.prompt
+		if s.searching {
+			s.closeSearch()
+		}
+		if s.find.open {
+			s.closeFind()
+		}
+		s.drawer = false
+		s.answer.SetText("")
+		s.panelList.Position = layout.Position{}
+		if s.pending.question {
+			s.focus = &s.answer
+		}
+	case "status":
+		if !s.stopping {
+			s.status = e.text
+		}
+	case "catalog":
+		if s.formAction == "catalog" && !s.stopping {
+			s.pageIndex = 0
+			s.catalog = *e.catalog
+			s.panelList.ScrollTo(0)
+			s.focus = &s.pageSearch
+		}
+	case "inspect":
+		s.inspectArg = s.current.value
+		if e.name == "glob" {
+			s.filePattern = s.inspectArg
+		}
+		s.lines = strings.Split(strings.TrimRight(e.text, "\r\n"), "\n")
+		s.show(map[string]string{"git_status": "Git status", "git_diff": "Changes", "glob": "Files", "read_file": "File preview"}[e.name])
+	case "browser":
+		s.web.receive(e)
+	case "browserLog":
+		s.web.tab = e.name
+		s.web.log = strings.Split(e.text, "\n")
+		s.panelList.ScrollTo(0)
+	case "childControl":
+		if s.childStops == nil {
+			s.childStops = make(map[int]context.CancelFunc)
+		}
+		if e.stop == nil {
+			delete(s.childStops, e.index)
+		} else {
+			s.childStops[e.index] = e.stop
+		}
+	case "agents":
+		s.agents = e.text
+		if s.agents == "" {
+			s.childStops = nil
+		}
+	case "tasks":
+		s.tasks = e.text
+	case "tool":
+		s.add(entry{"Tool · " + e.name, e.text, e.failed})
+	case "delta":
+		if s.streamRow == 0 {
+			s.add(entry{role: "Cool-Code"})
+			s.streamRow = len(s.messages)
+		}
+		s.find.scanned = min(s.find.scanned, s.streamRow-1)
+		s.messages[s.streamRow-1].body += e.text
+		if !s.history.Position.BeforeEnd {
+			s.follow = true
+		}
+	case "discard", "Cool-Code":
+		// Other reporters may have appended tool rows between deltas.
+		if s.streamRow > 0 {
+			i := s.streamRow - 1
+			s.find.scanned = min(s.find.scanned, i)
+			s.streamRow = 0
+			if e.kind == "discard" {
+				s.messages = slices.Delete(s.messages, i, i+1)
+				s.expanded = map[int]bool{}
+			} else {
+				s.messages[i].body = e.text
+				if !s.history.Position.BeforeEnd {
+					s.follow = true
+				}
+			}
+		} else if e.kind != "discard" {
+			s.add(entry{e.kind, e.text, false})
+		}
+	case "done":
+		if s.active.id != e.state.active.id {
+			s.web = browserPanel{}
+			s.exploreTask = widget.Editor{}
+		} else if !e.state.browserActive || e.state.browserRule == "deny" || string(e.state.status.Mode) != "agent" {
+			s.web.clearPreview()
+		}
+		s.agents, s.childStops = "", nil
+		s.switchDraft(e.state.active)
+		s.info = *e.state
+		s.cancel()
+		s.cancel = nil
+		s.pending = nil
+		s.status = ""
+		s.streamRow = 0
+		interrupted := e.failed || s.stopping
+		s.stopping = false
+		if action := s.formAction; action != "" {
+			s.formAction = ""
+			if action == "explore" && !interrupted {
+				s.exploreTask.SetText("")
+				s.panelList.ScrollTo(0)
+			}
+			if !interrupted && action != "catalog" && action != "permissions" && action != "browser" && action != "explore" {
+				s.back()
+			}
+		}
+		if s.current.action == "query" && len(s.queue) > 0 {
+			if interrupted {
+				s.paused = true
+			} else if !s.paused {
+				s.sendNext()
+			}
+		}
+	default:
+		if e.kind == "Workspace" && s.formAction == "permissions" {
+			s.rulesText = e.text
+			s.panelList.ScrollTo(0)
+			return
+		}
+		if e.failed && (s.current.action == "catalog" || s.current.action == "browser" || s.current.action == "explore") && s.formAction == "" {
+			return
+		}
+		if e.failed && s.formAction != "" {
+			s.pageError = e.text
+			if s.formAction == "browser" {
+				s.web.problem = ""
+			}
+			if s.stopping {
+				s.pageError = "Request cancelled."
+			}
+			return
+		}
+		if e.failed {
+			s.show("")
+		}
+		s.add(entry{e.kind, e.text, e.failed})
+	}
+}
+func (s *screen) respond(d decision) {
+	p := s.pending
+	if p == nil {
+		return
+	}
+	s.pending = nil
+	s.focus = &s.editor
+	select {
+	case p.reply <- d:
+	default:
+	}
+}
+func (s *screen) submit() {
+	raw := strings.TrimSpace(s.editor.Text())
+	if raw == "" || s.pending != nil {
+		return
+	}
+	if s.busy() {
+		if !s.stopping && s.current.action == "query" && !strings.HasPrefix(raw, "/") {
+			s.queue = append(s.queue, raw)
+			s.editor.SetText("")
+		}
+		return
+	}
+	s.follow = true
+	s.history.Position.BeforeEnd = false
+	if !strings.HasPrefix(raw, "/") {
+		if !s.connected {
+			s.show("Connection")
+			return
+		}
+		s.editor.SetText("")
+		s.show("")
+		s.start(request{action: "query", value: raw})
+		return
+	}
+	s.editor.SetText("")
+	s.runCommand(raw)
+}
+
+func (s *screen) runCommand(raw string) {
+	name, rest, _ := strings.Cut(raw, " ")
+	arg := strings.TrimSpace(rest)
+	s.show("")
+	switch name {
+	case "/browser":
+		s.show("Browser")
+		if arg != "" {
+			s.web.address.SetText(arg)
+		}
+	case "/subagents", "/explore":
+		s.show("Subagents")
+		if arg != "" {
+			s.exploreTask.SetText(arg)
+		}
+	case "/settings":
+		s.show("Settings")
+	case "/theme", "/themes":
+		s.show("Themes")
+	case "/shortcuts":
+		s.show("Keyboard shortcuts")
+	case "/help":
+		s.show("Commands")
+	case "/new":
+		s.start(request{action: "open"})
+	case "/sessions":
+		s.openSearch()
+		s.start(request{action: "refresh"})
+	case "/connect", "/model":
+		s.show("Connection")
+	case "/ask", "/plan", "/agent", "/impl":
+		mode := strings.TrimPrefix(name, "/")
+		if mode == "impl" {
+			mode = "agent"
+		}
+		s.start(request{action: "mode", value: mode})
+	case "/effort":
+		if arg == "" {
+			s.show("Effort")
+		} else {
+			s.start(request{action: "effort", value: arg})
+		}
+	case "/files":
+		s.start(request{action: "glob", value: arg})
+	case "/file":
+		s.filePattern = ""
+		s.start(request{action: "read_file", value: arg})
+	case "/diff":
+		s.start(request{action: "git_diff", value: arg})
+	case "/tasks":
+		s.show("Activity")
+	case "/fork", "/pin", "/unpin", "/add-dir", "/btw", "/checks", "/permissions", "/tools", "/checkpoint", "/compact", "/review", "/image", "/context":
+		s.start(request{action: strings.TrimPrefix(name, "/"), value: arg})
+	default:
+		s.editor.SetText(raw)
+		s.show("Commands")
+	}
+}
+func (s *screen) update(g layout.Context) C {
+	if s.pending != nil && s.pending.ctx != nil && s.pending.ctx.Err() != nil {
+		s.pending = nil
+	}
+	g = s.shortcuts(g)
+	if s.pending == nil && !s.drawer {
+		s.updatePage(g)
+	}
+	if s.themes != nil && !s.drawer && s.pending == nil {
+		s.updateThemes(g)
+	}
+	s.compact = g.Constraints.Max.X < g.Dp(840)
+	if !s.compact {
+		s.drawer = false
+	}
+	if s.searching {
+		s.drawer = s.compact
+		s.updateSearch(g)
+	}
+	if s.find.open {
+		s.updateFind(g)
+	}
+	if s.pending == nil && (s.panel == "" || s.split) {
+		for {
+			ev, ok := s.editor.Update(g)
+			if !ok {
+				break
+			}
+			if _, ok := ev.(widget.SubmitEvent); ok {
+				s.submit()
+				break
+			}
+		}
+	}
+	if s.focus != nil {
+		g.Execute(key.FocusCmd{Tag: s.focus})
+		s.focus = nil
+	}
+	return g
+}
