@@ -1,0 +1,276 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os/exec"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/rushikeshg25/cool-code/internal/agent"
+	"github.com/rushikeshg25/cool-code/internal/llm"
+	"github.com/rushikeshg25/cool-code/internal/security"
+	"github.com/rushikeshg25/cool-code/internal/tools"
+	"github.com/rushikeshg25/cool-code/internal/types"
+)
+
+type entry struct {
+	role, body string
+	failed     bool
+}
+type event struct {
+	kind, name, text string
+	failed           bool
+	prompt           *prompt
+	messages         []entry
+	more             bool
+	catalog          *llm.ModelCatalog
+	state            *info
+	preview          *tools.BrowserPreview
+	index            int
+	stop             context.CancelFunc
+}
+type prompt struct {
+	title, detail  string
+	test, question bool
+	choices        []string
+	reply          chan decision
+	ctx            context.Context
+}
+type decision struct {
+	allow, remember bool
+	answer          string
+}
+
+type bridge struct {
+	ctx     context.Context
+	emit    func(event)
+	prompts sync.Mutex
+	proc    *agent.Processor
+}
+
+var _ agent.Reporter = (*bridge)(nil)
+
+func clean(s string) string               { return security.SanitizeTerminal(security.Redact(s)) }
+func (b *bridge) line(kind, text string)  { b.emit(event{kind: kind, text: clean(text)}) }
+func (b *bridge) user(s string)           { b.line("You", s) }
+func (b *bridge) note(s string)           { b.line("Workspace", s) }
+func (b *bridge) Status(s string)         { b.line("status", s) }
+func (b *bridge) AssistantDelta(s string) { b.line("delta", s) }
+func (b *bridge) Assistant(s string)      { b.line("Cool-Code", s) }
+func (b *bridge) AssistantDiscard()       { b.line("discard", "") }
+func (b *bridge) Compacted(s string)      { b.note(s) }
+func (b *bridge) Tool(name, s string, failed bool) {
+	b.emit(event{kind: "tool", name: clean(name), text: clean(s), failed: failed})
+	if name == "browser" && b.proc != nil && !failed {
+		if !b.proc.BrowserActive() {
+			b.emit(event{kind: "browser"})
+			return
+		}
+		_ = b.refreshBrowser(b.proc)
+	}
+}
+func (b *bridge) refreshBrowser(p *agent.Processor) error {
+	preview, err := p.BrowserPreview(b.ctx)
+	if err != nil {
+		b.emit(event{kind: "browser", text: clean(err.Error())})
+		return err
+	}
+	b.emit(event{kind: "browser", preview: &preview})
+	return nil
+}
+func (b *bridge) SubagentControl(index int, stop context.CancelFunc) {
+	b.emit(event{kind: "childControl", index: index, stop: stop})
+}
+func (b *bridge) SubagentResult(task, report string, failed bool) {
+	if task == "" {
+		task = "Invalid subagent task"
+	}
+	b.Tool("spawn_agent", task+"\n"+report, failed)
+}
+func (b *bridge) ToolStarted(i, n int, s string) {
+	b.Status(fmt.Sprintf("Tool %d/%d · %s", i+1, n, s))
+}
+func (b *bridge) ToolFinished(_ int, _ bool) {}
+func (b *bridge) ToolBlocked(s string)       { b.Tool("Blocked", s, true) }
+func (b *bridge) Subagents(s []string)       { b.line("agents", strings.Join(s, "\n")) }
+func (b *bridge) Tasks(list *types.TaskList) {
+	var rows []string
+	if list != nil {
+		rows = append(rows, list.Goal)
+		for _, t := range list.Items {
+			rows = append(rows, string(t.Status)+"   "+t.Title+"  "+t.Detail)
+		}
+	}
+	b.line("tasks", strings.Join(rows, "\n"))
+}
+func (w *workspace) history(b *bridge, older bool) {
+	p := w.active.proc
+	if !older {
+		w.cursor = nil
+	}
+	messages, summary, next, reset := p.TranscriptPage(w.cursor, 75, 1<<20)
+	w.cursor = next
+	rows := make([]entry, 0, len(messages))
+	if summary != "" {
+		rows = append(rows, entry{"Summary", security.SanitizeTerminal(summary), false})
+	}
+	tasks := map[string]string{}
+	for _, m := range messages {
+		var role string
+		switch m.Role {
+		case llm.RoleUser:
+			if strings.HasPrefix(m.Text, "[SYSTEM:") {
+				continue
+			}
+			role = "You"
+		case llm.RoleAssistant:
+			for _, call := range m.ToolCalls {
+				if call.Name == "spawn_agent" {
+					var args struct{ Task string }
+					if json.Unmarshal(call.Arguments, &args) == nil {
+						tasks[call.ID] = clean(args.Task)
+					}
+				}
+			}
+			role = "Cool-Code"
+		case llm.RoleTool:
+			role = "Tool · " + clean(m.ToolName)
+		default:
+			continue
+		}
+		if m.Text != "" {
+			body := m.Text
+			if m.Role == llm.RoleTool && m.ToolName == "spawn_agent" && tasks[m.ToolCallID] != "" {
+				body = tasks[m.ToolCallID] + "\n" + body
+			}
+			if m.Role == llm.RoleTool && (m.ToolName == "shell_command" || m.ToolName == "run_tests") {
+				body = commandResult(body)
+			}
+			rows = append(rows, entry{role, security.SanitizeTerminal(body), m.Failed})
+		}
+	}
+	kind := "older"
+	if reset {
+		kind = "history"
+	}
+	b.emit(event{kind: kind, messages: rows, more: next != nil})
+	if reset {
+		b.Tasks(p.TaskList())
+	}
+}
+
+// Resume uses the structured result saved for the model. Lead with the actual
+// command and exit status instead of rendering a long JSON object in the row.
+func commandResult(text string) string {
+	var result struct {
+		Command, Stdout, Stderr string
+		ExitCode                *int `json:"exit_code"`
+		Truncated               bool `json:"output_truncated"`
+		TimedOut                bool `json:"timed_out"`
+		Cancelled               bool
+	}
+	if json.Unmarshal([]byte(text), &result) != nil || result.Command == "" || result.ExitCode == nil {
+		return text
+	}
+	status := fmt.Sprintf("exit %d", *result.ExitCode)
+	if result.Cancelled {
+		status = "stopped"
+	} else if result.TimedOut {
+		status = "timed out"
+	}
+	if result.Truncated {
+		status += ", output truncated"
+	}
+	return strings.TrimSpace(result.Command + "  ·  " + status + "\n" + result.Stdout + "\n" + result.Stderr)
+}
+
+// Each request owns one buffered reply. A late click can never approve the
+// next call. Cancellation works even when the window has already closed.
+func (b *bridge) ask(ctx context.Context, p *prompt) decision {
+	b.prompts.Lock()
+	defer b.prompts.Unlock()
+	if ctx.Err() != nil || b.ctx.Err() != nil {
+		return decision{}
+	}
+	p.reply = make(chan decision, 1)
+	p.ctx = ctx
+	b.emit(event{kind: "prompt", prompt: p})
+	select {
+	case <-ctx.Done():
+		return decision{}
+	case <-b.ctx.Done():
+		return decision{}
+	case d := <-p.reply:
+		if ctx.Err() != nil || b.ctx.Err() != nil {
+			return decision{}
+		}
+		return d
+	}
+}
+func (b *bridge) bind(p *agent.Processor) {
+	b.proc = p
+	confirm := func(message, preview string) bool {
+		return b.ask(b.ctx, &prompt{title: clean(message), detail: clean(preview)}).allow
+	}
+	p.SetConfirmHandlers(func(s string) bool { return confirm(s, "") }, confirm)
+	p.SetTestConfirmHandler(func(s string) (bool, bool) {
+		d := b.ask(b.ctx, &prompt{title: clean(s), test: true})
+		return d.allow, d.allow && d.remember
+	})
+	p.SetQuestionHandler(func(ctx context.Context, q tools.Question) (string, error) {
+		d := b.ask(ctx, &prompt{title: clean(q.Prompt), question: true, choices: sanitizedChoices(q.Options)})
+		if !d.allow {
+			return "", errors.New("question dismissed")
+		}
+		return d.answer, nil
+	})
+}
+
+type job struct {
+	ctx context.Context
+	req request
+}
+
+func runWorker(ctx context.Context, root string, jobs <-chan job, emit func(event)) {
+	w := workspace{root: root}
+	defer w.close()
+	// Only read the branch ref. No index refresh, hooks or repository scan.
+	branchCtx, stop := context.WithTimeout(ctx, 2*time.Second)
+	defer stop()
+	go func() {
+		out, err := exec.CommandContext(branchCtx, "git", "-C", root, "symbolic-ref", "--quiet", "--short", "HEAD").Output()
+		if err == nil {
+			emit(event{kind: "branch", text: short(security.SanitizeLine(clean(strings.TrimSpace(string(out)))), 28)})
+		}
+	}()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case j := <-jobs:
+			b := &bridge{ctx: j.ctx, emit: emit}
+			err := w.run(j.ctx, j.req, b)
+			if err != nil {
+				message := clean(err.Error())
+				if errors.Is(err, context.Canceled) {
+					message = "Turn stopped. Check the working tree for any changes already made."
+				}
+				emit(event{kind: "Error", text: message, failed: true})
+			}
+			state := w.info()
+			emit(event{kind: "done", state: &state, failed: err != nil || j.ctx.Err() != nil})
+		}
+	}
+}
+
+func sanitizedChoices(options []string) []string {
+	result := make([]string, len(options))
+	for i, v := range options {
+		result[i] = clean(v)
+	}
+	return result
+}

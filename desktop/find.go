@@ -1,0 +1,126 @@
+package main
+
+import (
+	"fmt"
+	"slices"
+	"strings"
+
+	"gioui.org/widget"
+	"golang.org/x/exp/shiny/materialdesign/icons"
+)
+
+// Matches refer to loaded chat rows or inspector lines, never hidden history.
+type findState struct {
+	input   widget.Editor
+	open    bool
+	query   string
+	scanned int
+	matches []int
+	index   int
+}
+
+func (s *screen) openFind() {
+	switch s.panel {
+	case "", "Files", "File preview", "Git status", "Changes":
+	default:
+		return
+	}
+	if s.searching {
+		s.closeSearch()
+	}
+	s.drawer = false
+	s.find.open = true
+	s.find.input.SetCaret(s.find.input.Len(), 0)
+	s.focus = &s.find.input
+}
+
+func (s *screen) closeFind() {
+	s.find = findState{input: widget.Editor{SingleLine: true}}
+	s.focus = &s.editor
+}
+
+func (f *findState) selected(i int) bool {
+	return f.open && f.index < len(f.matches) && f.matches[f.index] == i
+}
+
+func (s *screen) updateFind(g C) {
+	f := &s.find
+	step, submit := searchKeys(g, &f.input)
+	query := strings.ToLower(strings.TrimSpace(f.input.Text()))
+	changed := query != f.query
+	if changed {
+		f.query, f.index, f.scanned = query, 0, 0
+		f.matches = f.matches[:0]
+	}
+	if query == "" {
+		return
+	}
+	if s.panel != "" {
+		if changed {
+			for i, line := range s.lines {
+				if strings.Contains(strings.ToLower(s.inspectorText(line)), query) {
+					f.matches = append(f.matches, i)
+				}
+			}
+		}
+	} else if f.scanned != len(s.messages) || len(f.matches) > 0 && f.matches[len(f.matches)-1] >= f.scanned {
+		// Only rescan from the first changed row when a response streams.
+		cut, _ := slices.BinarySearch(f.matches, f.scanned)
+		f.matches = f.matches[:cut]
+		for i := f.scanned; i < len(s.messages); i++ {
+			m := s.messages[i]
+			if strings.Contains(strings.ToLower(m.body), query) ||
+				(m.role != "Cool-Code" && strings.Contains(strings.ToLower(m.role), query)) {
+				f.matches = append(f.matches, i)
+			}
+		}
+		f.scanned = len(s.messages)
+	}
+	if f.index >= len(f.matches) {
+		f.index = 0
+	}
+	if submit && step == 0 {
+		step = 1
+	}
+	if step != 0 || changed {
+		s.moveFind(step)
+	}
+}
+
+func (s *screen) moveFind(step int) {
+	f := &s.find
+	n := len(f.matches)
+	if n == 0 {
+		return
+	}
+	f.index = ((f.index+step)%n + n) % n
+	i := f.matches[f.index]
+	if s.panel != "" {
+		s.panelList.ScrollTo(i)
+		return
+	}
+	s.follow = false
+	if strings.HasPrefix(s.messages[i].role, "Tool ·") {
+		s.expanded[i] = true
+	}
+	if s.more {
+		i++
+	}
+	s.history.ScrollTo(i)
+}
+
+func (s *screen) findBar(g C) D {
+	hint := "Find in loaded messages"
+	if s.panel != "" {
+		hint = "Find in " + s.panel
+	}
+	n := len(s.find.matches)
+	count := "0"
+	if n > 0 {
+		count = fmt.Sprintf("%d/%d", s.find.index+1, n)
+	}
+	return pad(12, 4, row(flex(s.edit(&s.find.input, hint)), gap(8), rigid(s.label(count, 12, s.muted, false)),
+		rigid(s.button("find-previous", "", icons.NavigationExpandLess, false, func() { s.moveFind(-1) })),
+		rigid(s.button("find-next", "", icons.NavigationExpandMore, false, func() { s.moveFind(1) })),
+		rigid(s.button("find-close", "", icons.NavigationClose, false, s.closeFind))))(g)
+}

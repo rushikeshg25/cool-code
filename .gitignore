@@ -1,5 +1,8 @@
 # Binaries
 /cool-code
+/cool-code-desktop
+/cool-code-desktop-dev
+/desktop/desktop
 /dist/
 *.exe
 *.out

@@ -289,3 +289,19 @@ func nonChatModelID(id string) bool {
 	}
 	return false
 }
+
+// ProviderNames lists only the adapters compiled into this build.
+func ProviderNames() []string {
+	names := make([]string, 0, len(providers))
+	for name := range providers {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	return names
+}
+
+// UsesCustomConnection reports when saving a provider key would be misleading.
+// The key resolver uses explicit overrides and isolates custom endpoints.
+func UsesCustomConnection(cfg config.LLM) bool {
+	return cfg.APIKeyEnv != "" || os.Getenv("COOLCODE_API_KEY") != "" || resolveBaseURL(cfg, ResolveProvider(cfg)) != ""
+}

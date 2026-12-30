@@ -1,0 +1,82 @@
+package main
+
+import "gioui.org/widget"
+
+// Keep unsent text in the window only. The new-thread composer has one slot
+// because it has no saved session ID to reopen from the sidebar.
+type draft struct {
+	text       string
+	start, end int
+	queue      []string
+}
+
+func draftKey(c thread) string {
+	if c.updated == "" {
+		return ""
+	}
+	return c.id
+}
+
+func (s *screen) switchDraft(next thread) {
+	// Keystrokes during the initial session scan belong to the first composer.
+	if s.active.id == "" || s.active.id == next.id {
+		return
+	}
+	if s.drafts == nil {
+		s.drafts = make(map[string]draft)
+	}
+	if s.editor.Len() != 0 || len(s.queue) != 0 {
+		start, end := s.editor.Selection()
+		s.drafts[draftKey(s.active)] = draft{s.editor.Text(), start, end, s.queue}
+	}
+	key := draftKey(next)
+	d := s.drafts[key]
+	delete(s.drafts, key)
+	// SetText alone also stores the old text in Gio's undo history.
+	s.editor = widget.Editor{Submit: true}
+	s.editor.SetText(d.text)
+	s.editor.SetCaret(d.start, d.end)
+	s.queue = d.queue
+	s.paused = len(d.queue) > 0
+	s.drawer = false
+}
+
+// Only successful query completions and an explicit Resume can drain the
+// queue. A Stop click wins even when the worker already posted success.
+func (s *screen) sendNext() {
+	if s.busy() || len(s.queue) == 0 || s.pending != nil {
+		return
+	}
+	if !s.connected {
+		s.paused = true
+		s.show("Connection")
+		return
+	}
+	next := s.queue[0]
+	s.removeNext()
+	s.paused = false
+	s.follow = true
+	s.start(request{action: "query", value: next})
+}
+
+func (s *screen) removeNext() {
+	if len(s.queue) == 0 {
+		return
+	}
+	s.queue[0] = ""
+	s.queue = s.queue[1:]
+	if len(s.queue) == 0 {
+		s.paused = false
+	}
+}
+
+func (s *screen) editNext() {
+	if s.editor.Len() != 0 || len(s.queue) == 0 {
+		return
+	}
+	s.editor.SetText(s.queue[0])
+	s.editor.SetCaret(s.editor.Len(), s.editor.Len())
+	s.removeNext()
+	s.paused = len(s.queue) > 0
+	s.focus = &s.editor
+}
