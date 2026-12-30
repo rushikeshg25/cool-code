@@ -1,7 +1,7 @@
 <a name="cool-code"></a>
 
 <h1 align="center">
-  <img src="docs/cool-code.svg" width="100%" alt="Cool-Code, a coding agent for your terminal">
+  <img src="docs/cool-code.svg" width="100%" alt="Cool-Code, a coding agent for terminal and desktop">
 </h1>
 
 <p align="center">
@@ -13,7 +13,7 @@
 
 <p align="center">
   <a href="#quickstart"><strong>Quickstart</strong></a> ·
-  <a href="docs/desktop.md">Desktop</a> ·
+  <a href="#desktop">Desktop</a> ·
   <a href="docs/benchmarks.md">Benchmarks</a> ·
   <a href="#working-with-the-agent">Working with the agent</a> ·
   <a href="#providers">Providers</a> ·
@@ -22,21 +22,28 @@
   <a href="#development">Development</a>
 </p>
 
-**Cool-Code** helps you trace a bug, plan a fix and run the tests from your
-terminal. It searches files as it works, so you can start in any project
-without building an index. Use the interactive terminal for a conversation
-or run a single prompt from a script.
+**Cool-Code** is a coding agent for your terminal and desktop. Ask it to
+trace a bug, review a change or run a test. It searches your project as it
+works, so you can start without building an index. The CLI and native Gio
+desktop share saved conversations. You can also [script a single turn](#scripting).
 
-Prefer a window? [Build the native Gio desktop](docs/desktop.md) to use the same agent, review changes beside your chat and resume saved threads. [Open a local terminal or browser beside chat](docs/desktop.md#browser-and-terminal-pane), [ask for read-only agents in chat](docs/desktop.md#subagents) or [test a page in isolated Chrome](docs/desktop.md#integrated-browser). See [desktop and framework benchmarks](docs/benchmarks.md).
+[![Cool-Code Desktop showing a passing test beside the one-line fix for an upload limit](docs/desktop.png)](docs/desktop.md)
+
+*Sample project with a scripted local provider. Cool-Code applied the edit,
+ran the Go tests and displayed the Git diff.*
 
 ## Quickstart
 
-This is the **dev branch**. It adds [CLI proxy support](#cli-proxy) and
-[usage logs](#dev-token-metering) to Cool-Code 2.11.0. The
+This is the **dev branch**. It includes [CLI proxy support](#cli-proxy) and
+[usage logs](#dev-token-metering). The
 [stable downloads](https://github.com/rushikeshg25/cool-code/releases/latest)
 use separate provider settings.
 
-Build with [Go 1.27.5 or newer](go.mod). These examples use `cool-code-dev`
+**Desktop** · [Build the dev desktop](#desktop), open a trusted folder and
+press **Ctrl+M** (**Cmd+M** on macOS) to choose your provider. For [CLI proxy](#cli-proxy), start
+the proxy first and select a model it serves.
+
+**Terminal** · Build with [Go 1.27.5 or newer](go.mod). These examples use `cool-code-dev`
 so you can keep the stable `cool-code` command. Put `~/.local/bin` on your
 `PATH` if needed.
 
@@ -71,6 +78,37 @@ Once connected, press **Tab** on the start screen to insert an example prompt. E
 Cool-Code sends your prompt and the context it reads to your provider.
 Review the [trust model](SECURITY.md#trust-model) before opening sensitive code.
 
+## Desktop
+
+Use a checkout of the `dev` branch for the desktop and CLI.
+On Linux, install the [native build dependencies](docs/desktop.md#build-on-linux)
+and run these commands from the repository root.
+
+```sh
+make desktop
+./cool-code-desktop-dev .
+```
+
+Press **Ctrl+,** to open Settings or **F1** to see your shortcuts. Use **Cmd**
+in place of **Ctrl** on macOS.
+
+| Settings | What you can do |
+| --- | --- |
+| [Chat](docs/desktop.md#chat-preferences) | Preview Markdown as you type, choose the send shortcut, resize images and reopen threads at your last prompt. Choose where file links, side chats and agent reports open. |
+| [Projects](docs/desktop.md#projects-and-actions) | Add a folder or pin one from local chat history. Set a name and icon, link checkouts and save actions such as `go test ./...`. Review the command and folder before each run. |
+| [Keybindings](docs/desktop.md#keybindings) | Search by action or key, record a second shortcut and choose when it works. Apply changes to one project or all projects. |
+| [Voice](docs/desktop.md#voice-dictation) | Choose a local speech model such as Parakeet or Qwen3 ASR. Press **Ctrl+Shift+Space** to dictate, then review the draft before sending. |
+| [Appearance](docs/desktop.md#themes) | Preview a theme, customize its colors and adjust zoom. |
+
+**During a reply**, press **Enter** to queue a follow-up or **Ctrl+Enter** to
+steer the current turn at its next model request. These are the defaults.
+Change them in **Settings → Chat**.
+
+**To check the work**, press **Ctrl+Alt+B** to open the [right pane](docs/desktop.md#browser-and-terminal-pane).
+Review the diff, open a terminal, inspect a [subagent report](docs/desktop.md#subagents)
+or test a page in the [integrated browser](docs/desktop.md#integrated-browser).
+Choose **Fork** beside a completed reply to [start a new chat from that point](docs/desktop.md#switching-threads-and-stopping-turns).
+
 ## Working with the agent
 
 Ask a question, request a plan, or describe a change in the same chat.
@@ -85,9 +123,9 @@ Use `/permissions reset TOOL` to restore the default for one tool.
 `/yolo on` skips default approvals for this run. Explicit ask and deny rules
 still apply. Use `/yolo off` to restore the original settings.
 
-**Upgrading from 2.11** removes the mode picker, related slash commands,
-`--mode` and `--read-only`. Those flags now fail at startup. The JSON output
-no longer includes `mode` or `read_only`. Older restricted chats keep their
+**Upgrading from v2.11.0** · The current source removes the mode picker,
+related slash commands, `--mode` and `--read-only`. Those flags now fail at
+startup. The JSON output no longer includes `mode` or `read_only`. Older restricted chats keep their
 restrictions as individual tool denials. Review them with `/permissions`.
 For enforced inspection, use a read-only subagent or `/review`.
 
@@ -238,6 +276,7 @@ project's logs directory. Keep them out of version control. [Trace details](READ
 | --- | --- |
 | `COOLCODE.md` | Project instructions such as build steps and test conventions. Falls back to `~/.coolcode/COOLCODE.md`. |
 | `.coolcode/skills/<name>/SKILL.md` | A reusable workflow the model can load. Put personal skills in `~/.coolcode/skills/`. |
+| `~/.coolcode/desktop-*.json` | Desktop preferences for chat, projects, shortcuts, themes, voice and thread organization on this device. |
 | `.coolcode.json` | Project preferences such as scan caching and conversation compaction. |
 | `~/.coolcode/settings-dev.json` | User settings including provider, model, endpoint, credential selection and approvals. |
 
@@ -260,16 +299,19 @@ Build the current source with [Go 1.27.5 or newer](go.mod) and Make.
 ```sh
 git clone --branch dev https://github.com/rushikeshg25/cool-code.git
 cd cool-code
-make build VERSION=2.7.0-dev.1
+make build
 ./cool-code --version
 make test
 make vet
 ```
 
+Run `make desktop-test` to check the separate [desktop module](desktop/).
+See the [benchmarks](docs/benchmarks.md) for the framework comparison.
+
 ### How a turn works
 
-1. [CLI commands](cmd/) load the project settings and start the
-   [Bubble Tea interface](internal/tui/) or a [single turn](cmd/print.go).
+1. The [desktop](desktop/main.go), [interactive terminal](internal/tui/) or
+   [single prompt](cmd/print.go) starts a turn with the project settings.
 2. The [agent](internal/agent/processor.go) prepares context and sends a
    request through a [provider adapter](internal/llm/).
 3. The agent checks the requested tools against tool permissions and
