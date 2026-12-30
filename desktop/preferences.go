@@ -17,6 +17,8 @@ type preferenceState struct {
 	chooseDefault bool
 	search        widget.Editor
 	list          widget.List
+	query         string
+	index         int
 }
 
 type preferencePage struct {
@@ -66,33 +68,55 @@ func (s *screen) settingsRail(g C) D {
 	state := &s.preferences
 	state.list.Axis = layout.Vertical
 	state.search.SingleLine = true
-	before := state.search.Text()
-	_, enter := searchKeys(g, &state.search)
-	if state.search.Text() != before {
+	step, enter := searchKeys(g, &state.search)
+	q := strings.ToLower(strings.TrimSpace(state.search.Text()))
+	if q != state.query {
+		state.query, state.index = q, 0
 		state.list.ScrollTo(0)
 	}
-	q := strings.ToLower(strings.TrimSpace(state.search.Text()))
-	var rows []W
+	// Navigate pages only. Group headings count for scrolling but cannot
+	// be selected with the keyboard.
+	var pages []preferencePage
 	for _, p := range preferencePages {
-		if q != "" && !strings.Contains(strings.ToLower(p.title+" "+p.keywords), q) {
-			continue
+		if q == "" || strings.Contains(strings.ToLower(p.title+" "+p.keywords), q) {
+			pages = append(pages, p)
 		}
-		if enter {
-			s.after = func() { s.selectPreferences(p.panel) }
-			enter = false
-		}
+	}
+	state.index = max(0, min(len(pages)-1, state.index+step))
+	var rows []W
+	for i, p := range pages {
 		if p.panel == "Connection" && q == "" {
 			rows = append(rows, pad(9, 9, s.label("Agent", 12, s.muted, false)))
 		}
+		selected := p.panel == s.panel
+		if g.Focused(&state.search) {
+			selected = i == state.index
+		}
+		if i == state.index {
+			if enter {
+				s.after = func() { s.selectPreferences(p.panel) }
+			}
+			pos := state.list.Position
+			if step != 0 && (len(rows) <= pos.First || len(rows) >= pos.First+pos.Count-1) {
+				state.list.ScrollTo(max(0, len(rows)-1))
+			}
+		}
 		rows = append(rows, wide(s.click("prefs-"+p.panel, s.idle(func() { s.selectPreferences(p.panel) }), func(bg, fg ink) W {
 			return surface(bg, ink{}, 7, pad(10, 9, row(rigid(s.icon(p.icon, fg, 16)), gap(10), flex(s.label(p.title, 14, fg, p.panel == s.panel)))))
-		}, p.panel == s.panel)))
+		}, selected)))
 	}
 	if len(rows) == 0 {
 		rows = append(rows, s.section("No matching settings"))
 	}
-	field := row(rigid(s.icon(icons.ActionSearch, s.muted, 17)), gap(8), flex(s.searchInput(&state.search, "Search settings")))
-	return surface(s.card, ink{}, 0, pad(8, 6, col(rigid(pad(10, 10, field)), gap(6), flex(s.list(&state.list, len(rows), func(g C, i int) D { return pad(0, 1, rows[i])(g) })))))(g)
+	clear := layout.Spacer{Height: 31}.Layout
+	if state.search.Len() > 0 {
+		clear = s.toolButton("clear-settings-search", "Clear settings search", icons.NavigationClose, func() {
+			state.search.SetText("")
+			s.focus = &state.search
+		})
+	}
+	field := row(rigid(s.icon(icons.ActionSearch, s.muted, 17)), gap(8), flex(s.searchInput(&state.search, "Search settings")), rigid(clear))
+	return surface(s.card, ink{}, 0, pad(8, 6, col(rigid(pad(10, 4, field)), gap(6), flex(s.list(&state.list, len(rows), func(g C, i int) D { return pad(0, 1, rows[i])(g) })))))(g)
 }
 
 func (s *screen) settingsDialog(g C) D {
@@ -185,11 +209,18 @@ func (s *screen) settingsRows() []W {
 	}
 	nav := func(name, title, value string) W {
 		return wide(s.click("settings-"+name, s.idle(func() { s.openPanel(name) }), func(bg, fg ink) W {
+			arrow := s.icon(icons.NavigationChevronRight, fg, 16)
 			trailing := func(g C) D {
 				g.Constraints.Max.X = g.Constraints.Max.X * 3 / 5
-				return row(rigid(s.label(value, 13, fg, false)), gap(8), rigid(s.icon(icons.NavigationChevronRight, fg, 16)))(g)
+				return row(rigid(s.label(value, 13, fg, false)), gap(8), rigid(arrow))(g)
 			}
-			return surface(bg, ink{}, 9, s.setting(title, "", trailing))
+			return surface(bg, ink{}, 9, func(g C) D {
+				if value != "" && g.Constraints.Max.X < g.Dp(380) {
+					text := col(rigid(s.label(title, 14, s.fg, true)), gap(3), rigid(s.caption(value, fg)))
+					return pad(12, 9, row(flex(text), gap(8), rigid(arrow)))(g)
+				}
+				return s.setting(title, "", trailing)(g)
+			})
 		}, false))
 	}
 	next, icon := presets[1], icons.ImageWBSunny

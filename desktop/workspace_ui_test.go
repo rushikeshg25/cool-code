@@ -149,6 +149,77 @@ func TestRecentProjectKeyboardSelection(t *testing.T) {
 	}
 }
 
+func TestSettingsSearchKeyboardNavigation(t *testing.T) {
+	var router input.Router
+	s, press := keyboardRouter(t, image.Pt(1310, 810), 2, &router)
+	s.editor.SetText("preserve my draft")
+	press(",", key.ModShortcut)
+	router.Queue(key.EditEvent{Text: "a"})
+	press(key.NameF10, 0)
+	if s.preferences.search.Text() != "a" {
+		t.Fatal("opening Settings did not focus search")
+	}
+	press(key.NameDownArrow, 0)
+	press(key.NameDownArrow, 0)
+	press(key.NameUpArrow, 0)
+	press(key.NameReturn, 0)
+	if s.panel != "Themes" || s.themes == nil {
+		t.Fatalf("arrow navigation opened %q instead of Appearance", s.panel)
+	}
+	clear := s.buttons["clear-settings-search"]
+	if clear == nil {
+		t.Fatal("missing clear button on filtered settings")
+	}
+	clear.Click()
+	press(key.NameF10, 0)
+	if s.preferences.search.Len() != 0 || s.panel != "Themes" {
+		t.Fatal("clear should restore the full list and leave the page open")
+	}
+	router.Queue(key.EditEvent{Text: "permiss"})
+	press(key.NameF10, 0)
+	press(key.NameReturn, 0)
+	if s.panel != "Permissions" || s.editor.Text() != "preserve my draft" {
+		t.Fatalf("filter did not reset selection or preserve draft: %q %q", s.panel, s.editor.Text())
+	}
+}
+
+func TestSettingsRailSkipsGroupHeadingAndScrolls(t *testing.T) {
+	s, press := keyboardAtSize(t, image.Pt(1310, 355))
+	press(",", key.ModShortcut)
+	s.focus = &s.preferences.search
+	press(key.NameF10, 0)
+	for range 6 {
+		press(key.NameDownArrow, 0)
+	}
+	if s.preferences.list.Position.First == 0 {
+		t.Error("selected provider is still below the visible navigation list")
+	}
+	press(key.NameReturn, 0)
+	if s.panel != "Connection" {
+		t.Fatalf("navigating across the group heading opened %q", s.panel)
+	}
+}
+
+func TestNarrowSettingsSeparatePolicyFromLabel(t *testing.T) {
+	var router input.Router
+	s, press := keyboardRouter(t, image.Pt(600, 520), 2, &router)
+	s.zoom, s.actions, s.edits = 100, true, true
+	press(",", key.ModShortcut)
+	var title, policy image.Rectangle
+	for _, node := range router.AppendSemantics(nil) {
+		switch node.Desc.Label {
+		case "Permissions":
+			title = node.Desc.Bounds
+		case s.policy():
+			policy = node.Desc.Bounds
+		}
+	}
+	// Gio reports the list row's unbounded clip height for each label.
+	if title.Empty() || policy.Empty() || policy.Min.Y-title.Min.Y < 28 || policy.Min.Y > 480 {
+		t.Fatalf("expected the command policy under Permissions, got %v and %v", title, policy)
+	}
+}
+
 func TestHomeHistoryAndSettingsRail(t *testing.T) {
 	s, press := keyboard(t)
 	a, b := thread{id: "a", updated: "1"}, thread{id: "b", updated: "2"}
