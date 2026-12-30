@@ -13,6 +13,7 @@ import (
 type findState struct {
 	input   widget.Editor
 	open    bool
+	chat    bool
 	query   string
 	scanned int
 	matches []int
@@ -20,22 +21,29 @@ type findState struct {
 }
 
 func (s *screen) openFind() {
+	chat := s.panel == ""
 	switch s.panel {
 	case "", "Files", "File preview", "Git status", "Changes":
 	case "Browser":
-		if len(s.web.snapshot) == 0 || s.browserRule == "deny" {
+		if len(s.web.snapshot) > 0 && s.browserRule != "deny" {
+			s.web.menu = false
+			s.web.tab = "text"
+			break
+		}
+		fallthrough
+	default:
+		if !s.split || !dockPage(s.panel) {
 			return
 		}
-		s.web.menu = false
-		s.web.tab = "text"
-	default:
-		return
+		// Tools without a search view can still sit beside a searchable chat.
+		chat = true
 	}
 	if s.searching {
 		s.closeSearch()
 	}
 	s.drawer = false
 	s.find.open = true
+	s.find.chat = chat
 	s.find.input.SetCaret(s.find.input.Len(), 0)
 	s.focus = &s.find.input
 }
@@ -61,7 +69,7 @@ func (s *screen) updateFind(g C) {
 	if query == "" {
 		return
 	}
-	if s.panel == "Browser" {
+	if !f.chat && s.panel == "Browser" {
 		if changed {
 			for i, line := range s.web.snapshot {
 				if strings.Contains(strings.ToLower(line), query) {
@@ -69,7 +77,7 @@ func (s *screen) updateFind(g C) {
 				}
 			}
 		}
-	} else if s.panel != "" {
+	} else if !f.chat {
 		if changed {
 			for i, line := range s.lines {
 				if strings.Contains(strings.ToLower(s.inspectorText(line)), query) {
@@ -109,11 +117,11 @@ func (s *screen) moveFind(step int) {
 	}
 	f.index = ((f.index+step)%n + n) % n
 	i := f.matches[f.index]
-	if s.panel == "Browser" {
+	if !f.chat && s.panel == "Browser" {
 		s.web.list.ScrollTo(i)
 		return
 	}
-	if s.panel != "" {
+	if !f.chat {
 		s.panelList.ScrollTo(i)
 		return
 	}
@@ -129,8 +137,8 @@ func (s *screen) moveFind(step int) {
 }
 
 func (s *screen) findBar(g C) D {
-	hint := "Find in loaded messages"
-	if s.panel != "" {
+	hint := "Find in chat"
+	if !s.find.chat {
 		hint = "Find in " + s.panel
 		if s.panel == "Browser" {
 			hint = "Find in page text"

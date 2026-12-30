@@ -335,7 +335,15 @@ func (s *screen) bindingRows() ([]W, W) {
 		scope = "This project"
 	}
 	scopeButton := s.choice("key-scope", scope, func() { k.project = !k.project; s.panelList.ScrollTo(0); k.record = "" })
-	top := row(flex(s.edit(&s.pageSearch, "Search keybindings")), gap(6), rigid(s.button("key-add", "Add shortcut", icons.ContentAdd, k.add, func() { k.add = !k.add; k.record = ""; k.json = false })), gap(4), rigid(s.button("key-json", "JSON", nil, k.json, func() { k.json = !k.json; k.record = "" })))
+	top := func(g C) D {
+		hint, action := "Search keybindings", "Add shortcut"
+		if g.Constraints.Max.X < g.Dp(360) {
+			hint, action = "Search", "Add"
+		}
+		add := s.button("key-add", action, icons.ContentAdd, k.add, func() { k.add = !k.add; k.record = ""; k.json = false })
+		showJSON := s.button("key-json", "JSON", nil, k.json, func() { k.json = !k.json; k.record = "" })
+		return row(flex(s.edit(&s.pageSearch, hint)), gap(6), rigid(add), gap(4), rigid(showJSON))(g)
+	}
 	if k.record != "" {
 		for _, spec := range bindable {
 			if spec.id == k.record {

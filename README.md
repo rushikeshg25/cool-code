@@ -92,6 +92,9 @@ in place of **Ctrl** on macOS.
 Click the folder name or press **Ctrl+O** to switch projects in the same
 window. Return to a folder to pick up its last chat, draft and terminal.
 
+Press **Ctrl+F** to search loaded messages. If the right pane shows files,
+changes or browser page text, search runs there. **Esc** closes search.
+
 Replies render Markdown as they stream. **Copy** keeps the original Markdown.
 Use **Copy code** to grab just the code, even while the block is growing.
 Tool calls share a compact status line that shimmers while work is running.

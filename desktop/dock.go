@@ -164,13 +164,17 @@ func (s *screen) workspaceView(g C) D {
 			body = s.launcherView
 		}
 		parts := []layout.FlexChild{rigid(s.toolTabs(canSplit))}
-		if s.find.open {
+		if s.find.open && !s.find.chat {
 			parts = append(parts, rigid(s.findBar))
 		}
 		parts = append(parts, flex(body))
 		return col(parts...)(g)
 	}
 	if !s.split {
+		if s.find.open && s.find.chat {
+			s.closeFind()
+			s.focus = nil
+		}
 		// Never leave the microphone recording behind a full-width tool.
 		s.speech.stopDictation()
 		d.dragging, d.hover = false, false
@@ -180,7 +184,11 @@ func (s *screen) workspaceView(g C) D {
 	left := d.left(available, minimum)
 	dims := row(rigid(func(g C) D {
 		g.Constraints.Min.X, g.Constraints.Max.X = left, left
-		return col(rigid(s.header), flex(s.conversation))(g)
+		parts := []layout.FlexChild{rigid(s.header)}
+		if s.find.open && s.find.chat {
+			parts = append(parts, rigid(s.findBar))
+		}
+		return col(append(parts, flex(s.conversation))...)(g)
 	}), rigid(layout.Spacer{Width: 12}.Layout), flex(right))(g)
 	// Track the drag in parent coordinates so the handle cannot move out
 	// from under the pointer as the left column changes width.
