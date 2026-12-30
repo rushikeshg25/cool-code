@@ -143,21 +143,25 @@ func (s *screen) group(title string, items ...W) W {
 		}
 		parts = append(parts, rigid(w))
 	}
-	return col(rigid(pad(16, 12, s.label(title, 17, s.fg, true))), rigid(wide(surface(mix(s.bg, s.card, 55), s.border, 12, pad(1, 1, col(parts...))))), gap(7))
+	return col(rigid(pad(16, 9, s.label(title, 17, s.fg, true))), rigid(wide(surface(mix(s.bg, s.card, 55), s.border, 12, pad(1, 1, col(parts...))))), gap(5))
 }
 
 func (s *screen) setting(title, desc string, end W) W {
 	return func(g C) D {
 		label := s.label(title, 14, s.fg, true)
-		if g.Constraints.Max.X >= g.Dp(490) {
+		if desc != "" {
 			label = col(rigid(label), gap(4), rigid(s.caption(desc, s.muted)))
 		}
-		return pad(16, 11, row(flex(label), gap(10), rigid(end)))(g)
+		// Model names, download sizes and paths must survive zooming in.
+		if g.Constraints.Max.X < g.Dp(380) && desc != "" {
+			return pad(12, 10, col(rigid(label), gap(6), rigid(end)))(g)
+		}
+		return pad(16, 10, row(flex(label), gap(10), rigid(end)))(g)
 	}
 }
 
 func (s *screen) usageSetting(g C) D {
-	return s.toggleRow("settings-usage", "Token usage", "Show context and token counts below the composer in this window.", !s.chrome.hideUsage, func() { s.chrome.hideUsage = !s.chrome.hideUsage })(g)
+	return s.toggleRow("settings-usage", "Show token usage", "", !s.chrome.hideUsage, func() { s.chrome.hideUsage = !s.chrome.hideUsage })(g)
 }
 func (s *screen) toggleRow(id, title, desc string, on bool, fn func()) W {
 	return wide(s.click(id, fn, func(bg, fg ink) W {
@@ -179,13 +183,13 @@ func (s *screen) settingsRows() []W {
 	if s.connected {
 		status = providerLabel(s.provider)
 	}
-	nav := func(name, title, detail, value string) W {
+	nav := func(name, title, value string) W {
 		return wide(s.click("settings-"+name, s.idle(func() { s.openPanel(name) }), func(bg, fg ink) W {
-			valueBox := func(g C) D {
-				g.Constraints.Max.X = min(g.Dp(300), g.Constraints.Max.X*45/100)
-				return surface(s.card, s.border, 7, pad(10, 6, row(flex(s.label(value, 13, s.fg, false)), gap(6), rigid(s.icon(icons.NavigationChevronRight, fg, 15)))))(g)
+			trailing := func(g C) D {
+				g.Constraints.Max.X = g.Constraints.Max.X * 3 / 5
+				return row(rigid(s.label(value, 13, fg, false)), gap(8), rigid(s.icon(icons.NavigationChevronRight, fg, 16)))(g)
 			}
-			return surface(bg, ink{}, 9, s.setting(title, detail, valueBox))
+			return surface(bg, ink{}, 9, s.setting(title, "", trailing))
 		}, false))
 	}
 	next, icon := presets[1], icons.ImageWBSunny
@@ -202,14 +206,18 @@ func (s *screen) settingsRows() []W {
 		rigid(s.button("zoom-reset", fmt.Sprintf("%d%%", 100+s.zoom), nil, false, func() { s.zoom = 0 })),
 		rigid(s.button("zoom-in", "", icons.ContentAdd, false, func() { s.zoom = min(100, s.zoom+10) }))))
 	return []W{
-		s.group("Chat",
-			nav("Chat", "Chat preferences", "Composer, follow-ups and navigation.", "Configure"),
-			nav("Connection", "Providers", "Connect a provider or update its credentials.", status),
-			nav("Permissions", "Permissions", "Review tool rules and test approvals for this thread.", s.policy())),
-		s.group("Appearance",
-			nav("Themes", "Theme", "Preview presets or customize your colors.", name),
-			s.setting("Quick switch", "Apply a light or dark theme immediately.", quick),
-			s.setting("Zoom", "Adjust the size of text and controls in this window.", zoom)),
-		s.group("Desktop", s.usageSetting, nav("Keyboard shortcuts", "Keybindings", "Search, record or reset shortcuts.", shortcutLabel("/")), nav("Projects", "Projects", "Organize checkouts and project actions.", "Manage"), nav("Voice", "Voice", "Choose a local speech model and test your microphone.", "Dictation")),
+		s.group("Workspace",
+			nav("Chat", "Chat", ""),
+			nav("Connection", "Providers", status),
+			nav("Permissions", "Permissions", s.policy())),
+		s.group("Display",
+			nav("Themes", "Appearance", name),
+			s.setting("Quick switch", "", quick),
+			s.setting("Zoom", "", zoom),
+			s.usageSetting),
+		s.group("Tools",
+			nav("Keyboard shortcuts", "Keybindings", shortcutLabel("/")),
+			nav("Projects", "Projects", ""),
+			nav("Voice", "Voice", "")),
 	}
 }

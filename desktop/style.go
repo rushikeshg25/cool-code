@@ -231,6 +231,11 @@ func (s *screen) primary(id, t string, ic []byte, fn func()) W {
 }
 func (s *screen) list(l *widget.List, n int, f layout.ListElement) W {
 	return func(g C) D {
-		return material.List(s.theme, l).Layout(g, n, f)
+		list := material.List(s.theme, l)
+		// Retain the full drag target with a quieter indicator.
+		list.Track.MinorPadding = 3
+		list.Indicator.MinorWidth, list.Indicator.CornerRadius = 4, 2
+		list.Indicator.Color, list.Indicator.HoverColor = mix(s.bg, s.muted, 55), s.muted
+		return list.Layout(g, n, f)
 	}
 }
