@@ -3,11 +3,55 @@ package main
 import (
 	"image"
 	"path/filepath"
+	"strings"
 	"testing"
 
+	"gioui.org/io/input"
 	"gioui.org/io/key"
 	"github.com/rushikeshg25/cool-code/internal/tools"
 )
+
+func TestMaxZoomLeavesReplyVisible(t *testing.T) {
+	s, press := keyboardAtSize(t, image.Pt(600, 520))
+	s.zoom = 100
+	s.add(entry{role: "Cool-Code", body: strings.Repeat("End of a long reply.\n", 40)})
+	press(key.NameF10, 0)
+	if s.historyViewport.Y < 80 {
+		t.Fatalf("composer left only %d dp for reading", s.historyViewport.Y)
+	}
+}
+
+func TestCompactChatKeepsProjectAndReasoning(t *testing.T) {
+	var router input.Router
+	s, press := keyboardRouter(t, image.Pt(660, 520), 2, &router)
+	s.root = t.TempDir()
+	s.zoom = 50
+	s.info = info{connected: true, provider: fixtureProvider, model: strings.Repeat("long-name-", 12), effort: "xhigh"}
+	s.editor.SetText("unsent draft")
+	press(key.NameF10, 0)
+	// The effort needs its own space. Appending it to the model ID
+	// lets a long ID push it past the truncation point.
+	var effort image.Rectangle
+	for _, node := range router.AppendSemantics(nil) {
+		if node.Desc.Label == "Extra high" {
+			effort = node.Desc.Bounds
+		}
+	}
+	// Gio reports the label's clipping bounds, which can extend outside
+	// the window. Check the space available inside the visible frame.
+	if effort.Intersect(image.Rect(0, 0, 660, 520)).Dx() < 100 {
+		t.Errorf("missing reasoning label at 150%% zoom: %v", effort)
+	}
+	project := s.buttons["current-project"]
+	if project == nil {
+		t.Fatal("project switcher missing on the short start screen")
+	}
+	project.Click()
+	press(key.NameF10, 0)
+	if s.panel != "Open project" || s.editor.Text() != "unsent draft" {
+		t.Fatal("could not switch project while keeping draft")
+	}
+}
 
 func TestRecentProjectKeyboardSelection(t *testing.T) {
 	s, press := keyboard(t)

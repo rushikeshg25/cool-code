@@ -9,11 +9,11 @@ import (
 	"time"
 
 	"gioui.org/io/clipboard"
-	"gioui.org/io/semantic"
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/op/clip"
 	"gioui.org/op/paint"
+	"gioui.org/unit"
 	"gioui.org/widget/material"
 	"golang.org/x/exp/shiny/materialdesign/icons"
 )
@@ -184,9 +184,8 @@ func (s *screen) conversation(g C) D {
 		}
 		return s.message(g, i)
 	}
-	// Float above the history so appearing or disappearing does not change
-	// the viewport height or pull someone away from what they are reading.
 	scrollable := func(g C) D {
+		wasReading := s.history.Position.BeforeEnd
 		// A resize can rewrap every visible reply. Keep following the end
 		// only if the user was already there, including at a new zoom level.
 		viewport := g.Constraints.Max.Mul(100).Div(max(1, g.Dp(100)))
@@ -202,36 +201,26 @@ func (s *screen) conversation(g C) D {
 			return row
 		})
 		s.drawProgress(g, paneWidth, d.Size.Y)
-		if s.history.Position.BeforeEnd {
-			g.Constraints.Min = d.Size
-			jump := s.button("jump-latest", "Latest", icons.NavigationArrowDownward, false, func() {
-				s.follow = true
-				s.history.Position.BeforeEnd = false
-			})
-			layout.S.Layout(g, center(pad(0, 5, surface(s.card, s.border, 16, jump))))
+		if wasReading != s.history.Position.BeforeEnd {
+			// The composer (including Jump to latest) is laid out first.
+			g.Execute(op.InvalidateCmd{})
 		}
 		return d
 	}
-	chat := width(796, col(flex(scrollable), rigid(pad(22, 12, s.composer))))
+	inset := pad(22, 12, s.composer)
+	if g.Constraints.Max.Y < g.Dp(320) {
+		inset = pad(12, 4, s.composer)
+	}
+	chat := width(796, col(flex(scrollable), rigid(inset)))
 	return layout.N.Layout(g, chat)
 }
 
-func (s *screen) picker(id, text string, fn func()) W {
-	return s.click(id, fn, func(bg, fg ink) W {
-		// Leave the chevron visible even for a long provider/model ID.
-		label := func(g C) D {
-			g.Constraints.Max.X = max(0, g.Constraints.Max.X-g.Dp(20))
-			return s.label(text, 13, fg, false)(g)
-		}
-		return surface(bg, ink{}, 6, pad(8, 7, row(rigid(label), gap(5), rigid(s.icon(icons.NavigationExpandMore, fg, 14)))))
-	}, false)
-}
 func (s *screen) composer(g C) D {
 	send := s.submit
 	icon := icons.NavigationArrowUpward
-	hint := "Ask about the code or describe a change…  / for commands"
+	hint := "Ask about this project, or type / for commands"
 	if g.Constraints.Max.X < g.Dp(480) {
-		hint = "Ask about the code or type /…"
+		hint = "Ask about this project…"
 	}
 	if len(s.messages) > 0 {
 		hint = "Ask a follow-up…"
@@ -252,11 +241,16 @@ func (s *screen) composer(g C) D {
 	}
 	controls := []layout.FlexChild{
 		rigid(s.toolButton("commands", "Commands", icons.NavigationApps, s.goTo("Commands"))),
-		gap(6),
-		flex(func(g C) D {
-			return layout.E.Layout(g, s.modelButton)
-		}),
 	}
+	if s.history.Position.BeforeEnd && (s.more || len(s.messages) > 0) {
+		controls = append(controls, gap(2), rigid(s.toolButton("jump-latest", "Jump to latest", icons.NavigationArrowDownward, func() {
+			s.follow = true
+			s.history.Position.BeforeEnd = false
+		})))
+	}
+	controls = append(controls, gap(6), flex(func(g C) D {
+		return layout.E.Layout(g, s.modelButton)
+	}))
 	if t := s.speech.task; t != nil && t.dictation && !s.busy() {
 		send = nil
 	}
@@ -265,17 +259,25 @@ func (s *screen) composer(g C) D {
 	if g.Focused(&s.editor) {
 		border = mix(s.border, s.accentText, 23)
 	}
-	box := surface(s.card, border, 13, pad(12, 12, col(
+	// Trade blank space for reading room on short windows. Keep the
+	// editor scrollable and the toolbar at its normal hit target size.
+	x, y, spacing, footerGap := unit.Dp(12), unit.Dp(12), unit.Dp(12), unit.Dp(8)
+	minHeight, maxHeight := g.Dp(38), g.Dp(132)
+	if g.Constraints.Max.Y < g.Dp(300) {
+		x, y, spacing, footerGap = 7, 6, 4, 2
+		minHeight, maxHeight = g.Dp(22), g.Dp(42)
+	}
+	box := surface(s.card, border, 13, pad(x, y, col(
 		rigid(pad(6, 4, func(g C) D {
 			// Reserve room for the toolbar and footer on short or zoomed windows.
-			g.Constraints.Max.Y = min(g.Dp(132), max(g.Dp(22), g.Constraints.Max.Y-g.Dp(88)))
-			g.Constraints.Min.Y = min(g.Dp(38), g.Constraints.Max.Y)
+			g.Constraints.Max.Y = min(maxHeight, max(g.Dp(22), g.Constraints.Max.Y-g.Dp(88)))
+			g.Constraints.Min.Y = min(minHeight, g.Constraints.Max.Y)
 			ed := material.Editor(s.theme, &s.editor, hint)
 			ed.TextSize = 15
 			ed.HintColor = s.muted
 			ed.Color = s.fg
 			return ed.Layout(g)
-		})), gap(12), rigid(row(controls...)))))
+		})), gap(spacing), rigid(row(controls...)))))
 	var parts []layout.FlexChild
 	if n := len(s.queue); n > 0 {
 		state := "queued"
@@ -298,7 +300,7 @@ func (s *screen) composer(g C) D {
 	if v := &s.speech; !s.dialogOpen() && (v.task != nil || v.problem != "") {
 		parts = append(parts, rigid(s.voiceStatus), gap(4))
 	}
-	parts = append(parts, rigid(s.previewMarkdown), rigid(box), gap(8), rigid(s.composerFooter))
+	parts = append(parts, rigid(s.previewMarkdown), rigid(box), gap(footerGap), rigid(s.composerFooter))
 	return col(parts...)(g)
 }
 
@@ -379,11 +381,15 @@ func (s *screen) copyAction(id, label, body string) W {
 			g.Execute(op.InvalidateCmd{At: s.copiedUntil})
 			icon = icons.ActionDone
 		}
-		return s.button(id, label, icon, false, func() {
+		copyText := func() {
 			g.Execute(clipboard.WriteCmd{Type: "text/plain", Data: io.NopCloser(strings.NewReader(body))})
 			s.copied = id
 			s.copiedUntil = g.Now.Add(1500 * time.Millisecond)
-		})(g)
+		}
+		if label == "" {
+			return s.toolButton(id, "Copy", icon, copyText)(g)
+		}
+		return s.button(id, label, icon, false, copyText)(g)
 	}
 }
 
@@ -407,11 +413,8 @@ func (s *screen) message(g C, i int) D {
 						s.start(request{action: "fork", fork: m.fork})
 					})
 				}
-				fork := s.button("fork-response-"+key, "Fork", icons.EditorMergeType, false, onFork)
-				actions = row(rigid(copyButton), gap(2), rigid(func(g C) D {
-					semantic.LabelOp("Fork from here").Add(g.Ops)
-					return fork(g)
-				}))
+				fork := s.toolButton("fork-response-"+key, "Fork from here", icons.EditorMergeType, onFork)
+				actions = row(rigid(copyButton), gap(2), rigid(fork))
 				if g.Constraints.Max.X < g.Dp(410) {
 					return col(rigid(body), rigid(actions))(g)
 				}
@@ -420,12 +423,12 @@ func (s *screen) message(g C, i int) D {
 		})(g)
 	}
 	if m.role == "You" {
-		return pad(24, 14, wide(func(g C) D {
+		return pad(24, 10, wide(func(g C) D {
 			return layout.E.Layout(g, func(g C) D {
 				bubble := surface(s.hover, ink{}, 10, pad(14, 9, s.body(m.body, s.fg, false)))
 				actions := copyButton
 				if m.fork != nil {
-					edit := s.button("edit-prompt-"+key, "Edit", icons.EditorModeEdit, false, s.idle(func() {
+					edit := s.toolButton("edit-prompt-"+key, "Edit prompt", icons.EditorModeEdit, s.idle(func() {
 						s.show("")
 						s.start(request{action: "edit-prompt", fork: m.fork, value: m.body})
 					}))

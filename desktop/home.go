@@ -24,6 +24,8 @@ type windowChrome struct {
 	hint      string
 	hintAt    time.Time
 	hideUsage bool
+
+	startHeading, startActions bool
 }
 
 func (s *screen) projectName() string {
@@ -97,7 +99,7 @@ func (s *screen) toolButton(id, hint string, icon []byte, fn func()) W {
 				w = terminalIcon(fg)
 			}
 			d := surface(bg, ink{}, 7, pad(7, 7, w))(g)
-			if !g.Enabled() || !s.buttons[id].Hovered() || s.web.menu {
+			if !g.Enabled() || !s.buttons[id].Hovered() || s.web.menu || (s.modelMenu != nil && id != "refresh-models") {
 				if s.chrome.hint == id {
 					s.chrome.hint = ""
 				}
@@ -119,10 +121,15 @@ func (s *screen) toolButton(id, hint string, icon []byte, fn func()) W {
 			switch id {
 			case "menu", "show-sidebar", "previous", "next":
 				x = 0
-			case "settings", "keys", "help", "commands", "attach", "sidebar-git":
+			case "settings", "keys", "help", "commands", "jump-latest", "attach", "sidebar-git":
 				x, y = 0, -tip.Size.Y-g.Dp(4)
 			case "reload", "voice-mic", "voice-finish":
 				y = -tip.Size.Y - g.Dp(4)
+			}
+			if strings.HasPrefix(id, "edit-prompt-") {
+				x = 0
+			} else if strings.HasPrefix(id, "fork-response-") {
+				x /= 2
 			}
 			rec = op.Record(g.Ops)
 			at := op.Offset(image.Pt(x, y)).Push(g.Ops)
@@ -165,7 +172,7 @@ func (s *screen) sidebarFrame(g C, threads W, shortWindow bool) D {
 	body := []layout.FlexChild{rigid(head), gap(10), rigid(s.threadBar), gap(12), rigid(project), gap(4), flex(threads)}
 	if shortWindow {
 		body = []layout.FlexChild{rigid(row(flex(s.threadBar), rigid(s.toolButton("menu", "Toggle sidebar", nil, s.toggleSidebar)))), gap(6), flex(threads)}
-	} else {
+	} else if len(s.archived) > 0 || s.bar.filter == archivedThreads {
 		body = append(body, gap(4), rigid(archive), gap(3))
 	}
 	body = append(body, rigid(foot))
@@ -226,6 +233,11 @@ func (s *screen) threadDetails(t thread, fg ink) W {
 }
 
 func (s *screen) header(g C) D {
+	// The header sees the entire pane before the composer is laid out.
+	// Place the project switcher and quick actions only once.
+	start := len(s.messages) == 0 && !s.more && s.pending == nil
+	s.chrome.startHeading = start && len(s.queue) == 0 && !s.find.open && g.Constraints.Max.Y >= g.Dp(360)
+	s.chrome.startActions = s.chrome.startHeading && s.active.parent == "" && !dockPage(s.panel) && g.Constraints.Max.X >= g.Dp(634)
 	caption := s.active.title
 	if s.pending != nil {
 		caption = "Waiting for you"
@@ -236,30 +248,45 @@ func (s *screen) header(g C) D {
 	if s.compact || s.collapsed {
 		tools = append(tools, rigid(s.toolButton("show-sidebar", "Show sidebar", nil, s.toggleSidebar)))
 	}
-	if g.Constraints.Max.X >= g.Dp(560) && (len(s.messages) > 0 || s.more || s.pending != nil) {
+	// A named agent tab also needs room beside the thread title.
+	available := g.Constraints.Max.X
+	showTools := !dockPage(s.panel) && s.pending == nil
+	if showTools && s.crew.current() != nil {
+		available -= g.Dp(110)
+	}
+	if available >= g.Dp(560) && !start {
 		title := s.button("project", s.projectName(), icons.FileFolderOpen, false, s.goTo("Open project"))
 		tools = append(tools, rigid(func(g C) D { g.Constraints.Max.X = min(g.Dp(220), g.Constraints.Max.X/4); return title(g) }), rigid(s.label("/", 14, s.muted, false)), gap(6))
 	}
-	tools = append(tools, flex(s.label(caption, 14, s.fg, false)))
+	if start && !s.chrome.startHeading {
+		project := s.button("current-project", s.projectName(), icons.FileFolderOpen, false, s.goTo("Open project"))
+		tools = append(tools, flex(func(g C) D { return layout.W.Layout(g, project) }))
+	} else {
+		tools = append(tools, flex(s.label(caption, 14, s.fg, false)))
+	}
 	if s.zoom != 0 {
 		tools = append(tools, rigid(s.button("zoom", fmt.Sprintf("%d%%", 100+s.zoom), nil, false, func() { s.zoom = 0 })))
 	}
-	if !dockPage(s.panel) && s.pending == nil {
+	// All tools stay available from the right pane on compact layouts.
+	if showTools {
 		tools = append(tools, s.agentTabs("agent", g.Constraints.Max.X >= g.Dp(810))...)
-		if g.Constraints.Max.X >= g.Dp(440) {
-			tools = append(tools, rigid(s.toolButton("browser", "Browser", icons.ActionLanguage, func() { s.toggleTool("Browser") })), rigid(s.toolButton("terminal", "Terminal", nil, func() { s.toggleTool("Terminal") })))
+		if available >= g.Dp(540) {
+			tools = append(tools, rigid(s.toolButton("browser", "Browser", icons.ActionLanguage, func() { s.toggleTool("Browser") })))
+			if !s.chrome.startActions {
+				tools = append(tools,
+					rigid(s.toolButton("terminal", "Terminal", nil, func() { s.toggleTool("Terminal") })),
+					rigid(s.toolButton("files", "Files", icons.ActionDescription, s.action("glob", ""))),
+					rigid(s.toolButton("git", "Changes", icons.CommunicationCallSplit, s.action("git_diff", ""))))
+			}
 		}
-	}
-	if !dockPage(s.panel) && g.Constraints.Max.X >= g.Dp(395) {
-		tools = append(tools, rigid(s.toolButton("files", "Files", icons.ActionDescription, s.action("glob", ""))), rigid(s.toolButton("git", "Changes", icons.CommunicationCallSplit, s.action("git_diff", ""))))
-	}
-	if !dockPage(s.panel) && s.pending == nil {
-		tools = append(tools, rigid(s.toolButton("activity", "Activity", icons.AVPlaylistAddCheck, func() { s.show("Activity") })))
+		if available >= g.Dp(380) {
+			tools = append(tools, rigid(s.toolButton("activity", "Activity", icons.AVPlaylistAddCheck, func() { s.show("Activity") })))
+		}
 	}
 	if len(s.messages) > 0 {
 		tools = append(tools, rigid(s.toolButton("fork", "Fork thread", icons.EditorMergeType, s.action("fork", ""))))
 	}
-	if !dockPage(s.panel) && s.pending == nil {
+	if showTools {
 		tools = append(tools, rigid(s.toolButton("open-dock", "Open right pane", nil, func() { s.toggleTool(launcher) })))
 	}
 	return pad(12, 6, func(g C) D { return (layout.Flex{Alignment: layout.Middle, Gap: g.Dp(4)}).Layout(g, tools...) })(g)
@@ -267,7 +294,7 @@ func (s *screen) header(g C) D {
 
 func (s *screen) welcome(g C) D {
 	parts := []layout.FlexChild{rigid(s.composer)}
-	if g.Constraints.Max.Y >= g.Dp(312) && len(s.queue) == 0 {
+	if s.chrome.startHeading {
 		parts = append([]layout.FlexChild{rigid(s.projectHeading), gap(14)}, parts...)
 	}
 	return center(width(804, pad(22, 8, col(parts...))))(g)
@@ -291,7 +318,7 @@ func (s *screen) projectHeading(g C) D {
 	parts := []layout.FlexChild{rigid(mark), gap(4), flex(func(g C) D { return layout.W.Layout(g, project) })}
 	if s.active.parent != "" {
 		parts = append(parts, rigid(s.label("Fork", 13, s.muted, false)))
-	} else if g.Constraints.Max.X >= g.Dp(590) && !s.split {
+	} else if s.chrome.startActions {
 		parts = append(parts,
 			rigid(s.button("browse-project", "Files", icons.FileFolderOpen, false, s.action("glob", ""))), gap(4),
 			rigid(s.terminalButton("project-terminal", "Terminal", false, func() { s.toggleTool("Terminal") })), gap(4),

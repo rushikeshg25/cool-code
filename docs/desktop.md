@@ -47,7 +47,7 @@ This build also exposes **CLI proxy** in Settings. Start your proxy, choose that
 
 ## Settings and navigation
 
-A new thread starts with the current folder beside the Cool-Code terminal mark. Click the folder name to switch projects. On wider windows, **Files**, **Terminal** and **Changes** sit above the composer. During a conversation, use the toolbar or the right pane to open these tools. The sidebar groups the current folder’s threads under one project switcher. It shows draft and activity labels when relevant.
+Click the folder name to switch projects. It appears above the composer on the start screen and moves to the header in short windows. On wider windows, **Files**, **Terminal** and **Changes** sit beside the folder. During a conversation, open these tools from the toolbar or the right pane. The sidebar groups the current folder’s threads under one project switcher.
 
 Open **Settings** with **Ctrl+,** or the gear in the sidebar. **General** links to every settings page, even when the window is too narrow for the sidebar. Under **Display**, switch themes, change zoom or hide token usage for this window. On larger screens, search the navigation list and press Enter to open the first result. Click the Settings breadcrumb to return to General, press Escape to go back or click × to close.
 
@@ -232,11 +232,11 @@ Search, the filter icon and the pencil share one row at the top of the sidebar. 
 - **Drafts** stay in this window. Switch back to a saved chat to restore the text and selection. The pencil button or **Ctrl+N** starts a new thread. A dot on the pencil means it will resume your unsent draft. There is one unsent new-thread draft per project in this window.
 - **Queued follow-ups** run in order after a successful reply. Stop or a failed turn pauses the queue. Return to the same thread and select **Resume** to continue, **Remove** to discard the first queued prompt, or **Edit** to move it into an empty composer. Editing pauses the remaining prompts. Check the model and permissions before resuming.
 - **Load earlier messages** appears above the oldest visible message when more history is available. The initial page usually contains up to 75 messages. Earlier pages are included when you fork, even if you haven’t loaded them.
-- Click **Fork** beside a finished assistant reply to open a new chat through that reply. The sidebar marks the new chat with **Fork ·**. Later messages and unsent drafts stay in the original chat. The header fork button and `/fork` copy the entire thread. Choose **Open parent** in the fork’s menu to return to its source if it is in the active list. Forks never change project files or rerun tools.
-- **Edit** beside a text prompt opens a separate fork just before that prompt and puts the text in the composer. Revise it and press **Enter** to send. One-time images and slash commands cannot be replayed this way.
+- Hover over the icons beside a message for their labels. **Fork from here** opens a new chat through that reply. The sidebar marks it with **Fork ·**. Later messages and drafts stay in the original chat. The header fork button and `/fork` copy the entire thread. Choose **Open parent** in the fork’s menu to return to its source if it is in the active list. Forks never change files or rerun tools.
+- The **Edit prompt** pencil opens a separate fork just before that prompt and puts the text in the composer. Revise it and press **Enter** to send. One-time images and slash commands cannot be replayed this way.
 - Click **Copy code** to copy only a code block. A check mark confirms the copy.
 - Consecutive tool calls share one line. The label shimmers while a tool runs, then shows a summary with any failures. Click the line to see individual calls. Click a finished call to read or copy its output. **Find** opens a matching result automatically. In **Activity**, each result opens independently of chat.
-- In long chats, the ticks on the left show your reading position in the accent color. Longer ticks mark prompts. Hover to preview a prompt, click to jump, or drag through a long reply. You can also scroll with the wheel or trackpad and click **Latest** to return to the newest response.
+- In long chats, the ticks on the left show your reading position in the accent color. Longer ticks mark prompts. Hover to preview a prompt, click to jump, or drag through a long reply. Scroll with the wheel or trackpad. To return to the newest reply, click **Jump to latest**, the down arrow beside Commands in the composer.
 - Closing the window discards unsent text, queued prompts and per-thread model choices. The desktop keeps these in memory and never adds pending prompts to the saved transcript.
 
 ## What persists
