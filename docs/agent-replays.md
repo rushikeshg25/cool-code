@@ -2,6 +2,8 @@
 
 All eight measured runs reproduced a failure before the production edit, passed the same command after the fix and passed an additional check in a fresh checkout containing only the production change. Each used one session approval and two agent test calls. Both Kubernetes candidate runs also checked the three changed Go files in process.
 
+For desktop responsiveness, memory and startup times, see the [desktop benchmarks](benchmarks.md).
+
 ## Method
 
 The baseline was 2.9.1-dev.1 (`80549c2`). The candidate was a development build of 2.10.0-dev.1 before final permission and output handling refinements. Both used the same configured CLI proxy on dev, gpt-6-astra, high effort and Agent mode. An isolated Go test driver ran the actual processor with a fixed tool policy. Each round started from a fresh copy. The Go build cache was warm. Model responses and cache hits varied.

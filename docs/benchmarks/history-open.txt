@@ -1,0 +1,32 @@
+Before paging
+goos: linux
+goarch: amd64
+pkg: github.com/rushikeshg25/cool-code/desktop
+cpu: 13th Gen Intel(R) Core(TM) i7-1370P
+BenchmarkHistoryOpen-8   	       8	   4508553 ns/op	     10000 rows/open	 3112282 B/op	   10024 allocs/op
+BenchmarkHistoryOpen-8   	       8	   4119876 ns/op	     10000 rows/open	 3112778 B/op	   10025 allocs/op
+BenchmarkHistoryOpen-8   	       8	   3985266 ns/op	     10000 rows/open	 3111436 B/op	   10023 allocs/op
+PASS
+ok  	github.com/rushikeshg25/cool-code/desktop	0.364s
+
+With paging
+goos: linux
+goarch: amd64
+pkg: github.com/rushikeshg25/cool-code/desktop
+cpu: 13th Gen Intel(R) Core(TM) i7-1370P
+BenchmarkHistoryOpen-8   	       8	   1939534 ns/op	        75.00 rows/open	 1360734 B/op	      99 allocs/op
+BenchmarkHistoryOpen-8   	       8	   2029591 ns/op	        75.00 rows/open	 1360078 B/op	      98 allocs/op
+BenchmarkHistoryOpen-8   	       8	   1728098 ns/op	        75.00 rows/open	 1360064 B/op	      98 allocs/op
+PASS
+ok  	github.com/rushikeshg25/cool-code/desktop	0.289s
+
+With paging during other build work
+goos: linux
+goarch: amd64
+pkg: github.com/rushikeshg25/cool-code/desktop
+cpu: 13th Gen Intel(R) Core(TM) i7-1370P
+BenchmarkHistoryOpen-8   	       8	   4258628 ns/op	        75.00 rows/open	 1360750 B/op	     100 allocs/op
+BenchmarkHistoryOpen-8   	       8	   5104470 ns/op	        75.00 rows/open	 1360066 B/op	      98 allocs/op
+BenchmarkHistoryOpen-8   	       8	   3770305 ns/op	        75.00 rows/open	 1360092 B/op	      98 allocs/op
+PASS
+ok  	github.com/rushikeshg25/cool-code/desktop	0.636s
