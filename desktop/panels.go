@@ -131,14 +131,10 @@ func (s *screen) panelView(g C) D {
 		}
 		add(s.section("Tool results"))
 		empty := true
-		for _, m := range s.messages {
-			if strings.HasPrefix(m.role, "Tool ·") {
+		for i := range s.messages {
+			if strings.HasPrefix(s.messages[i].role, toolPrefix) {
 				empty = false
-				c := s.muted
-				if m.failed {
-					c = s.warn
-				}
-				add(pad(8, 4, s.body(m.role+"\n"+m.body, c, true)))
+				add(pad(8, 1, s.toolLine(i, true)))
 			}
 		}
 		if empty {

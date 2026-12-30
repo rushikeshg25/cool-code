@@ -316,7 +316,11 @@ func (s *screen) composerFooter(g C) D {
 	}
 	var policy W
 	if s.busy() && s.modelMenu == nil {
-		policy = pad(8, 7, row(rigid(s.icon(icons.AVPlaylistPlay, s.accentText, 15)), gap(8), rigid(s.label(s.status, 13, s.muted, false))))
+		if !s.stopping && !s.history.Position.BeforeEnd && s.toolsRunning() {
+			policy = pad(8, 7, s.label(shortcutLabel(".")+" to stop", 12, s.muted, false))
+		} else {
+			policy = pad(8, 7, row(rigid(s.icon(icons.AVPlaylistPlay, s.accentText, 15)), gap(8), rigid(s.label(s.status, 13, s.muted, false))))
+		}
 	} else {
 		policy = s.button("policy", s.policy(), icons.ActionVerifiedUser, false, s.goTo("Permissions"))
 	}
@@ -385,6 +389,9 @@ func (s *screen) copyAction(id, label, body string) W {
 
 func (s *screen) message(g C, i int) D {
 	m := s.messages[i]
+	if m.groupedTool() {
+		return s.toolRow(g, i)
+	}
 	key := strconv.Itoa(i)
 	copyButton := s.copyAction("copy"+key, "", m.body)
 	if m.role == "Cool-Code" {
@@ -443,16 +450,6 @@ func (s *screen) message(g C, i int) D {
 			return surface(bg, ink{}, 7, pad(8, 6, row(rigid(s.icon(icons.SocialPersonOutline, c, 16)), gap(6),
 				rigid(s.label(a.name, 13, fg, true)), gap(8), flex(s.label(a.task, 13, c, false)), rigid(s.icon(icons.NavigationChevronRight, c, 15)))))
 		}, s.panel == agentPanel && s.crew.selected == a)))(g)
-	}
-	if tool && !s.expanded[i] {
-		name := strings.TrimPrefix(m.role, "Tool · ")
-		summary := strings.ReplaceAll(short(m.body, 140), "\n", " ")
-		if !strings.HasPrefix(strings.ToLower(summary), strings.ToLower(name)+":") {
-			summary = name + "    " + summary
-		}
-		return pad(24, 2, wide(s.click("expand"+key, func() { s.expanded[i] = true }, func(bg, fg ink) W {
-			return surface(bg, ink{}, 7, pad(8, 6, row(rigid(s.icon(icons.NavigationChevronRight, c, 16)), gap(6), flex(s.label(summary, 13, c, false)))))
-		}, false)))(g)
 	}
 	head := []layout.FlexChild{flex(s.label(m.role, 14, c, true))}
 	if tool {

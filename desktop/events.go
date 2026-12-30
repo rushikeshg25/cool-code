@@ -19,14 +19,19 @@ import (
 )
 
 type entry struct {
-	rendered   *replyMarkdown
-	role, body string
-	child      *agentRun
-	fork       *agent.ForkPoint
-	failed     bool
+	rendered                         *replyMarkdown
+	role, body                       string
+	toolLabel                        string
+	toolSlot                         int // One-based batch index until the ordered result arrives.
+	running, toolsOpen, activityOpen bool
+	child                            *agentRun
+	fork                             *agent.ForkPoint
+	failed                           bool
 }
 type event struct {
 	speech           *speechResult
+	toolSlot         int
+	toolLabel        string
 	kind, name, text string
 	failed           bool
 	prompt           *prompt
@@ -111,11 +116,19 @@ func (b *bridge) SubagentResult(index int, task, report string, failed bool) {
 	}
 	b.emit(event{kind: "childResult", child: agent.SubagentProgress{Index: index}, text: clean(task + "\n" + report), failed: failed})
 }
-func (b *bridge) ToolStarted(i, n int, s string) {
-	b.Status(fmt.Sprintf("Tool %d/%d · %s", i+1, n, s))
+func (b *bridge) ToolStarted(i, _ int, label string) {
+	b.emit(event{kind: "tool-start", toolSlot: i + 1, toolLabel: clean(label)})
 }
-func (b *bridge) ToolFinished(_ int, _ bool) {}
-func (b *bridge) ToolBlocked(s string)       { b.Tool("Blocked", s, true) }
+func (b *bridge) ToolFinished(i int, failed bool) {
+	b.emit(event{kind: "tool-finish", toolSlot: i + 1, failed: failed})
+}
+func (b *bridge) ToolResult(i int, name, display, output string, failed bool) {
+	if output == "" {
+		output = display
+	}
+	b.emit(event{kind: "tool", toolSlot: i + 1, name: clean(name), text: toolBody(name, output), toolLabel: short(clean(display), 160), failed: failed})
+}
+func (b *bridge) ToolBlocked(s string) { b.Tool("Blocked", s, true) }
 
 // The desktop gets structured progress instead of the CLI’s formatted lines.
 func (b *bridge) Subagents([]string) {}
@@ -142,6 +155,7 @@ func (w *workspace) history(b *bridge, older bool) {
 	}
 	var children []agent.SubagentProgress
 	tasks := map[string]string{}
+	labels := map[string]string{}
 	for _, m := range messages {
 		var role string
 		switch m.Role {
@@ -154,6 +168,7 @@ func (w *workspace) history(b *bridge, older bool) {
 			role = "You"
 		case llm.RoleAssistant:
 			for _, call := range m.ToolCalls {
+				labels[call.ID] = agent.ToolActivityLabel(w.root, call)
 				if call.Name == "spawn_agent" {
 					var args struct{ Task string }
 					if json.Unmarshal(call.Arguments, &args) == nil {
@@ -187,10 +202,14 @@ func (w *workspace) history(b *bridge, older bool) {
 				}
 				body = task + "\n" + body
 			}
-			if m.Role == llm.RoleTool && (m.ToolName == "shell_command" || m.ToolName == "run_tests") {
-				body = commandResult(body)
+			row := entry{role: role, failed: m.Failed, fork: m.Fork}
+			if m.Role == llm.RoleTool {
+				row.toolLabel = labels[m.ToolCallID]
+				row.body = toolBody(m.ToolName, body)
+			} else {
+				row.body = security.SanitizeTerminal(body)
 			}
-			rows = append(rows, entry{role: role, body: security.SanitizeTerminal(body), failed: m.Failed, fork: m.Fork})
+			rows = append(rows, row)
 		}
 	}
 	kind := "older"
@@ -204,8 +223,15 @@ func (w *workspace) history(b *bridge, older bool) {
 	}
 }
 
-// Resume uses the structured result saved for the model. Lead with the actual
-// command and exit status instead of rendering a long JSON object in the row.
+// Live and resumed tools get the same text for inspection, search and copy.
+func toolBody(name, body string) string {
+	if name == "shell_command" || name == "run_tests" {
+		return clean(commandResult(body))
+	}
+	return security.SanitizeTerminal(body)
+}
+
+// Lead with the command and exit status instead of rendering a JSON object.
 func commandResult(text string) string {
 	var result struct {
 		Command, Stdout, Stderr string

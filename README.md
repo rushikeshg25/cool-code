@@ -97,6 +97,8 @@ window. Return to a folder to pick up its last chat, draft and terminal.
 
 Replies render Markdown as they stream. **Copy** keeps the original Markdown.
 Use **Copy code** to grab just the code, even while the block is growing.
+Tool calls share a compact status line that shimmers while work is running.
+Click it to see each call, then select a call to inspect or copy its output.
 
 Click the model beside **Send** or press **Ctrl+M**. Search for a model,
 choose **Reasoning** for this chat or toggle **Fast mode** when available.
