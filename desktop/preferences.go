@@ -14,8 +14,9 @@ import (
 )
 
 type preferenceState struct {
-	search widget.Editor
-	list   widget.List
+	chooseDefault bool
+	search        widget.Editor
+	list          widget.List
 }
 
 type preferencePage struct {
@@ -26,12 +27,11 @@ type preferencePage struct {
 var preferencePages = []preferencePage{
 	{"Settings", "General", "zoom usage tokens", icons.ImageTune},
 	{"Themes", "Appearance", "theme colors dark light custom", icons.ImagePalette},
-	{"Chat", "Chat", "composer send follow-ups rich text images steer file links", icons.CommunicationChatBubbleOutline},
+	{"Chat", "Chat", "default reasoning effort thinking composer send follow-ups rich text images steer file links", icons.CommunicationChatBubbleOutline},
 	{"Keyboard shortcuts", "Keybindings", "keys hotkeys bindings", icons.HardwareKeyboard},
 	{"Voice", "Voice", "microphone dictation audio parakeet speech", icons.AVMic},
 	{"Projects", "Projects", "actions folders checkout import history", icons.FileFolderOpen},
 	{"Connection", "Providers", "connection model api key", icons.ActionSettingsEthernet},
-	{"Effort", "Reasoning effort", "thinking model", icons.ActionHourglassEmpty},
 	{"Permissions", "Permissions", "commands tools approvals rules", icons.ActionVerifiedUser},
 }
 
@@ -114,10 +114,6 @@ func (s *screen) settingsDialog(g C) D {
 	if s.panel == "Settings" {
 		back = nil
 	}
-	if len(s.catalog.Models) > 0 {
-		title = providerLabel(s.selectedProvider) + " models"
-		back = s.back
-	}
 	crumb := s.button("settings-home", "Settings", nil, false, back)
 	if back == nil {
 		crumb = pad(8, 7, s.label("Settings", 14, s.muted, false))
@@ -181,14 +177,7 @@ func (s *screen) toggleRow(id, title, desc string, on bool, fn func()) W {
 func (s *screen) settingsRows() []W {
 	status := "Connect"
 	if s.connected {
-		status = providerLabel(s.provider) + "  ·  " + s.model
-	}
-	effort := s.effort
-	if effort == "" {
-		effort = "Provider default"
-	}
-	if !supportsEffort(s.provider) {
-		effort = "Managed by " + providerLabel(s.provider)
+		status = providerLabel(s.provider)
 	}
 	nav := func(name, title, detail, value string) W {
 		return wide(s.click("settings-"+name, s.idle(func() { s.openPanel(name) }), func(bg, fg ink) W {
@@ -215,8 +204,7 @@ func (s *screen) settingsRows() []W {
 	return []W{
 		s.group("Chat",
 			nav("Chat", "Chat preferences", "Composer, follow-ups and navigation.", "Configure"),
-			nav("Connection", "Provider and model", "Choose a model and manage its connection.", status),
-			nav("Effort", "Reasoning effort", "Adjust how much reasoning the model uses.", effort),
+			nav("Connection", "Providers", "Connect a provider or update its credentials.", status),
 			nav("Permissions", "Permissions", "Review tool rules and test approvals for this thread.", s.policy())),
 		s.group("Appearance",
 			nav("Themes", "Theme", "Preview presets or customize your colors.", name),

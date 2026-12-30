@@ -49,6 +49,12 @@ func (s *screen) shortcuts(g C) C {
 			break
 		}
 		if k, ok := ev.(key.Event); ok && k.State == key.Press {
+			if s.modelMenu != nil {
+				if k.Name == key.NameEscape {
+					s.closeModelMenu()
+				}
+				continue
+			}
 			if s.fileOverlay != nil {
 				if k.Name == key.NameEscape {
 					s.closeOverlay()
@@ -209,7 +215,9 @@ func (s *screen) idleShortcut(k key.Event) {
 	case ",":
 		s.show("Settings")
 	case "M":
-		if s.panel != "Connection" {
+		if !k.Modifiers.Contain(key.ModShift) && s.connected {
+			s.openModelMenu(false)
+		} else if s.panel != "Connection" {
 			s.openPanel("Connection")
 		}
 	case "P":
@@ -223,7 +231,7 @@ func (s *screen) idleShortcut(k key.Event) {
 			s.openPanel("Themes")
 		}
 	case "E":
-		s.openPanel("Effort")
+		s.openModelMenu(true)
 	case "A":
 		s.openPanel("Permissions")
 	case "G":
@@ -352,7 +360,7 @@ func shortcutGuide() [][2]string {
 		{"Zoom in", mod("+") + " / " + mod("=")}, {"Zoom out", mod("-")}, {"Reset zoom", mod("0")},
 		{"Next or previous match", "Enter / Shift+Enter"}, {"Rename thread", "F2"},
 		{"Run project action", mod("Alt+1–9")}, {"Select thread or project", mod("1–9")}, {"Next or previous thread", "Ctrl+Tab / Ctrl+Shift+Tab"},
-		{"Save in Themes", mod("S")}, {"Model alias", mod("Shift+M")}, {"New line", "Shift+Enter"},
+		{"Save in Themes", mod("S")}, {"Providers", mod("Shift+M")}, {"New line", "Shift+Enter"},
 		{"Stop turn", mod(".")}, {"Decline, close or stop", "Esc"}, {"Keybindings", "F1 / " + mod("/")},
 	}
 }

@@ -34,6 +34,7 @@ type chat struct {
 	thread
 	proc    *agent.Processor
 	reports []agent.SubagentProgress
+	models  []llm.ModelInfo // immutable catalog for this connection
 }
 
 // Explicit choices outlive the two-processor cache, but never include
@@ -129,6 +130,12 @@ func (w *workspace) open(id string) error {
 		}
 	}
 	cfg := config.Load(w.root)
+	configured := cfg.LLM.ReasoningEffort
+	if id == "" {
+		if opts, err := readLocal[chatOptions](chatFile); err == nil {
+			applyDefaultEffort(&cfg.LLM, opts.DefaultEffort)
+		}
+	}
 	if choice, ok := w.choices[id]; ok {
 		selected, err := llm.ConfigForModel(cfg.LLM, choice.provider, choice.model)
 		if err != nil {
@@ -160,7 +167,18 @@ func (w *workspace) open(id string) error {
 		w.active = nil
 	}
 	w.previous, w.active = w.active, c
+	if id == "" && cfg.LLM.ReasoningEffort != configured {
+		w.rememberModel()
+	}
 	return nil
+}
+
+func (w *workspace) rememberModel() {
+	cfg := w.active.proc.LLMConfig()
+	if w.choices == nil {
+		w.choices = make(map[string]modelChoice)
+	}
+	w.choices[draftKey(w.active.thread)] = modelChoice{llm.ResolveProvider(cfg), cfg.Model, cfg.ReasoningEffort}
 }
 
 func (w *workspace) save() error {
@@ -195,6 +213,8 @@ type info struct {
 	prefsError                string
 	status                    agent.Status
 	provider, model, effort   string
+	models                    []llm.ModelInfo
+	fast, canFast             bool
 	connected, actions, edits bool
 	customConnection          bool
 	testGrants                int
@@ -228,6 +248,9 @@ func (w *workspace) info() info {
 		s.provider = llm.ResolveProvider(cfg)
 		s.model = cfg.Model
 		s.effort = cfg.ReasoningEffort
+		s.models = c.models
+		s.fast = cfg.ServiceTier != ""
+		s.canFast = s.fast || llm.FastTier(cfg, c.models) != ""
 		s.connected = p.Connected()
 		s.customConnection = llm.UsesCustomConnection(cfg)
 		s.testGrants = p.TestGrantCount()
@@ -253,9 +276,28 @@ type request struct {
 
 func supportsEffort(provider string) bool { return provider != "google" && provider != "anthropic" }
 
-func configure(p *agent.Processor, r request) error {
+func applyDefaultEffort(cfg *config.LLM, value string) {
+	if value == "default" {
+		cfg.ReasoningEffort = ""
+	} else if value != "" && config.ValidReasoningEffort(value) && supportsEffort(llm.ResolveProvider(*cfg)) {
+		cfg.ReasoningEffort = value
+	}
+}
+
+func (c *chat) configure(r request) error {
+	p := c.proc
 	cfg := p.LLMConfig()
-	if r.action == "effort" {
+	switch r.action {
+	case "fast":
+		if cfg.ServiceTier != "" {
+			cfg.ServiceTier = ""
+		} else {
+			cfg.ServiceTier = llm.FastTier(cfg, c.models)
+			if cfg.ServiceTier == "" {
+				return errors.New("Fast mode is unavailable for this model")
+			}
+		}
+	case "effort":
 		if r.value == "default" {
 			r.value = ""
 		}
@@ -263,8 +305,8 @@ func configure(p *agent.Processor, r request) error {
 			return errors.New("this provider cannot send that effort level")
 		}
 		cfg.ReasoningEffort = r.value
-	} else {
-		if !slices.Contains(llm.ProviderNames(), r.provider) || strings.TrimSpace(r.value) == "" {
+	case "model", "connect":
+		if !slices.Contains(llm.ProviderNames(), r.provider) || (r.action == "model" && strings.TrimSpace(r.value) == "") {
 			return errors.New("select a provider and enter a model ID")
 		}
 		var err error
@@ -280,8 +322,24 @@ func configure(p *agent.Processor, r request) error {
 				return fmt.Errorf("store provider key: %w", err)
 			}
 		}
+		if r.action == "connect" {
+			// Resolve credentials locally. Change the chat only after an ID
+			// has been selected from the composer, even on first setup.
+			_, err := llm.New(cfg)
+			return err
+		}
 	}
-	return p.ConfigureLLM(cfg)
+	reset := llm.ResolveProvider(cfg) != llm.ResolveProvider(p.LLMConfig()) || r.key != ""
+	if reset {
+		cfg.ServiceTier = ""
+	}
+	if err := p.ConfigureLLM(cfg); err != nil {
+		return err
+	}
+	if reset {
+		c.models = nil
+	}
+	return nil
 }
 
 func (w *workspace) inspect(ctx context.Context, name, arg string) (string, error) {
@@ -394,18 +452,19 @@ func (w *workspace) run(ctx context.Context, r request, b *bridge) error {
 			return errors.New("no compatible models returned. Enter a model ID manually")
 		}
 		slices.SortFunc(models, func(a, b llm.ModelInfo) int { return strings.Compare(a.ID, b.ID) })
+		if r.provider == llm.ResolveProvider(p.LLMConfig()) {
+			w.active.models = models
+		}
 		catalog := llm.ModelCatalog{Models: models}
 		b.emit(event{kind: "catalog", catalog: &catalog})
 		return nil
-	case "model", "effort":
-		if err := configure(p, r); err != nil {
+	case "connect":
+		return w.active.configure(r)
+	case "model", "effort", "fast":
+		if err := w.active.configure(r); err != nil {
 			return err
 		}
-		cfg := p.LLMConfig()
-		if w.choices == nil {
-			w.choices = make(map[string]modelChoice)
-		}
-		w.choices[draftKey(w.active.thread)] = modelChoice{llm.ResolveProvider(cfg), cfg.Model, cfg.ReasoningEffort}
+		w.rememberModel()
 		return nil
 	case "git_status", "git_diff", "glob", "read_file", "grep":
 		body, err := w.inspect(ctx, r.action, r.value)

@@ -67,9 +67,12 @@ func TestHomeHistoryAndSettingsRail(t *testing.T) {
 	}
 	s.preferences.search.SetText("")
 	press(key.NameF10, 0)
-	s.buttons["prefs-Effort"].Click()
+	if s.buttons["prefs-Effort"] != nil || s.buttons["settings-Effort"] != nil {
+		t.Fatal("thread effort leaked into Settings")
+	}
+	s.buttons["prefs-Chat"].Click()
 	press(key.NameF10, 0)
-	if s.panel != "Effort" || len(s.parents) != 1 {
+	if s.panel != "Chat" || s.buttons["default-effort"] == nil || len(s.parents) != 1 {
 		t.Fatal("settings accumulated sibling pages")
 	}
 	press(key.NameEscape, 0)

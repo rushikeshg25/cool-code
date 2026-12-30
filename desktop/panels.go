@@ -82,19 +82,6 @@ func (s *screen) panelView(g C) D {
 	var trailing W
 	add := func(w W) { rows = append(rows, w) }
 	note := func(text string) { add(pad(9, 4, s.caption(text, s.muted))) }
-	var choices []string
-	active, first := 0, 0
-	choice := func(name, value, description, action string, selected bool) {
-		id := "pick" + action + value
-		if len(choices) == 0 {
-			first = len(rows)
-		}
-		if selected {
-			active = len(choices)
-		}
-		choices = append(choices, id)
-		add(s.option(id, name, description, nil, selected, s.idle(func() { s.startForm(request{action: action, value: value}) })))
-	}
 	switch s.panel {
 	case "Projects":
 		rows = s.projectRows()
@@ -103,33 +90,8 @@ func (s *screen) panelView(g C) D {
 	case "Settings":
 		rows = s.settingsRows()
 	case "Connection":
-		title = "Provider and model"
-		if len(s.catalog.Models) > 0 {
-			parent = "Back"
-			title = providerLabel(s.selectedProvider) + " models"
-			top = s.edit(&s.pageSearch, "Filter models")
-			list = s.modelList()
-		} else {
-			rows, footer = s.connectionRows(g)
-		}
-	case "Effort":
-		title = "Reasoning effort"
-		if !supportsEffort(s.provider) {
-			note(providerLabel(s.provider) + " manages reasoning effort. This connection only supports the default.")
-		}
-		for _, level := range []string{"default", "minimal", "low", "medium", "high", "xhigh"} {
-			if level != "default" && !supportsEffort(s.provider) {
-				continue
-			}
-			label := strings.ToUpper(level[:1]) + level[1:]
-			if level == "xhigh" {
-				label = "Extra high"
-			}
-			choice(label, level, "", "effort", level == s.effort || level == "default" && s.effort == "")
-		}
-		if supportsEffort(s.provider) {
-			note("The selected model determines which levels are available. Higher effort may take longer.")
-		}
+		title = "Providers"
+		rows, footer = s.connectionRows(g)
 	case "Permissions":
 		add(s.section("Default for this thread"))
 		add(pad(9, 2, s.label(s.policy(), 16, s.fg, true)))
@@ -215,9 +177,6 @@ func (s *screen) panelView(g C) D {
 		top = s.caption(s.previewPath(), s.muted)
 	case "Files":
 		trailing = s.button("find-files", "Find", icons.ActionSearch, false, s.openFind)
-	}
-	if len(choices) > 0 {
-		s.focusPicker(g, choices, active, first)
 	}
 	if list == nil {
 		if len(rows) > 0 {

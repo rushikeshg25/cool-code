@@ -16,7 +16,8 @@ var desktopCommands = []commandItem{
 	{"/explore ", "Ask a read-only agent to investigate a task"},
 	{"/browser", "Open the isolated browser"},
 	{"/terminal", "Open the local project terminal"},
-	{"/connect", "Select a provider and model"},
+	{"/connect", "Manage provider credentials"},
+	{"/model", "Choose model and reasoning"},
 	{"/theme", "Preview and edit colors"},
 	{"/shortcuts", "Show keyboard shortcuts"},
 	{"/effort", "Choose reasoning effort"},
@@ -88,8 +89,11 @@ func (s *screen) stageCommand(prefix string) {
 	case "/connect":
 		s.openPanel("Connection")
 		return
+	case "/model":
+		s.openModelMenu(false)
+		return
 	case "/effort":
-		s.openPanel("Effort")
+		s.openModelMenu(true)
 		return
 	case "/permissions":
 		s.openPanel("Permissions")
@@ -169,10 +173,6 @@ func (s *screen) updatePage(g C) {
 			}
 		}
 	case "Commands":
-	case "Connection":
-		if len(s.catalog.Models) == 0 {
-			return
-		}
 	default:
 		return
 	}
@@ -196,15 +196,8 @@ func (s *screen) updatePage(g C) {
 		}
 		return enter && !s.busy()
 	}
-	if s.panel == "Commands" {
-		matches := s.commands()
-		if choose(len(matches)) {
-			s.stageCommand(matches[s.pageIndex].command)
-		}
-	} else {
-		models := s.modelResults()
-		if choose(len(models)) {
-			s.pickModel(models[s.pageIndex])
-		}
+	matches := s.commands()
+	if choose(len(matches)) {
+		s.stageCommand(matches[s.pageIndex].command)
 	}
 }

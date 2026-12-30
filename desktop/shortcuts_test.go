@@ -71,7 +71,7 @@ func TestPanelShortcuts(t *testing.T) {
 		{"P", key.ModShortcut | key.ModShift, "Commands"},
 		{"M", key.ModShortcut, "Connection"},
 		{"M", key.ModShortcut | key.ModShift, "Connection"},
-		{"E", key.ModShortcut | key.ModShift, "Effort"},
+		{"E", key.ModShortcut | key.ModShift, "Connection"},
 		{"A", key.ModShortcut | key.ModShift, "Permissions"},
 		{"U", key.ModShortcut | key.ModShift, "Activity"},
 		{"O", key.ModShortcut, "Open project"},
@@ -183,7 +183,11 @@ func TestKeyboardPickers(t *testing.T) {
 		{"E", 4, "effort", "high"},
 	} {
 		s, press := keyboard(t)
+		s.info = info{connected: true, provider: fixtureProvider, model: "gpt-5"}
 		press(tc.key, key.ModShift|key.ModShortcut)
+		if s.modelMenu == nil || !s.modelMenu.reasoning || s.panel != "" {
+			t.Fatal("reasoning should open in chat")
+		}
 		for range tc.count {
 			press(key.NameDownArrow, 0)
 		}

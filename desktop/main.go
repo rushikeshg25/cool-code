@@ -21,7 +21,6 @@ import (
 	"gioui.org/widget"
 	"gioui.org/widget/material"
 	"github.com/rushikeshg25/cool-code/desktop/voice"
-	"github.com/rushikeshg25/cool-code/internal/llm"
 	"golang.org/x/term"
 )
 
@@ -109,6 +108,7 @@ type screen struct {
 	compact, drawer, searching bool
 	zoom, threadIndex          int
 	focusChoice                bool
+	modelMenu                  *modelMenu
 	find                       findState
 	bar                        threadBarState
 	chrome                     windowChrome
@@ -136,32 +136,31 @@ type screen struct {
 	copied           string
 	copiedUntil      time.Time
 	info
-	status, tasks                                 string
-	queue                                         []string
-	paused, stopping                              bool
-	messages                                      []entry
-	follow, split, more                           bool
-	streamRow                                     int // One-based index, zero when no assistant response is streaming.
-	expanded                                      map[int]bool
-	editor, search, answer, modelID, secret, path widget.Editor
-	focus                                         *widget.Editor
-	history, threads, panelList                   widget.List
-	historyViewport                               image.Point
-	panel, selectedProvider                       string
-	parents                                       []panelLocation
-	pageError, formAction, rulesText              string
-	inspectArg, commandPrefix, filePattern        string
-	pageSearch                                    widget.Editor
-	pageIndex, modelRow                           int
-	catalog                                       llm.ModelCatalog
-	lines                                         []string
-	pending                                       *prompt
-	web                                           browserPanel
-	dock                                          toolDock
-	side                                          sidebarSplit
-	terminal                                      terminalPanel
-	invalidate                                    func()
-	crew                                          agentShelf
+	status, tasks                          string
+	queue                                  []string
+	paused, stopping                       bool
+	messages                               []entry
+	follow, split, more                    bool
+	streamRow                              int // One-based index, zero when no assistant response is streaming.
+	expanded                               map[int]bool
+	editor, search, answer, secret, path   widget.Editor
+	focus                                  *widget.Editor
+	history, threads, panelList            widget.List
+	historyViewport                        image.Point
+	panel, selectedProvider                string
+	parents                                []panelLocation
+	pageError, formAction, rulesText       string
+	inspectArg, commandPrefix, filePattern string
+	pageSearch                             widget.Editor
+	pageIndex, credentialRow               int
+	lines                                  []string
+	pending                                *prompt
+	web                                    browserPanel
+	dock                                   toolDock
+	side                                   sidebarSplit
+	terminal                               terminalPanel
+	invalidate                             func()
+	crew                                   agentShelf
 }
 
 func run(w *app.Window, root, resume string) error {
@@ -189,7 +188,7 @@ func run(w *app.Window, root, resume string) error {
 	defer s.speech.shutdown()
 	s.editor.Submit = true
 	s.focus = &s.editor
-	for _, e := range []*widget.Editor{&s.search, &s.find.input, &s.modelID, &s.secret, &s.answer, &s.path} {
+	for _, e := range []*widget.Editor{&s.search, &s.find.input, &s.secret, &s.answer, &s.path} {
 		e.SingleLine = true
 	}
 	s.secret.Mask = '•'
@@ -263,6 +262,7 @@ func (s *screen) stop() {
 	}
 }
 func (s *screen) show(panel string) {
+	s.modelMenu = nil
 	s.speech.stopDictation()
 	if panel == "Voice" {
 		s.speech.refresh()
@@ -320,20 +320,16 @@ func (s *screen) show(panel string) {
 	if !s.inSettings() {
 		s.preferences = preferenceState{}
 	}
-	s.focusChoice = panel == "Effort" || panel == "Themes"
+	s.focusChoice = panel == "Themes"
 	s.split = false
 	s.drawer = false
 	s.panelList.Position = layout.Position{}
 	s.secret = widget.Editor{Mask: '•', SingleLine: true}
-	s.catalog = llm.ModelCatalog{}
 	if panel == "Commands" || panel == "Run command" {
 		s.focus = &s.pageSearch
 	}
 	if panel == "Connection" {
-		s.selectedProvider = s.info.provider
-		s.modelID.SetText(s.model)
-		s.modelID.SetCaret(s.modelID.Len(), 0)
-		s.focus = &s.modelID
+		s.selectProvider(s.info.provider)
 	}
 	if panel == launcher {
 		s.focus = nil
@@ -428,11 +424,10 @@ func (s *screen) receive(e event) {
 			s.status = e.text
 		}
 	case "catalog":
-		if s.formAction == "catalog" && !s.stopping {
-			s.pageIndex = 0
-			s.catalog = *e.catalog
-			s.panelList.ScrollTo(0)
-			s.focus = &s.pageSearch
+		if s.formAction == "catalog" && !s.stopping && s.modelMenu != nil {
+			s.modelMenu.models = e.catalog.Models
+			s.modelMenu.index = 0
+			s.modelMenu.list.ScrollTo(0)
 		}
 	case "action-output":
 		s.showFileOverlay(e.name, e.text, 0)
@@ -544,7 +539,14 @@ func (s *screen) receive(e event) {
 		s.stopping = false
 		if action := s.formAction; action != "" {
 			s.formAction = ""
-			if !interrupted && action != "catalog" && action != "permissions" && action != "browser" {
+			if action == "connect" && !interrupted {
+				s.providerMenu(s.current.provider, false)
+				return
+			} else if action == "picker" {
+				if !interrupted {
+					s.closeModelMenu()
+				}
+			} else if !interrupted && action != "catalog" && action != "permissions" && action != "browser" {
 				s.back()
 			}
 		}
@@ -706,11 +708,13 @@ func (s *screen) runCommand(raw string) {
 	case "/sessions":
 		s.openSearch()
 		s.start(request{action: "refresh"})
-	case "/connect", "/model":
+	case "/connect":
 		s.show("Connection")
+	case "/model":
+		s.openModelMenu(false)
 	case "/effort":
 		if arg == "" {
-			s.show("Effort")
+			s.openModelMenu(true)
 		} else {
 			s.start(request{action: "effort", value: arg})
 		}
@@ -742,6 +746,14 @@ func (s *screen) update(g layout.Context) C {
 	}
 	s.editor.Submit = !s.chatOptions.ModifiedEnter
 	g = s.shortcuts(g)
+	if s.modelMenu != nil {
+		s.updateModelMenu(g)
+		if s.focus != nil {
+			g.Execute(key.FocusCmd{Tag: s.focus})
+			s.focus = nil
+		}
+		return g
+	}
 	if s.fileOverlay != nil {
 		return g
 	}

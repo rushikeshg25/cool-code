@@ -20,7 +20,7 @@ func TestSettingsNavigation(t *testing.T) {
 	if s.panel != "Settings" {
 		t.Fatalf("Settings opened %q", s.panel)
 	}
-	for _, name := range []string{"Connection", "Effort", "Permissions", "Themes", "Keyboard shortcuts"} {
+	for _, name := range []string{"Connection", "Chat", "Permissions", "Themes", "Keyboard shortcuts"} {
 		btn := s.buttons["settings-"+name]
 		if btn == nil {
 			t.Fatalf("missing %q in Settings", name)
@@ -45,20 +45,21 @@ func TestConnectionErrorsStayInForm(t *testing.T) {
 	s, press := keyboard(t)
 	s.info.provider = fixtureProvider
 	press("M", key.ModShortcut)
-	s.buttons["apply"].Click()
-	press(key.NameF10, 0)
-	if s.busy() || s.panel != "Connection" || s.pageError == "" || len(s.messages) != 0 {
-		t.Fatal("blank model closed the form or dispatched a request")
+	if s.buttons["models"] != nil {
+		t.Fatal("model control in provider settings")
 	}
-	s.modelID.SetText("my-model")
+	s.secret.SetText("temporary")
 	s.buttons["apply"].Click()
 	press(key.NameF10, 0)
+	if s.secret.Len() != 0 || s.current.key != "" || s.current.action != "connect" {
+		t.Fatal("connection leaked the key or skipped validation")
+	}
 	if !s.busy() || s.panel != "Connection" {
 		t.Fatal("form closed before apply completed")
 	}
 	s.receive(event{kind: "Error", text: "missing credential", failed: true})
 	s.receive(event{kind: "done", state: &s.info, failed: true})
-	if s.panel != "Connection" || s.pageError != "missing credential" || s.modelID.Text() != "my-model" || len(s.messages) != 0 {
+	if s.panel != "Connection" || s.pageError != "missing credential" || s.selectedProvider != fixtureProvider || len(s.messages) != 0 {
 		t.Fatal("configuration error lost the form or appeared in chat")
 	}
 }
@@ -146,9 +147,8 @@ func TestFindModelsForSelectedProvider(t *testing.T) {
 	s, press := keyboard(t)
 	s.info = w.info()
 	b.emit = s.receive
+	s.editor.SetText("keep this")
 	press("M", key.ModShortcut)
-	s.buttons["models"].Click()
-	press(key.NameF10, 0)
 	if !s.busy() {
 		t.Fatal("Find models did not start")
 	}
@@ -159,17 +159,31 @@ func TestFindModelsForSelectedProvider(t *testing.T) {
 	if err := w.run(j.ctx, j.req, b); err != nil {
 		t.Fatal(err)
 	}
-	s.receive(event{kind: "done", state: &s.info})
-	if calls.Load() != 1 || len(s.catalog.Models) != 2 || s.catalog.Models[0].ID != "gpt-5" {
-		t.Fatalf("unexpected catalog %v, requests %d", s.catalog.Models, calls.Load())
+	state := w.info()
+	s.receive(event{kind: "done", state: &state})
+	if calls.Load() != 1 || s.modelMenu == nil || len(s.modelMenu.models) != 2 || s.modelMenu.models[0].ID != "gpt-5" {
+		t.Fatalf("unexpected catalog %v, requests %d", s.models, calls.Load())
 	}
 	press(key.NameF10, 0)
-	s.pageSearch.SetText("MINI")
+	s.modelMenu.search.SetText("MINI")
 	press(key.NameReturn, 0)
-	if s.panel != "Connection" || s.modelID.Text() != "gpt-5-mini" || s.model != "gpt-5" || s.busy() {
-		t.Fatal("selecting a result should fill the field and wait for Apply")
+	if !s.busy() || s.current.value != "gpt-5-mini" || s.current.action != "model" || s.model != "gpt-5" || s.modelMenu == nil {
+		t.Fatal("selection must wait for worker confirmation")
 	}
-	s.startForm(request{action: "catalog", provider: fixtureProvider})
+	j = <-s.jobs
+	if err := w.run(j.ctx, j.req, b); err != nil {
+		t.Fatal(err)
+	}
+	state = w.info()
+	s.receive(event{kind: "done", state: &state})
+	if s.modelMenu != nil || s.model != "gpt-5-mini" || s.editor.Text() != "keep this" || s.busy() {
+		t.Fatal("chat or model was lost")
+	}
+	press("M", key.ModShortcut)
+	if s.busy() || s.modelMenu == nil || len(s.modelMenu.models) != 2 {
+		t.Fatal("did not reuse the catalog")
+	}
+	s.refreshModels()
 	j = <-s.jobs
 	s.show("Activity")
 	if j.ctx.Err() == nil {
@@ -215,17 +229,16 @@ func TestProviderSwitchDropsTypedKey(t *testing.T) {
 	s.info.provider, s.info.model = fixtureProvider, "existing-model"
 	press("M", key.ModShortcut)
 	s.secret.SetText("temporary")
-	s.buttons["models"].Click()
 	press(key.NameF10, 0)
-	if s.busy() || s.pageError == "" {
-		t.Fatal("discovery should not use unsaved credentials")
+	if s.busy() || s.buttons["models"] != nil || len(s.jobs) != 0 {
+		t.Fatal("discovery must not use an unsaved key")
 	}
 	s.selectProvider("anthropic")
-	if s.secret.Len() != 0 || s.modelID.Len() != 0 || s.pageError != "" {
+	if s.secret.Len() != 0 || s.selectedProvider != "anthropic" || s.pageError != "" {
 		t.Fatal("stale credentials or model followed the provider switch")
 	}
 	s.selectProvider(fixtureProvider)
-	if s.modelID.Text() != "existing-model" {
+	if s.model != "existing-model" {
 		t.Fatal("returning to the active provider lost the current model")
 	}
 }
@@ -251,9 +264,15 @@ func TestCompactSettingsAtMaxZoom(t *testing.T) {
 	press(key.NameF10, 0)
 	s.buttons["apply"].Click()
 	press(key.NameF10, 0)
+	if !s.busy() || s.current.provider != "anthropic" {
+		t.Fatal("connection action unreachable at maximum zoom")
+	}
+	s.receive(event{kind: "Error", failed: true, text: "missing credential"})
+	s.receive(event{kind: "done", failed: true, state: &s.info})
+	press(key.NameF10, 0)
 	pos := s.panelList.Position
-	if s.pageError == "" || pos.First > s.modelRow+1 || pos.First+pos.Count <= s.modelRow+1 {
-		t.Fatalf("model field hidden on validation failure, position %+v", pos)
+	if s.pageError == "" || pos.First > s.credentialRow+1 || pos.First+pos.Count <= s.credentialRow+1 {
+		t.Fatalf("credential field hidden on validation failure, position %+v", pos)
 	}
 }
 
