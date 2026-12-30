@@ -24,7 +24,7 @@ type palette struct{ bg, rail, card, hover, border, fg, muted, accent, onAccent,
 
 func rgb(v int) ink { return ink{R: byte(v >> 16), G: byte(v >> 8), B: byte(v), A: 255} }
 
-var dark = palette{rgb(0x19191b), rgb(0x151517), rgb(0x222225), rgb(0x2c2c30), rgb(0x343437), rgb(0xe6e5e2), rgb(0xaaa9af), rgb(0xe8e7e4), rgb(0x18181a), rgb(0x29292d), rgb(0xf09a93)}
+var dark = palette{rgb(0x030304), rgb(0x080809), rgb(0x101012), rgb(0x19191c), rgb(0x252528), rgb(0xededee), rgb(0xa3a3a9), rgb(0xececef), rgb(0x101012), rgb(0x1a1a1e), rgb(0xf59a90)}
 var light = palette{rgb(0xfcfcfa), rgb(0xf4f4f1), rgb(0xffffff), rgb(0xe7e7e5), rgb(0xddddda), rgb(0x242426), rgb(0x64646a), rgb(0x27272a), rgb(0xffffff), rgb(0xe8e8e6), rgb(0xb03630)}
 var rigid = layout.Rigid
 
@@ -120,10 +120,15 @@ func (s *screen) icon(data []byte, c ink, n unit.Dp) W {
 	}
 }
 
-func sidebarIcon(c ink) W {
+func sidebarIcon(c ink) W { return panelIcon(c, false) }
+func panelIcon(c ink, right bool) W {
 	return surface(ink{}, c, 3, func(g C) D {
 		sz := image.Pt(g.Dp(16), g.Dp(14))
-		divider := image.Rect(g.Dp(5), 0, g.Dp(5)+g.Dp(1), sz.Y)
+		x := g.Dp(5)
+		if right {
+			x = sz.X - x
+		}
+		divider := image.Rect(x, 0, x+g.Dp(1), sz.Y)
 		paint.FillShape(g.Ops, c, clip.Rect(divider).Op())
 		return D{Size: sz}
 	})

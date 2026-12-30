@@ -16,15 +16,21 @@ import (
 )
 
 type browserPanel struct {
-	list            widget.List
-	address, typing widget.Editor
-	tab, problem    string
-	snapshot, log   []string
-	frame           paint.ImageOp
-	pointer         browserPointer
-	marker          image.Point
-	positioned      bool
-	keyboard        bool
+	list                 widget.List
+	address, typing      widget.Editor
+	tab, problem         string
+	snapshot, log        []string
+	frame                paint.ImageOp
+	pointer              browserPointer
+	marker               image.Point
+	positioned           bool
+	keyboard             bool
+	menu                 bool
+	outside              widget.Clickable
+	options              widget.List
+	zoom                 int
+	pan                  image.Point
+	horizontal, vertical widget.Scrollbar
 }
 
 func (w *browserPanel) clearPreview() {
@@ -34,11 +40,15 @@ func (w *browserPanel) clearPreview() {
 	w.snapshot, w.log = nil, nil
 	w.tab, w.problem = "", ""
 	w.list.Position = layout.Position{}
-	w.keyboard = false
+	w.keyboard, w.menu = false, false
 	w.typing = widget.Editor{SingleLine: true}
 }
 func (w *browserPanel) receive(e event) {
+	prev := w.address.Text()
 	w.clearPreview()
+	if e.preview == nil || prev != e.preview.Location {
+		w.pan = image.Point{}
+	}
 	w.problem = e.text
 	if e.preview == nil {
 		w.address = widget.Editor{SingleLine: true}
@@ -67,6 +77,10 @@ func (s *screen) browse(action string) {
 		return
 	}
 	w := &s.web
+	w.menu = false
+	if s.find.open {
+		s.closeFind()
+	}
 	a := tools.BrowserAction{Action: action}
 	switch action {
 	case "navigate":
@@ -191,7 +205,7 @@ func (s *screen) browserImage(g C) D {
 func (s *screen) browserView(g C) D {
 	w := &s.web
 	w.list.Axis = layout.Vertical
-	small := g.Constraints.Max.X < g.Dp(530)
+	small := g.Constraints.Max.X < g.Dp(415)
 	shortWindow := g.Constraints.Max.Y < g.Dp(340)
 	button := func(action, label string, ic []byte) W {
 		return s.button("web-"+action, label, ic, w.tab == action, s.idle(func() { s.browse(action) }))
@@ -213,10 +227,38 @@ func (s *screen) browserView(g C) D {
 	active := s.browserActive || w.frame.Size().X > 0
 	var nav []layout.FlexChild
 	if active {
-		nav = append(nav, rigid(button("back", "", icons.NavigationArrowBack)), rigid(button("forward", "", icons.NavigationArrowForward)), rigid(button("reload", "", icons.NavigationRefresh)))
+		navButton := func(action, hint string, icon []byte) layout.FlexChild {
+			return rigid(s.toolButton("web-"+action, hint, icon, s.idle(func() { s.browse(action) })))
+		}
+		nav = append(nav, navButton("back", "Back", icons.NavigationArrowBack), navButton("forward", "Forward", icons.NavigationArrowForward), navButton("reload", "Reload page", icons.NavigationRefresh))
 	}
-	nav = append(nav, flex(s.webEdit(&w.address, "http://localhost:3000")), gap(5), rigid(s.primary("web-go", "Go", nil, s.idle(func() { s.browse("navigate") }))))
-	parts := []layout.FlexChild{rigid(row(nav...)), gap(8)}
+	nav = append(nav, flex(s.webEdit(&w.address, "Enter an HTTP or HTTPS URL")))
+	if !active || !small {
+		nav = append(nav, gap(4), rigid(s.toolButton("web-go", "Go", icons.NavigationArrowForward, s.idle(func() { s.browse("navigate") }))))
+	}
+	if active {
+		nav = append(nav, rigid(s.toolButton("web-keyboard", "Type on page", icons.HardwareKeyboard, s.idle(func() {
+			w.keyboard = !w.keyboard
+			if w.keyboard {
+				s.focus = &w.typing
+			}
+		}))), rigid(s.toolButton("web-more", "Browser options", icons.NavigationMoreVert, func() { w.menu = !w.menu; w.options.ScrollTo(0) })))
+	}
+	if s.busy() && s.current.action == "browser" {
+		nav = append(nav, rigid(end))
+	}
+	parts := []layout.FlexChild{rigid(pad(6, 3, row(nav...))), gap(3)}
+	if active && w.keyboard {
+		parts = append(parts, rigid(pad(8, 3, row(flex(s.webEdit(&w.typing, "Text for focused field")), rigid(button("type", "Type", nil)), rigid(button("Enter", "Enter", nil))))))
+	}
+	if active && w.tab != "" {
+		parts = append(parts, rigid(pad(7, 3, row(rigid(s.button("web-page", "Page", icons.NavigationArrowBack, false, func() {
+			if s.find.open {
+				s.closeFind()
+			}
+			w.tab = ""
+		})), gap(8), flex(s.label(map[string]string{"text": "Page text", "console": "Console", "network": "Network"}[w.tab], 13, s.fg, true))))))
+	}
 	var body W
 	switch {
 	case !active:
@@ -226,13 +268,29 @@ func (s *screen) browserView(g C) D {
 		if w.tab == "text" {
 			lines = w.snapshot
 		}
-		body = s.list(&w.list, len(lines), func(g C, i int) D { return pad(6, 1, s.body(lines[i], s.fg, true))(g) })
+		body = s.list(&w.list, len(lines), func(g C, i int) D {
+			line := pad(9, 3, s.body(lines[i], s.fg, true))
+			if s.find.selected(i) {
+				line = wide(surface(s.tint, s.border, 4, line))
+			}
+			return line(g)
+		})
 	case w.frame.Size().X == 0:
 		body = center(button("snapshot", "Refresh preview", icons.NavigationRefresh))
 	default:
-		body = center(s.browserImage)
+		body = s.browserCanvas
 	}
-	parts = append(parts, flex(surface(s.card, s.border, 7, body)))
+	parts = append(parts, flex(func(g C) D {
+		input := g
+		if w.menu {
+			input = g.Disabled()
+		}
+		dims := surface(s.rail, ink{}, 0, body)(input)
+		if w.menu {
+			s.browserMenu(g)
+		}
+		return dims
+	}))
 	problem := s.pageError
 	if problem == "" {
 		problem = w.problem
@@ -246,46 +304,20 @@ func (s *screen) browserView(g C) D {
 	} else if s.busy() && !shortWindow && !s.split {
 		parts = append(parts, gap(4), rigid(s.label(s.status, 12, s.muted, false)))
 	}
-	if active {
-		var bar []layout.FlexChild
-		toggle := s.button("web-keyboard", "", icons.HardwareKeyboard, w.keyboard, func() {
-			w.keyboard = !w.keyboard
-			if w.keyboard {
-				s.focus = &w.typing
-			}
-		})
-		if w.keyboard {
-			bar = []layout.FlexChild{rigid(toggle), flex(s.webEdit(&w.typing, "Text for focused field")), rigid(button("type", "Type", nil)), rigid(button("Enter", "Enter", nil))}
-		} else {
-			for _, tab := range []struct{ action, label string }{{"", "Page"}, {"text", "Text"}} {
-				bar = append(bar, rigid(s.button("web-tab-"+tab.action, tab.label, nil, w.tab == tab.action, func() { w.tab = tab.action; w.list.ScrollTo(0) })))
-			}
-			bar = append(bar, rigid(button("console", "Console", nil)), rigid(button("network", "Network", nil)), space())
-			extra := []layout.FlexChild{rigid(button("snapshot", "", icons.NavigationRefresh)), rigid(button("PageUp", "", icons.NavigationArrowUpward)), rigid(button("PageDown", "", icons.NavigationArrowDownward)), rigid(toggle)}
-			if small {
-				if !shortWindow {
-					parts = append(parts, rigid(row(bar...)))
-					bar = nil
-				} else if w.tab != "" {
-					bar = []layout.FlexChild{rigid(s.button("web-page", "Page", nil, false, func() { w.tab = "" }))}
-				} else {
-					bar = []layout.FlexChild{rigid(s.button("web-text", "Text", nil, false, func() { w.tab = "text" }))}
-				}
-			}
-			bar = append(bar, extra...)
-		}
-		parts = append(parts, gap(3), rigid(row(bar...)))
-	}
-	if end != nil {
-		parts = append(parts, rigid(row(flex(s.label("Isolated Chrome", 12, s.muted, false)), rigid(end))))
-	}
-	return pad(12, 6, col(parts...))(g)
+	return col(parts...)(g)
 }
 
 func (s *screen) webEdit(field *widget.Editor, hint string) W {
 	return func(g C) D {
 		if s.busy() {
 			g = g.Disabled()
+		}
+		if field == &s.web.address {
+			bg := ink{}
+			if g.Focused(field) {
+				bg = s.card
+			}
+			return surface(bg, ink{}, 7, pad(7, 9, s.searchInput(field, hint)))(g)
 		}
 		return s.formEdit(field, hint)(g)
 	}

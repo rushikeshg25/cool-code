@@ -2,7 +2,6 @@ package main
 
 import (
 	"errors"
-	"fmt"
 	"io/fs"
 	"path/filepath"
 	"strconv"
@@ -122,8 +121,24 @@ func (s *screen) openProject() {
 		s.focus = &s.path
 		return
 	}
+	if s.root == "" {
+		if filepath.IsAbs(path) {
+			if root, err := projectRoot(path); err == nil {
+				s.root = root
+				s.show("")
+				return
+			}
+		}
+		s.pageError = "Check the full path and your access to the folder."
+		s.focus = &s.path
+		return
+	}
 	if !filepath.IsAbs(path) {
 		path = filepath.Join(s.root, path)
+	}
+	if filepath.Clean(path) == s.root {
+		s.back()
+		return
 	}
 	if err := openWindow(path); err != nil {
 		var pathErr *fs.PathError
@@ -196,46 +211,6 @@ func (s *screen) option(id, title, detail string, icon []byte, selected bool, fn
 		}
 		return surface(bg, ink{}, 7, pad(10, 9, row(items...)))
 	}, selected))
-}
-
-func (s *screen) settingsRows() []W {
-	status := "Set up a provider to start chatting"
-	if s.connected {
-		status = providerLabel(s.provider) + "  ·  " + s.model
-	}
-	effort := s.effort
-	if effort == "" {
-		effort = "Provider default"
-	}
-	if !supportsEffort(s.provider) {
-		effort = "Managed by " + providerLabel(s.provider)
-	}
-	nav := func(name, title, detail string, icon []byte) W {
-		return s.option("settings-"+name, title, detail, icon, false, s.idle(func() { s.openPanel(name) }))
-	}
-	next, icon := presets[1], icons.ImageWBSunny
-	if s.light {
-		next, icon = presets[0], icons.ImageBrightness3
-	}
-	quick := s.button("settings-toggle-theme", "Use "+next.Name, icon, false, s.idle(func() { s.usePreset(next) }))
-	name := s.themeName
-	if name == "" {
-		name = presets[0].Name
-	}
-	return []W{
-		s.section("This thread"),
-		nav("Connection", "Provider and model", status, icons.ActionSettingsEthernet),
-		nav("Effort", "Reasoning effort", effort, icons.ImageTune),
-		nav("Permissions", "Permissions", s.policy(), icons.ActionVerifiedUser),
-		row(flex(s.section("Appearance")), rigid(quick)),
-		nav("Themes", "Themes", name, icons.ImagePalette),
-		row(gap(10), rigid(s.icon(icons.ActionSearch, s.muted, 17)), gap(12), flex(s.label("Zoom", 14, s.fg, false)),
-			rigid(s.button("zoom-out", "", icons.ContentRemove, false, func() { s.zoom = max(-30, s.zoom-10) })),
-			rigid(s.button("zoom-reset", fmt.Sprintf("%d%%", 100+s.zoom), nil, false, func() { s.zoom = 0 })),
-			rigid(s.button("zoom-in", "", icons.ContentAdd, false, func() { s.zoom = min(100, s.zoom+10) }))),
-		s.section("Desktop"),
-		nav("Keyboard shortcuts", "Keyboard shortcuts", "Navigation, tools and editing", icons.HardwareKeyboard),
-	}
 }
 
 func (s *screen) connectionRows(g C) ([]W, W) {

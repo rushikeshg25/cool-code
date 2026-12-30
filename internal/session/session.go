@@ -118,7 +118,7 @@ func Load(id string) *Data {
 // A session can restore /add-dir grants, so scope both lookups to this project.
 func Resolve(cwd, id string) (*Data, error) {
 	if len(id) == 8 {
-		matches := list(cwd, strings.ToLower(id))
+		matches := list(cwd, strings.ToLower(id), nil)
 		switch len(matches) {
 		case 0:
 			return nil, errors.New("no matching session in this directory. Use /sessions to find a saved chat")
@@ -140,10 +140,36 @@ func Resolve(cwd, id string) (*Data, error) {
 
 // List returns sessions recorded for cwd, newest first.
 func List(cwd string) []Data {
-	return list(cwd, "")
+	return list(cwd, "", nil)
 }
 
-func list(cwd, prefix string) []Data {
+// ListWithProjects collects recent directory names during the normal list
+// pass. Only messages for the requested directory leave this package.
+func ListWithProjects(cwd string) ([]Data, []string) {
+	recent := map[string]string{}
+	sessions := list(cwd, "", recent)
+	paths := make([]string, 0, len(recent)+1)
+	if cwd != "" {
+		paths = append(paths, cwd)
+	}
+	first := len(paths)
+	for p := range recent {
+		if p != cwd {
+			paths = append(paths, p)
+		}
+	}
+	others := paths[first:]
+	sort.Slice(others, func(i, j int) bool {
+		a, b := others[i], others[j]
+		if recent[a] == recent[b] {
+			return a < b
+		}
+		return recent[a] > recent[b]
+	})
+	return sessions, paths
+}
+
+func list(cwd, prefix string, recent map[string]string) []Data {
 	if !safeSessionDir() {
 		return nil
 	}
@@ -159,7 +185,17 @@ func list(cwd, prefix string) []Data {
 		}
 		// Keep automatic --continue scoped to the recorded directory spelling.
 		// Only an explicit resume can resolve a symlink alias.
-		if data := Load(id); data != nil && (data.Cwd == cwd || (prefix != "" && sameDir(data.Cwd, cwd))) {
+		data := Load(id)
+		if data == nil {
+			continue
+		}
+		if recent != nil && filepath.IsAbs(data.Cwd) {
+			p := filepath.Clean(data.Cwd)
+			if stamp, ok := recent[p]; !ok || data.UpdatedAt > stamp {
+				recent[p] = data.UpdatedAt
+			}
+		}
+		if data.Cwd == cwd || (prefix != "" && sameDir(data.Cwd, cwd)) {
 			out = append(out, *data)
 		}
 	}

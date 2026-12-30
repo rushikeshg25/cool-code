@@ -272,7 +272,11 @@ func (s *screen) themeView(g C) D {
 	top := row(append(heading, flex(s.label(title, 16, s.fg, true)),
 		rigid(s.button("theme-cancel", "Cancel", nil, false, func() { s.back() })))...)
 	list := s.list(&s.panelList, len(rows), func(g C, i int) D { return pad(0, 4, rows[i])(g) })
-	parts := []layout.FlexChild{rigid(top), gap(10), flex(list), gap(8)}
+	var parts []layout.FlexChild
+	if p.edit {
+		parts = append(parts, rigid(top), gap(10))
+	}
+	parts = append(parts, flex(list), gap(8))
 	problem := p.problem
 	if p.confirm && problem == "" {
 		problem = "Delete “" + p.options[p.index].Name + "”?"

@@ -1,0 +1,145 @@
+package main
+
+import (
+	"image"
+	"path/filepath"
+	"testing"
+
+	"gioui.org/io/key"
+	"github.com/rushikeshg25/cool-code/internal/tools"
+)
+
+func TestRecentProjectKeyboardSelection(t *testing.T) {
+	s, press := keyboard(t)
+	first, second := t.TempDir(), t.TempDir()
+	s.projects = []string{first, second}
+	s.editor.SetText("do not submit")
+	press("O", key.ModShortcut)
+	press(key.NameDownArrow, 0)
+	if s.pageIndex != 1 || !s.dialogOpen() {
+		t.Fatal("project selection did not move")
+	}
+	press(key.NameReturn, 0)
+	if s.root != second || s.panel != "" || s.busy() {
+		t.Fatalf("startup did not select the second folder: %q", s.root)
+	}
+	s.projects = []string{second, filepath.Join(second, "unavailable")}
+	press("O", key.ModShortcut)
+	s.path.SetText("UNAVAILABLE")
+	press(key.NameReturn, 0)
+	if s.pageError == "" || s.panel != "Open project" || s.path.Text() != s.projects[1] {
+		t.Fatal("lost invalid recent project or selected the wrong project")
+	}
+	press(key.NameEscape, 0)
+	press("O", key.ModShortcut)
+	press("1", key.ModShortcut)
+	if s.panel != "" || s.busy() || s.editor.Text() != "do not submit" {
+		t.Fatal("selecting the current project lost the draft")
+	}
+}
+
+func TestHomeHistoryAndSettingsRail(t *testing.T) {
+	s, press := keyboard(t)
+	a, b := thread{id: "a", updated: "1"}, thread{id: "b", updated: "2"}
+	s.chats = []thread{a, b}
+	s.recordThread(a)
+	s.recordThread(b)
+	s.active = b
+	s.historyAction(-1)()
+	if s.current.action != "navigate" || s.current.value != "a" {
+		t.Fatal("back missed the previous saved thread")
+	}
+	s.recordThread(a)
+	s.cancel()
+	s.cancel = nil
+	s.active = a
+	if s.chrome.index != 0 || s.historyAction(1) == nil || s.historyAction(-1) != nil {
+		t.Fatal("navigation appended a duplicate history entry")
+	}
+	s.editor.SetText("unsent")
+	press(",", key.ModShortcut)
+	s.preferences.search.SetText("permiss")
+	s.focus = &s.preferences.search
+	press(key.NameF10, 0)
+	press(key.NameReturn, 0)
+	if s.panel != "Permissions" {
+		t.Fatalf("search opened %q", s.panel)
+	}
+	s.preferences.search.SetText("")
+	press(key.NameF10, 0)
+	s.buttons["prefs-Effort"].Click()
+	press(key.NameF10, 0)
+	if s.panel != "Effort" || len(s.parents) != 1 {
+		t.Fatal("settings accumulated sibling pages")
+	}
+	press(key.NameEscape, 0)
+	if s.panel != "Settings" {
+		t.Fatal("missing General after Back")
+	}
+	s.buttons["settings-usage"].Click()
+	press(key.NameF10, 0)
+	press(key.NameEscape, 0)
+	if !s.chrome.hideUsage || s.editor.Text() != "unsent" || s.panel != "" {
+		t.Fatal("lost preference or draft on close")
+	}
+}
+
+func TestSurfacePickerShortcutsRespectChatFocus(t *testing.T) {
+	s, press := keyboard(t)
+	s.editor.SetText("still drafting")
+	s.buttons["open-dock"].Click()
+	press(key.NameF10, 0)
+	press(key.NameF10, 0)
+	if !s.split || s.panel != launcher {
+		t.Fatal("picker did not dock")
+	}
+	press("B", 0)
+	if s.panel != "Browser" {
+		t.Fatalf("B opened %q", s.panel)
+	}
+	s.buttons["dock-add"].Click()
+	press(key.NameF10, 0)
+	press("L", key.ModShortcut)
+	press("F", 0)
+	if s.panel != launcher || s.busy() {
+		t.Fatal("launcher stole a letter from chat")
+	}
+	press(key.NameEscape, 0)
+	s.receive(event{kind: "inspect", name: "glob", text: "main.go"})
+	press(key.NameF10, 0)
+	press("L", key.ModShortcut)
+	if !s.split || s.panel != "Files" || s.editor.Text() != "still drafting" {
+		t.Fatal("files displaced chat")
+	}
+}
+
+func TestBrowserMenuAndFindStayLocal(t *testing.T) {
+	s, press := keyboard(t)
+	s.editor.SetText("do not send")
+	press("B", key.ModShortcut|key.ModShift)
+	s.browserActive = true
+	preview := &tools.BrowserPreview{Image: image.NewRGBA(image.Rect(0, 0, 1280, 720)), Snapshot: "- textbox hello\n- button Submit\n- heading HELLO", Location: "http://localhost"}
+	s.receive(event{kind: "browser", preview: preview})
+	press(key.NameF10, 0)
+	s.buttons["web-more"].Click()
+	press(key.NameF10, 0)
+	s.buttons["web-larger"].Click()
+	press(key.NameF10, 0)
+	if !s.web.menu || s.web.zoom != 25 || s.zoom != 0 {
+		t.Fatal("preview zoom changed the app or closed the menu")
+	}
+	press(key.NameEscape, 0)
+	if s.panel != "Browser" || s.web.menu {
+		t.Fatal("Escape should dismiss browser options first")
+	}
+	press("F", key.ModShortcut)
+	s.find.input.SetText("hello")
+	press(key.NameReturn, 0)
+	if len(s.find.matches) != 2 || !s.find.selected(2) || s.web.tab != "text" {
+		t.Fatal("page search missed an accessible label")
+	}
+	s.receive(event{kind: "browser", preview: preview})
+	if s.find.open || s.web.tab != "" || s.editor.Text() != "do not send" || s.busy() || len(s.jobs) != 0 || len(s.messages) != 0 {
+		t.Fatal("stale search, lost draft or dispatched a tool")
+	}
+}

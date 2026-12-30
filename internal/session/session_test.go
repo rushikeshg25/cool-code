@@ -94,3 +94,23 @@ func TestSameDirResolvesSymlinks(t *testing.T) {
 		t.Error("empty path compared equal")
 	}
 }
+
+func TestRecentProjectsKeepMessagesInTheirOwnDirectory(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	current, first, second := t.TempDir(), t.TempDir(), t.TempDir()
+	for i, dir := range []string{current, first, second, first, "relative"} {
+		if err := Save(Data{ID: NewID(), Cwd: dir, UpdatedAt: []string{"00", "01", "02", "03", "04"}[i]}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	rows, paths := ListWithProjects(current)
+	if len(rows) != 1 || rows[0].Cwd != current || len(paths) != 3 || paths[0] != current || paths[1] != first || paths[2] != second {
+		t.Fatalf("wrong project scope or recency: %d sessions, %v", len(rows), paths)
+	}
+	rows, paths = ListWithProjects("")
+	if len(rows) != 0 || len(paths) != 3 || paths[0] != first || paths[2] != current {
+		t.Fatalf("launcher returned %d sessions, %v", len(rows), paths)
+	}
+}

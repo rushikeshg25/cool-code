@@ -4,19 +4,24 @@ import (
 	"image"
 
 	gioevent "gioui.org/io/event"
+	"gioui.org/io/key"
 	"gioui.org/io/pointer"
 	"gioui.org/layout"
 	"gioui.org/op/clip"
 	"gioui.org/op/paint"
 	"gioui.org/unit"
+	"gioui.org/widget"
 	"golang.org/x/exp/shiny/materialdesign/icons"
+	"net/url"
 )
 
 // Share one split across tools. Keep the user's ratio when the window is
 // resized, even if one side temporarily hits its minimum width.
 type toolDock struct {
-	fraction float32
-	full     bool
+	fraction      float32
+	full          bool
+	focusLauncher bool
+	choices       widget.List
 	splitGrip
 }
 type splitGrip struct {
@@ -25,7 +30,15 @@ type splitGrip struct {
 	grab            int
 }
 
-func dockPage(name string) bool { return name == "Browser" || name == "Terminal" || name == agentPanel }
+const launcher = "Open a surface"
+
+func dockPage(name string) bool {
+	switch name {
+	case "Browser", "Terminal", agentPanel, launcher, "Files", "File preview", "Changes", "Git status", "Activity":
+		return true
+	}
+	return false
+}
 
 func (s *screen) toggleTool(name string) {
 	if s.pending != nil {
@@ -46,6 +59,10 @@ func (d *toolDock) left(width, minimum int) int {
 	f := d.fraction
 	if f == 0 {
 		f = .52
+		// On wide monitors leave the chat column room for project actions.
+		if width >= 4*minimum {
+			f = .64
+		}
 	}
 	return min(width-minimum, max(minimum, int(float32(width)*f+.5)))
 }
@@ -98,7 +115,7 @@ type sidebarSplit struct {
 func (s *screen) sidebarWidth(g C) int {
 	edge := &s.side
 	if edge.width == 0 {
-		edge.width = 228
+		edge.width = 274
 	}
 	keep := g.Dp(560)
 	if dockPage(s.panel) && !s.dock.full {
@@ -132,13 +149,23 @@ func (s *screen) workspaceView(g C) D {
 	canSplit := available >= 2*minimum
 	s.split = canSplit && !d.full
 	right := func(g C) D {
-		body := s.browserView
-		if s.panel == "Terminal" {
+		body := s.panelView
+		switch s.panel {
+		case "Browser":
+			body = s.browserView
+		case "Terminal":
 			body = s.terminalView
-		} else if s.panel == agentPanel {
+		case agentPanel:
 			body = s.agentView
+		case launcher:
+			body = s.launcherView
 		}
-		return surface(s.rail, ink{}, 0, col(rigid(s.toolTabs(canSplit)), flex(body)))(g)
+		parts := []layout.FlexChild{rigid(s.toolTabs(canSplit))}
+		if s.find.open {
+			parts = append(parts, rigid(s.findBar))
+		}
+		parts = append(parts, flex(body))
+		return col(parts...)(g)
 	}
 	if !s.split {
 		d.dragging, d.hover = false, false
@@ -148,7 +175,7 @@ func (s *screen) workspaceView(g C) D {
 	left := d.left(available, minimum)
 	dims := row(rigid(func(g C) D {
 		g.Constraints.Min.X, g.Constraints.Max.X = left, left
-		return s.conversation(g)
+		return col(rigid(s.header), flex(s.conversation))(g)
 	}), rigid(layout.Spacer{Width: 12}.Layout), flex(right))(g)
 	// Track the drag in parent coordinates so the handle cannot move out
 	// from under the pointer as the left column changes width.
@@ -174,25 +201,100 @@ func (s *screen) toolTabs(canSplit bool) W {
 				}
 			}
 		}
-		browser, terminal := "Browser", "Terminal"
-		n := len(s.crew.runs)
-		if n > 0 && (g.Constraints.Max.X < g.Dp(420) || (n > 1 && g.Constraints.Max.X < g.Dp(536))) {
-			browser, terminal = "", ""
+		var tabs []layout.FlexChild
+		if !s.split && (s.compact || s.collapsed) {
+			tabs = append(tabs, rigid(s.toolButton("show-sidebar", "Show sidebar", nil, s.toggleSidebar)))
 		}
-		tabs := []layout.FlexChild{
-			rigid(s.button("dock-browser", browser, icons.ActionLanguage, s.panel == "Browser", open("Browser"))), gap(4),
-			rigid(s.terminalButton("dock-terminal", terminal, s.panel == "Terminal", open("Terminal"))),
+		wide := g.Constraints.Max.X >= g.Dp(510)
+		if s.panel != launcher {
+			browser, terminal := "Browser", "Terminal"
+			if page, err := url.Parse(s.web.address.Text()); err == nil && page.Hostname() != "" && s.browserActive {
+				browser = short(page.Hostname(), 18)
+			}
+			if !wide || len(s.crew.runs) > 0 {
+				if s.panel != "Browser" || len(s.crew.runs) > 0 {
+					browser = ""
+				}
+				if s.panel != "Terminal" || len(s.crew.runs) > 0 {
+					terminal = ""
+				}
+			}
+			tabs = append(tabs, rigid(s.button("dock-browser", browser, icons.ActionLanguage, s.panel == "Browser", open("Browser"))), gap(3),
+				rigid(s.terminalButton("dock-terminal", terminal, s.panel == "Terminal", open("Terminal"))))
+			tabs = append(tabs, s.agentTabs("dock-agent", wide)...)
+			if s.panel != "Browser" && s.panel != "Terminal" && s.panel != agentPanel && wide && len(s.crew.runs) == 0 {
+				tabs = append(tabs, rigid(s.label(s.panel, 13, s.fg, true)))
+			}
 		}
-		tabs = append(tabs, s.agentTabs("dock-agent", g.Constraints.Max.X >= g.Dp(380))...)
+		if s.panel != launcher {
+			tabs = append(tabs, rigid(s.toolButton("dock-add", "Open a surface", icons.ContentAdd, open(launcher))))
+		}
+		if s.panel == launcher {
+			tabs = append(tabs, rigid(s.icon(icons.NavigationApps, s.muted, 17)), gap(8), rigid(s.label("Tools", 13, s.muted, false)))
+		}
 		tabs = append(tabs, space())
 		if canSplit {
 			icon := icons.NavigationFullscreen
 			if s.dock.full {
 				icon = icons.NavigationFullscreenExit
 			}
-			tabs = append(tabs, rigid(s.button("dock-expand", "", icon, false, func() { s.dock.full = !s.dock.full })))
+			tabs = append(tabs, rigid(s.toolButton("dock-expand", "Toggle full width", icon, func() { s.dock.full = !s.dock.full })))
 		}
-		tabs = append(tabs, rigid(s.button("dock-hide", "", icons.NavigationClose, false, func() { s.show("") })))
-		return pad(10, 8, row(tabs...))(g)
+		tabs = append(tabs, rigid(s.toolButton("dock-hide", "Hide right pane", icons.NavigationClose, func() { s.show("") })))
+		return pad(8, 6, row(tabs...))(g)
 	}
+}
+
+// Single-letter shortcuts only belong to the focused launcher. Typing into
+// the composer beside it must never start a shell or dispatch a tool.
+func (s *screen) launcherView(g C) D {
+	choices := []struct {
+		name   string
+		letter key.Name
+		icon   []byte
+		open   func()
+	}{
+		{"Browser", "B", icons.ActionLanguage, func() { s.toggleTool("Browser") }},
+		{"Terminal", "T", nil, func() { s.toggleTool("Terminal") }},
+		{"Files", "F", icons.ActionDescription, s.action("glob", "")},
+		{"Diff", "D", icons.CommunicationCallSplit, s.action("git_diff", "")},
+		{"Activity", "A", icons.AVPlaylistAddCheck, func() { s.show("Activity") }},
+	}
+	d := &s.dock
+	d.choices.Axis = layout.Vertical
+	rows := []W{pad(0, 10, center(s.label(launcher, 15, s.fg, true)))}
+	for _, item := range choices {
+		id := "surface-" + item.name
+		rows = append(rows, wide(s.click(id, item.open, func(bg, fg ink) W {
+			icon := s.icon(item.icon, fg, 17)
+			if item.icon == nil {
+				icon = terminalIcon(fg)
+			}
+			return surface(bg, ink{}, 7, pad(10, 7, row(rigid(icon), gap(11), flex(s.label(item.name, 14, fg, false)), rigid(s.keycap(string(item.letter))))))
+		}, false)))
+	}
+	list := s.list(&d.choices, len(rows), func(g C, i int) D { return rows[i](g) })
+	dims := center(width(338, pad(8, 8, list)))(g)
+	if d.focusLauncher {
+		if first := s.buttons["surface-Browser"]; first != nil {
+			g.Execute(key.FocusCmd{Tag: first})
+			d.focusLauncher = false
+		}
+	}
+	focused := false
+	for _, item := range choices {
+		if btn := s.buttons["surface-"+item.name]; btn != nil && g.Focused(btn) {
+			focused = true
+		}
+	}
+	if focused {
+		for _, item := range choices {
+			if e, ok := g.Event(key.Filter{Name: item.letter}); ok {
+				if k, ok := e.(key.Event); ok && k.State == key.Press && item.open != nil {
+					s.after = item.open
+				}
+			}
+		}
+	}
+	return dims
 }

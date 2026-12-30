@@ -92,8 +92,14 @@ func (s *screen) shortcut(g C, k key.Event) {
 		switch {
 		case s.pending != nil:
 			s.respond(decision{})
+		case s.panel == "Browser" && s.web.menu:
+			s.web.menu = false
 		case s.find.open:
 			s.closeFind()
+		case s.panel == "Browser" && s.web.keyboard:
+			s.web.keyboard = false
+		case s.panel == "Browser" && s.web.tab != "":
+			s.web.tab = ""
 		case s.bar.open:
 			s.bar.open = false
 			s.focus = &s.search
@@ -116,6 +122,10 @@ func (s *screen) shortcut(g C, k key.Event) {
 		return
 	}
 	if s.pending != nil {
+		return
+	}
+	if s.panel == "Open project" && len(k.Name) == 1 && k.Name[0] >= '1' && k.Name[0] <= '9' {
+		s.pickProject(int(k.Name[0] - '1'))
 		return
 	}
 	switch k.Name {
@@ -315,11 +325,11 @@ func shortcutGuide() [][2]string {
 	mod := shortcutLabel
 	return [][2]string{
 		{"Zoom in", mod("+") + "  /  " + mod("=")}, {"Zoom out", mod("−")}, {"Reset zoom", mod("0")},
-		{"Toggle sidebar", mod("B")}, {"Focus composer", mod("L")}, {"Find in chat or file", mod("F")},
+		{"Toggle sidebar", mod("B")}, {"Focus composer", mod("L")}, {"Find in chat, file or page text", mod("F")},
 		{"Next / previous match", "Enter / Shift+Enter"},
 		{"Search threads", mod("K")}, {"Rename thread", "F2"}, {"Pick thread or effort", "↑  ↓  Enter"},
 		{"New thread or resume draft", mod("N")}, {"Open project", mod("O")},
-		{"Select thread", mod("1–9")}, {"Next / previous thread", "Ctrl+Tab / Ctrl+Shift+Tab"},
+		{"Select thread or project in picker", mod("1–9")}, {"Next / previous thread", "Ctrl+Tab / Ctrl+Shift+Tab"},
 		{"Commands", mod("Shift+P")}, {"Model", mod("M") + "  /  " + mod("Shift+M")},
 		{"Themes", mod("Shift+T")}, {"Save in Themes", mod("S")}, {"Settings", mod(",")}, {"Effort", mod("Shift+E")}, {"Permissions", mod("Shift+A")},
 		{"Browser", mod("Shift+B")}, {"Terminal", mod("`")}, {"Inspect agent", mod("Shift+J")}, {"Files", mod("P")}, {"Changes", mod("Shift+G")}, {"Activity", mod("Shift+U")},

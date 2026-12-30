@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"image"
 	"io"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -50,6 +49,14 @@ func (s *screen) applyPalette() {
 func (s *screen) layout(g C) D {
 	s.applyPalette()
 	paint.Fill(g.Ops, s.bg)
+	if s.dialogOpen() {
+		s.shell(g.Disabled())
+		return s.dialog(g)
+	}
+	return s.shell(g)
+}
+
+func (s *screen) shell(g C) D {
 	if s.bar.open || s.menu != nil {
 		s.filterBackdrop(g)
 	}
@@ -64,6 +71,9 @@ func (s *screen) layout(g C) D {
 			g.Constraints.Min.X, g.Constraints.Max.X = left, left
 			return s.sidebar(g)
 		}), rigid(s.divider))
+	}
+	if dockPage(s.panel) && s.pending == nil {
+		return row(append(children, flex(s.workspaceView))...)(g)
 	}
 	body := []layout.FlexChild{rigid(s.header)}
 	if s.find.open {
@@ -102,14 +112,6 @@ func age(stamp string) string {
 	}
 }
 
-func (s *screen) commandsButton(id string, compact bool) W {
-	label := "Commands"
-	if compact {
-		label = ""
-	}
-	return s.button(id, label, icons.NavigationApps, s.panel == "Commands", s.goTo("Commands"))
-}
-
 func (s *screen) terminalButton(id, label string, selected bool, fn func()) W {
 	return s.click(id, fn, func(bg, fg ink) W {
 		content := terminalIcon(fg)
@@ -140,74 +142,7 @@ func (s *screen) sidebar(g C) D {
 	if s.prefsError != "" {
 		threads = col(rigid(pad(8, 4, s.body(s.prefsError, s.warn, false))), flex(threads))
 	}
-	project := s.button("project", "", icons.FileFolderOpen, false, s.goTo("Open project"))
-	if s.compact {
-		project = s.button("close-drawer", "Chat", icons.NavigationArrowBack, false, s.toggleSidebar)
-	}
-
-	help := s.commandsButton("help", false)
-	keys := s.button("keys", "", icons.HardwareKeyboard, s.panel == "Keyboard shortcuts", s.goTo("Keyboard shortcuts"))
-	settings := s.button("settings", "Settings", icons.ActionSettings, s.panel == "Settings" || s.parentPanel() == "Settings", s.goTo("Settings"))
-	if shortWindow {
-		return surface(s.rail, ink{}, 0, pad(10, 6, col(
-			rigid(row(flex(s.threadBar), gap(4), rigid(project))), gap(6), flex(threads),
-			rigid(row(flex(settings), rigid(s.commandsButton("commands-icon", true)), rigid(keys))))))(g)
-	}
-	return surface(s.rail, ink{}, 0, pad(10, 9, col(
-		rigid(row(gap(6), rigid(surface(s.accent, ink{}, 6, pad(3, 3, terminalIcon(s.onAccent)))), gap(9), flex(s.label("Cool-Code", 15, s.fg, true)), rigid(project))),
-		gap(8), rigid(s.threadBar),
-		gap(8), rigid(row(gap(9), flex(s.label("Project", 12, s.muted, false)), rigid(s.button("reload", "", icons.NavigationRefresh, false, s.action("refresh", ""))))),
-		rigid(wide(s.button("current-project", filepath.Base(s.root), icons.FileFolder, false, s.goTo("Open project")))),
-		gap(5), flex(threads), gap(8), rigid(row(rigid(help), space(), rigid(keys))), gap(3), rigid(wide(settings)))))(g)
-}
-
-func (s *screen) header(g C) D {
-	caption := s.active.title
-	if s.pending != nil {
-		caption = "Waiting for you"
-	} else if caption == "" || (s.active.updated == "" && len(s.messages) == 0) {
-		caption = "Chat"
-	}
-	compact := g.Constraints.Max.X < g.Dp(750) || (s.zoom != 0 && g.Constraints.Max.X < g.Dp(810))
-	label := func(name string) string {
-		if compact {
-			return ""
-		}
-		return name
-	}
-	tools := []layout.FlexChild{
-		rigid(s.click("menu", s.toggleSidebar, func(bg, fg ink) W {
-			return surface(bg, ink{}, 6, pad(8, 9, sidebarIcon(fg)))
-		}, false)),
-		flex(s.label(caption, 13, s.fg, true)),
-	}
-	if s.zoom != 0 {
-		tools = append(tools, rigid(s.button("zoom", fmt.Sprintf("%d%%", 100+s.zoom), nil, false, func() { s.zoom = 0 })))
-	}
-	if !dockPage(s.panel) && s.pending == nil {
-		tools = append(tools, s.agentTabs("agent", g.Constraints.Max.X >= g.Dp(870))...)
-	}
-	if g.Constraints.Max.X >= g.Dp(440) {
-		if !dockPage(s.panel) {
-			tools = append(tools, rigid(s.button("browser", label("Browser"), icons.ActionLanguage, false, func() { s.toggleTool("Browser") })),
-				rigid(s.terminalButton("terminal", label("Terminal"), false, func() { s.toggleTool("Terminal") })))
-		}
-	}
-	tools = append(tools,
-		rigid(s.button("files", label("Files"), icons.ActionDescription, s.panel == "Files", s.action("glob", ""))),
-		rigid(s.button("git", label("Changes"), icons.CommunicationCallSplit, s.panel == "Changes", s.action("git_diff", ""))),
-		rigid(s.button("activity", label("Activity"), icons.AVPlaylistAddCheck, s.panel == "Activity", func() {
-			if s.pending == nil {
-				s.show("Activity")
-			}
-		})),
-		rigid(s.button("fork", "", icons.EditorMergeType, false, s.action("fork", ""))),
-	)
-	d := pad(12, 8, func(g C) D {
-		return (layout.Flex{Alignment: layout.Middle, Gap: g.Dp(4)}).Layout(g, tools...)
-	})(g)
-	paint.FillShape(g.Ops, s.border, clip.Rect(image.Rect(0, d.Size.Y-1, d.Size.X, d.Size.Y)).Op())
-	return d
+	return s.sidebarFrame(g, threads, shortWindow)
 }
 
 func (s *screen) centerPane(g C) D {
@@ -215,22 +150,10 @@ func (s *screen) centerPane(g C) D {
 	if s.pending != nil {
 		return s.promptView(g)
 	}
+	if s.dialogOpen() {
+		return s.conversation(g)
+	}
 	if s.panel != "" {
-		switch s.panel {
-		case "Browser", "Terminal", agentPanel:
-			return s.workspaceView(g)
-		case "Themes":
-			if g.Constraints.Max.X >= g.Dp(800) {
-				s.split = true
-				return row(flex(s.conversation), rigid(s.divider), rigid(width(352, s.themeView)))(g)
-			}
-			return layout.N.Layout(g, width(440, s.themeView))
-		case "Changes", "Git status", "Files", "File preview", "Activity":
-			if g.Constraints.Max.X >= g.Dp(860) {
-				s.split = true
-				return row(flex(s.conversation), rigid(s.divider), layout.Flexed(.9, s.panelView))(g)
-			}
-		}
 		return s.panelView(g)
 	}
 	return s.conversation(g)
@@ -238,19 +161,7 @@ func (s *screen) centerPane(g C) D {
 
 func (s *screen) conversation(g C) D {
 	if len(s.messages) == 0 && !s.more {
-		label := "New thread"
-		if s.active.parent != "" {
-			label = "Fork"
-		}
-		project := func(g C) D {
-			// Reserve space for the separator and title on narrow windows.
-			g.Constraints.Max.X = max(0, g.Constraints.Max.X-g.Sp(100)-g.Dp(24))
-			return s.label(filepath.Base(s.root), 17, s.fg, true)(g)
-		}
-		heading := row(rigid(s.icon(icons.FileFolderOpen, s.accentText, 20)), gap(9),
-			rigid(project), gap(12), rigid(s.label("/", 16, s.muted, false)), gap(12),
-			flex(s.label(label, 16, s.muted, false)))
-		return center(width(682, pad(20, 6, col(rigid(heading), gap(18), rigid(s.composer)))))(g)
+		return s.welcome(g)
 	}
 	count := len(s.messages)
 	if s.more {
@@ -290,7 +201,11 @@ func (s *screen) conversation(g C) D {
 		}
 		return d
 	}
-	return layout.N.Layout(g, width(796, col(flex(scrollable), rigid(pad(22, 12, s.composer)))))
+	chat := width(796, col(flex(scrollable), rigid(pad(22, 12, s.composer))))
+	if s.showProjectTools(g) {
+		return row(flex(layoutTop(chat)), rigid(func(g C) D { return layout.N.Layout(g, pad(12, 10, width(260, s.projectTools))) }))(g)
+	}
+	return layout.N.Layout(g, chat)
 }
 
 func (s *screen) picker(id, text string, fn func()) W {
@@ -315,7 +230,7 @@ func (s *screen) composer(g C) D {
 	}
 	send := s.submit
 	icon := icons.NavigationArrowUpward
-	hint := "Ask a question or describe a change…"
+	hint := "Ask anything, or use / for commands"
 	if len(s.messages) > 0 {
 		hint = "Ask a follow-up…"
 	}
@@ -331,7 +246,7 @@ func (s *screen) composer(g C) D {
 		send = nil
 	}
 	controls := []layout.FlexChild{
-		rigid(s.commandsButton("commands", g.Constraints.Max.X < g.Dp(500))),
+		rigid(s.toolButton("commands", "Commands", icons.NavigationApps, s.goTo("Commands"))),
 		gap(6),
 		flex(func(g C) D {
 			return layout.E.Layout(g, s.picker("model", model, s.goTo("Connection")))
@@ -340,18 +255,18 @@ func (s *screen) composer(g C) D {
 	if !compact && supportsEffort(s.info.provider) {
 		controls = append(controls, gap(4), rigid(s.picker("reason", effort, s.goTo("Effort"))))
 	}
-	controls = append(controls, gap(10), rigid(s.primary("submit", "", icon, send)))
+	controls = append(controls, gap(10), rigid(s.sendButton(icon, send)))
 	border := s.border
 	if g.Focused(&s.editor) {
-		border = mix(s.border, s.accentText, 24)
+		border = mix(s.border, s.accentText, 8)
 	}
 	box := surface(s.card, border, 16, pad(12, 12, col(
 		rigid(pad(6, 4, func(g C) D {
 			// Reserve room for the toolbar and footer on short or zoomed windows.
 			g.Constraints.Max.Y = min(g.Dp(132), max(g.Dp(22), g.Constraints.Max.Y-g.Dp(88)))
-			g.Constraints.Min.Y = min(g.Dp(48), g.Constraints.Max.Y)
+			g.Constraints.Min.Y = min(g.Dp(38), g.Constraints.Max.Y)
 			ed := material.Editor(s.theme, &s.editor, hint)
-			ed.TextSize = 16
+			ed.TextSize = 15
 			ed.HintColor = s.muted
 			ed.Color = s.fg
 			return ed.Layout(g)
@@ -399,7 +314,7 @@ func (s *screen) composerFooter(g C) D {
 	}
 	// Keep the hit target on the label. The rest of this flex slot is blank.
 	footer = append(footer, flex(func(g C) D { return layout.W.Layout(g, policy) }))
-	if !compact && s.info.status.MessageCount > 0 {
+	if !s.chrome.hideUsage && !compact && s.info.status.MessageCount > 0 {
 		var usage string
 		if g.Constraints.Max.X < g.Dp(560) {
 			usage = s.tokenCount() + " tokens"
@@ -517,8 +432,13 @@ func (s *screen) message(g C, i int) D {
 		}, s.panel == agentPanel && s.crew.selected == a)))(g)
 	}
 	if tool && !s.expanded[i] {
+		name := strings.TrimPrefix(m.role, "Tool · ")
+		summary := strings.ReplaceAll(short(m.body, 140), "\n", " ")
+		if !strings.HasPrefix(strings.ToLower(summary), strings.ToLower(name)+":") {
+			summary = name + "    " + summary
+		}
 		return pad(24, 2, wide(s.click("expand"+key, func() { s.expanded[i] = true }, func(bg, fg ink) W {
-			return surface(bg, ink{}, 7, pad(8, 6, row(rigid(s.icon(icons.NavigationChevronRight, c, 16)), gap(6), flex(s.label(strings.TrimPrefix(m.role, "Tool · ")+"    "+strings.ReplaceAll(short(m.body, 140), "\n", " "), 13, c, false)))))
+			return surface(bg, ink{}, 7, pad(8, 6, row(rigid(s.icon(icons.NavigationChevronRight, c, 16)), gap(6), flex(s.label(summary, 13, c, false)))))
 		}, false)))(g)
 	}
 	head := []layout.FlexChild{flex(s.label(m.role, 14, c, true))}

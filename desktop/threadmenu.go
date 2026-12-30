@@ -182,11 +182,11 @@ func (s *screen) threadRow(g C, t thread, index int, shortWindow bool) D {
 		selected = s.menu.item.id == t.id
 	}
 	openMenu := s.idle(func() {
-		top := g.Dp(183)
+		top := g.Dp(166)
 		if shortWindow {
-			top = g.Dp(66)
+			top = g.Dp(82)
 		}
-		y := top + (index-s.threads.Position.First)*g.Dp(36) - s.threads.Position.Offset
+		y := top + (index-s.threads.Position.First)*g.Dp(70) - s.threads.Position.Offset
 		s.openThreadMenu(t, y)
 	})
 	over := false
@@ -208,16 +208,11 @@ func (s *screen) threadRow(g C, t thread, index int, shortWindow bool) D {
 	if t.prefs.Archived {
 		main = openMenu
 	}
+	if selected || over {
+		fg = s.fg
+	}
 	name := wide(s.click(id, main, func(_, _ ink) W {
-		var parts []layout.FlexChild
-		if t.prefs.Pinned {
-			parts = append(parts, rigid(s.icon(icons.ActionBookmark, fg, 14)), gap(5))
-		}
-		parts = append(parts, flex(s.label(t.title, 13, fg, selected)))
-		if _, draft := s.drafts[t.id]; draft && s.active.id != t.id {
-			parts = append(parts, gap(4), rigid(s.icon(icons.EditorModeEdit, s.muted, 13)))
-		}
-		return pad(8, 8, row(parts...))
+		return pad(8, 6, s.threadDetails(t, fg))
 	}, selected))
 	dots := s.click(more, openMenu, func(b, c ink) W {
 		return func(g C) D {
@@ -230,5 +225,8 @@ func (s *screen) threadRow(g C, t thread, index int, shortWindow bool) D {
 			return surface(b, ink{}, 6, center(label))(g)
 		}
 	}, false)
-	return pad(0, 1, wide(surface(bg, ink{}, 6, row(flex(name), rigid(width(38, dots))))))(g)
+	return pad(0, 2, wide(surface(bg, ink{}, 9, func(g C) D {
+		g.Constraints.Min.Y, g.Constraints.Max.Y = g.Dp(66), g.Dp(66)
+		return (layout.Flex{Alignment: layout.Start}).Layout(g, flex(name), rigid(width(40, dots)))
+	})))(g)
 }

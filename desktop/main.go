@@ -98,6 +98,8 @@ type screen struct {
 	focusChoice                bool
 	find                       findState
 	bar                        threadBarState
+	chrome                     windowChrome
+	preferences                preferenceState
 	menu                       *threadMenu
 	branch                     string
 	drafts                     map[string]draft
@@ -264,6 +266,11 @@ func (s *screen) show(panel string) {
 		s.crew.choosing = false
 	}
 	s.panel = panel
+	s.dock.focusLauncher = panel == launcher
+	s.web.menu = false
+	if !s.inSettings() {
+		s.preferences = preferenceState{}
+	}
 	s.focusChoice = panel == "Effort" || panel == "Themes"
 	s.split = false
 	s.drawer = false
@@ -280,6 +287,9 @@ func (s *screen) show(panel string) {
 		s.modelID.SetCaret(s.modelID.Len(), 0)
 		s.focus = &s.modelID
 	}
+	if panel == launcher {
+		s.focus = nil
+	}
 	if panel == "Terminal" {
 		s.focus = nil
 		s.terminal.focus = true
@@ -290,8 +300,7 @@ func (s *screen) show(panel string) {
 		s.focus = &s.web.address
 	}
 	if panel == "Open project" {
-		s.path.SetText(s.root)
-		s.path.SetCaret(s.path.Len(), s.path.Len())
+		s.path = widget.Editor{SingleLine: true}
 		s.focus = &s.path
 	}
 }
@@ -368,6 +377,9 @@ func (s *screen) receive(e event) {
 		s.lines = strings.Split(strings.TrimRight(e.text, "\r\n"), "\n")
 		s.show(map[string]string{"git_status": "Git status", "git_diff": "Changes", "glob": "Files", "read_file": "File preview"}[e.name])
 	case "browser":
+		if s.panel == "Browser" && s.find.open {
+			s.closeFind()
+		}
 		s.web.receive(e)
 	case "browserLog":
 		s.web.tab = e.name
@@ -423,6 +435,7 @@ func (s *screen) receive(e event) {
 			}
 		}
 		s.crew.finish()
+		s.recordThread(e.state.active)
 		s.switchDraft(e.state.active)
 		if s.current.action == "edit-prompt" && !e.failed && s.active.id != e.state.active.id {
 			s.editor.SetText(s.current.value)
