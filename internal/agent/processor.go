@@ -330,7 +330,7 @@ func (p *Processor) processQuery(ctx context.Context, query string, reporter Rep
 		var readIdx, mutIdx, spawnIdx []int
 		for i, call := range resp.ToolCalls {
 			switch {
-			case call.Name == "tool_search":
+			case call.Name == discoveryDef.Name:
 				if p.discovered == nil {
 					results[i] = &types.ToolResult{Failed: true, LLMResult: "Discovery is off."}
 					continue

@@ -52,8 +52,12 @@ func TestAliasAndDiscovery(t *testing.T) {
 		if strings.Contains(all, "open_file_at") || strings.Contains(small, "git_history") || !strings.Contains(small, "tool_search") {
 			t.Fatal(small)
 		}
-		if _, err := p.ProcessQuery(context.Background(), "lookup", nil); err != nil {
+		reporter := &captureReporter{}
+		if _, err := p.ProcessQuery(context.Background(), "lookup", reporter); err != nil {
 			t.Fatal(err)
+		}
+		if len(reporter.tools) != 1 || reporter.tools[0] != "tool_search" {
+			t.Fatalf("%s reported discovery as %v", mode, reporter.tools)
 		}
 		if !strings.Contains(p.ToolMenu(""), "git_history") {
 			t.Fatal("missing discovered tool")

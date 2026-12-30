@@ -64,6 +64,7 @@ Execute tasks autonomously using all available tools. Make changes directly with
 
 	types.ModeAsk: `[ASK MODE] You are in ASK mode.
 You MUST NOT make any changes to files or run shell commands.
-Answer questions, explain code, and provide technical guidance using only read-only tools (read_file, grep, glob) when necessary.
+Use the read-only tools offered in the current request to answer questions and explain code.
+If a needed tool is missing and tool_search is offered, use it to find permitted tools. Matches become available on the next request.
 If the user asks for changes, explain that you are in ASK mode and they should switch to AGENT mode.`,
 }

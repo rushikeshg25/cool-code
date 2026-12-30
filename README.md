@@ -261,6 +261,11 @@ See the [previous README](README-v1.md) for [earlier releases](README-v1.md#chan
 
 <!-- The release workflow extracts notes under a heading of the form ### X.Y.Z: Title. -->
 
+### 2.10.1: Read-only tool discovery in Ask mode
+
+- Ask mode can now use the full set of permitted read-only tools. With `/tools compact`, it can find tools such as `dependency_graph` using `tool_search`. With `/tools all`, it can call them directly.
+- File edits and shell commands remain blocked in Ask mode. Discovery respects `/permissions` rules.
+
 ### 2.10.0: Better test evidence and code navigation
 
 - Preserve passing tests across read-only Go formatting checks and invalidate them after possible writes. See failed Go tests, subtests and focused rerun suggestions.
