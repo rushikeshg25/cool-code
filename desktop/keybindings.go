@@ -250,7 +250,7 @@ func (s *screen) bindingEvent(g C, k key.Event) bool {
 		return true
 	}
 	if b.when != everywhere && g.Focused(&s.terminal) {
-		if t := s.terminal.session; t != nil && t.running() {
+		if t := s.terminal.session; s.modelMenu == nil && t != nil && t.running() {
 			t.mu.Lock()
 			s.terminal.key(g, k)
 			t.mu.Unlock()
@@ -258,6 +258,14 @@ func (s *screen) bindingEvent(g C, k key.Event) bool {
 		return true
 	}
 	if b.when == paneOnly && !dockPage(s.panel) || b.when == composerOnly && !g.Focused(&s.editor) {
+		return true
+	}
+	if m := s.modelMenu; m != nil {
+		if b.id == "model" && m.reasoning {
+			s.menuPage(false)
+		} else if b.id == "effort" && !m.reasoning && m.current != "" && supportsEffort(m.provider) {
+			s.menuPage(true)
+		}
 		return true
 	}
 	switch b.id {

@@ -750,6 +750,16 @@ func (s *screen) update(g layout.Context) C {
 	}
 	s.editor.Submit = !s.chatOptions.ModifiedEnter
 	g = s.shortcuts(g)
+	// Even while a popup owns input, the workspace behind it must reflow.
+	s.compact = g.Constraints.Max.X < g.Dp(840) || (dockPage(s.panel) && g.Constraints.Max.X < g.Dp(930))
+	if !s.compact {
+		s.drawer = false
+	} else if s.menu != nil {
+		s.drawer = true
+	}
+	if s.compact || s.collapsed {
+		s.side.splitGrip = splitGrip{}
+	}
 	if s.modelMenu != nil {
 		s.updateModelMenu(g)
 		if s.focus != nil {
@@ -766,15 +776,6 @@ func (s *screen) update(g layout.Context) C {
 	}
 	if s.menu == nil && s.themes != nil && !s.drawer && s.pending == nil {
 		s.updateThemes(g)
-	}
-	s.compact = g.Constraints.Max.X < g.Dp(840) || (dockPage(s.panel) && g.Constraints.Max.X < g.Dp(930))
-	if !s.compact {
-		s.drawer = false
-	} else if s.menu != nil {
-		s.drawer = true
-	}
-	if s.compact || s.collapsed {
-		s.side.splitGrip = splitGrip{}
 	}
 	if s.searching && s.menu == nil {
 		s.drawer = s.compact

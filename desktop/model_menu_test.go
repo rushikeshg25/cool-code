@@ -155,3 +155,68 @@ func TestModelPopoverDoesNotDisturbSplit(t *testing.T) {
 		t.Fatal("dismissal changed workspace")
 	}
 }
+
+func TestModelPickerReflowsWithWindow(t *testing.T) {
+	s, press := keyboardAtSize(t, image.Pt(980, 680))
+	s.info = info{connected: true, provider: fixtureProvider, model: "gpt-5", models: []llm.ModelInfo{{ID: "gpt-5"}}}
+	s.show(launcher)
+	press(key.NameF10, 0)
+	press("M", key.ModShortcut)
+	m := s.modelMenu
+	if m == nil || !s.split || s.compact {
+		t.Fatal("expected split view with visible sidebar")
+	}
+	m.search.SetText("keep")
+	s.zoom = 20 // A change to the available width in dp, independent of shortcut routing.
+	press(key.NameF10, 0)
+	if !s.compact || !s.split || !m.centered {
+		t.Errorf("stale picker layout: compact=%v split=%v centered=%v", s.compact, s.split, m.centered)
+	}
+	press("0", key.ModShortcut)
+	if s.modelMenu != m || m.search.Text() != "keep" || s.zoom != 0 || s.compact || !s.split || m.centered {
+		t.Fatal("zoom reset failed to restore layout and preserve picker input")
+	}
+}
+
+func TestModelPickerShortcutsSwitchPages(t *testing.T) {
+	s, press := keyboard(t)
+	s.info = info{connected: true, provider: fixtureProvider, model: "gpt-5", models: []llm.ModelInfo{{ID: "gpt-5"}}}
+	press("M", key.ModShortcut)
+	m := s.modelMenu
+	m.search.SetText("local")
+	press("E", key.ModShortcut|key.ModShift)
+	if s.modelMenu != m || !m.reasoning {
+		t.Fatal("reasoning shortcut ignored in model picker")
+	}
+	press("M", key.ModShortcut)
+	if s.modelMenu != m || m.reasoning || m.search.Text() != "local" || s.busy() {
+		t.Fatal("switching pages lost the search or applied a selection")
+	}
+}
+
+func TestModelPickerRevealsKeyboardSelectionAtMaximumZoom(t *testing.T) {
+	s, press := keyboardAtSize(t, image.Pt(600, 520))
+	s.zoom = 100
+	s.info = info{connected: true, provider: fixtureProvider, model: "current", canFast: true, effort: "xhigh"}
+	for i := range 10 {
+		s.models = append(s.models, llm.ModelInfo{ID: fmt.Sprintf("gpt-test-%d-on-device-tool-calling-text-and-vision-version-1", i)})
+	}
+	press("M", key.ModShortcut)
+	check := func() {
+		t.Helper()
+		m := s.modelMenu
+		p := m.list.Position
+		last := p.First + p.Count - 1
+		if m.index < p.First || m.index > last || m.index == p.First && p.Offset > 0 || m.index == last && p.OffsetLast < 0 {
+			t.Fatalf("picker clipped selection %d in %+v", m.index, p)
+		}
+	}
+	for range 5 {
+		press(key.NameDownArrow, 0)
+		check()
+	}
+	press("E", key.ModShortcut|key.ModShift)
+	check()
+	press(key.NameUpArrow, 0)
+	check()
+}

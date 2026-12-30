@@ -52,6 +52,7 @@ type modelMenu struct {
 	index     int
 	reasoning bool
 	viewport  image.Point
+	listSize  image.Point
 	centered  bool
 }
 
@@ -204,8 +205,14 @@ func (s *screen) updateModelMenu(g C) {
 	}
 	m.index = min(len(options)-1, max(0, m.index+step))
 	pos := m.list.Position
-	if m.index < pos.First || m.index >= pos.First+pos.Count-1 {
-		m.list.ScrollTo(max(0, m.index-1))
+	if m.index <= pos.First || m.index >= pos.First+pos.Count-1 {
+		// A short list may fit just one wrapped model ID. Don't leave
+		// the keyboard selection clipped behind its previous row.
+		first := m.index
+		if pos.Count > 3 && m.index > pos.First {
+			first--
+		}
+		m.list.ScrollTo(first)
 	}
 	if enter {
 		s.chooseModelOption(options[m.index])
@@ -305,6 +312,10 @@ func (s *screen) modelPopup(g C) D {
 	rows = append(rows, gap(6), flex(func(g C) D {
 		g.Constraints.Min.Y = 0
 		g.Constraints.Max.Y = min(g.Constraints.Max.Y, g.Dp(216))
+		if m.listSize != g.Constraints.Max {
+			m.listSize = g.Constraints.Max
+			m.list.ScrollTo(m.index)
+		}
 		return list(g)
 	}))
 	if s.pageError != "" {
