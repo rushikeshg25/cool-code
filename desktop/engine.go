@@ -290,6 +290,8 @@ func (w *workspace) inspect(ctx context.Context, name, arg string) (string, erro
 	case "git_status":
 	case "git_diff":
 		args["staged"] = arg == "staged"
+	case "grep":
+		args["pattern"], args["literal"], args["ignoreCase"] = arg, true, true
 	case "glob":
 		if arg == "" {
 			arg = "**/*"
@@ -402,7 +404,7 @@ func (w *workspace) run(ctx context.Context, r request, b *bridge) error {
 		}
 		w.choices[draftKey(w.active.thread)] = modelChoice{llm.ResolveProvider(cfg), cfg.Model, cfg.ReasoningEffort}
 		return nil
-	case "git_status", "git_diff", "glob", "read_file":
+	case "git_status", "git_diff", "glob", "read_file", "grep":
 		body, err := w.inspect(ctx, r.action, r.value)
 		if err == nil {
 			b.emit(event{kind: "inspect", name: r.action, text: body})

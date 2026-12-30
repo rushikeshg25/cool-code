@@ -98,6 +98,7 @@ func openWindow(path string) error {
 }
 
 type screen struct {
+	keys                       keyState
 	aside                      asideState
 	fileOverlay                *fileOverlay
 	alternateOpen              bool
@@ -178,6 +179,7 @@ func run(w *app.Window, root, resume string) error {
 		}
 		root, s.root = selected, selected
 	}
+	s.loadKeys()
 	w.Option(app.Title(title + " · " + filepath.Base(root)))
 	s.invalidate = w.Invalidate
 	defer s.terminal.close()
@@ -289,6 +291,18 @@ func (s *screen) show(panel string) {
 		s.crew.choosing = false
 	}
 	s.panel = panel
+	s.focus = &s.editor
+	s.keys.record = ""
+	if panel == "Keyboard shortcuts" {
+		s.loadKeys()
+		s.pageSearch.SingleLine = true
+		s.focus = &s.pageSearch
+	}
+	if panel == "Search project" {
+		s.pageSearch.SingleLine = true
+		s.focus = &s.pageSearch
+		s.lines = nil
+	}
 	if panel == "Chat" {
 		opt, err := readLocal[chatOptions](chatFile)
 		if err != nil {
@@ -306,7 +320,6 @@ func (s *screen) show(panel string) {
 	s.split = false
 	s.drawer = false
 	s.panelList.Position = layout.Position{}
-	s.focus = &s.editor
 	s.secret = widget.Editor{Mask: '•', SingleLine: true}
 	s.catalog = llm.ModelCatalog{}
 	if panel == "Commands" || panel == "Run command" {
@@ -421,6 +434,11 @@ func (s *screen) receive(e event) {
 			return
 		}
 		s.inspectArg = s.current.value
+		if e.name == "grep" {
+			s.lines = strings.Split(e.text, "\n")
+			s.panelList.ScrollTo(0)
+			return
+		}
 		if e.name == "glob" {
 			s.filePattern = s.inspectArg
 		}
@@ -534,6 +552,10 @@ func (s *screen) receive(e event) {
 		if e.kind == "Workspace" && s.formAction == "permissions" {
 			s.rulesText = e.text
 			s.panelList.ScrollTo(0)
+			return
+		}
+		if e.failed && s.current.action == "grep" && s.panel == "Search project" {
+			s.pageError = e.text
 			return
 		}
 		if e.failed && s.current.action == "btw" {
@@ -681,6 +703,10 @@ func (s *screen) runCommand(raw string) {
 		} else {
 			s.start(request{action: "effort", value: arg})
 		}
+	case "/search":
+		s.show("Search project")
+		s.pageSearch.SetText(arg)
+		s.searchProject()
 	case "/files":
 		s.start(request{action: "glob", value: arg})
 	case "/file":

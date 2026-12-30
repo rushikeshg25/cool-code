@@ -34,7 +34,7 @@ const launcher = "Project tools"
 
 func dockPage(name string) bool {
 	switch name {
-	case "Browser", "Terminal", agentPanel, asidePanel, launcher, "Files", "File preview", "Changes", "Git status", "Activity":
+	case "Search project", "Browser", "Terminal", agentPanel, asidePanel, launcher, "Files", "File preview", "Changes", "Git status", "Activity":
 		return true
 	}
 	return false
