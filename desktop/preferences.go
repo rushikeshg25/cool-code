@@ -163,7 +163,7 @@ func (s *screen) usageSetting(g C) D {
 		return surface(bg, ink{}, 9, s.setting("Token usage", "Show context and token counts below the composer in this window.", func(g C) D {
 			track, thumb, x := s.border, s.muted, 2
 			if !s.chrome.hideUsage {
-				track, thumb, x = rgb(0x426ee9), rgb(0xffffff), 14
+				track, thumb, x = s.accent, s.onAccent, 14
 			}
 			size := image.Pt(g.Dp(32), g.Dp(20))
 			paint.FillShape(g.Ops, track, clip.UniformRRect(image.Rectangle{Max: size}, g.Dp(10)).Op(g.Ops))

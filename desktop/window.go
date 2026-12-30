@@ -203,9 +203,6 @@ func (s *screen) conversation(g C) D {
 		return d
 	}
 	chat := width(796, col(flex(scrollable), rigid(pad(22, 12, s.composer))))
-	if s.showProjectTools(g) {
-		return row(flex(layoutTop(chat)), rigid(func(g C) D { return layout.N.Layout(g, pad(12, 10, width(260, s.projectTools))) }))(g)
-	}
 	return layout.N.Layout(g, chat)
 }
 
@@ -231,7 +228,10 @@ func (s *screen) composer(g C) D {
 	}
 	send := s.submit
 	icon := icons.NavigationArrowUpward
-	hint := "Ask anything, or use / for commands"
+	hint := "Ask about the code or describe a change…  / for commands"
+	if g.Constraints.Max.X < g.Dp(480) {
+		hint = "Ask about the code or type /…"
+	}
 	if len(s.messages) > 0 {
 		hint = "Ask a follow-up…"
 	}
@@ -262,9 +262,9 @@ func (s *screen) composer(g C) D {
 	controls = append(controls, gap(4), rigid(s.micButton), gap(6), rigid(s.sendButton(icon, send)))
 	border := s.border
 	if g.Focused(&s.editor) {
-		border = mix(s.border, s.accentText, 8)
+		border = mix(s.border, s.accentText, 23)
 	}
-	box := surface(s.card, border, 16, pad(12, 12, col(
+	box := surface(s.card, border, 13, pad(12, 12, col(
 		rigid(pad(6, 4, func(g C) D {
 			// Reserve room for the toolbar and footer on short or zoomed windows.
 			g.Constraints.Max.Y = min(g.Dp(132), max(g.Dp(22), g.Constraints.Max.Y-g.Dp(88)))
