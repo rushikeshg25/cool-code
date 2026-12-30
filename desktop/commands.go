@@ -106,11 +106,12 @@ func (s *screen) runStaged() {
 
 func (s *screen) updatePage(g C) {
 	switch s.panel {
-	case "Open project", "Run command", "Browser":
+	case "Open project":
+		s.updateProjects(g)
+		return
+	case "Run command", "Browser":
 		field := &s.pageSearch
 		switch s.panel {
-		case "Open project":
-			field = &s.path
 		case "Browser":
 			field = &s.web.address
 			if g.Focused(&s.web.typing) {
@@ -129,8 +130,6 @@ func (s *screen) updatePage(g C) {
 					}
 				}
 				switch s.panel {
-				case "Open project":
-					s.openProject()
 				case "Browser":
 					if field == &s.web.typing {
 						s.browse("type")

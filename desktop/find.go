@@ -22,6 +22,12 @@ type findState struct {
 func (s *screen) openFind() {
 	switch s.panel {
 	case "", "Files", "File preview", "Git status", "Changes":
+	case "Browser":
+		if len(s.web.snapshot) == 0 || s.browserRule == "deny" {
+			return
+		}
+		s.web.menu = false
+		s.web.tab = "text"
 	default:
 		return
 	}
@@ -55,7 +61,15 @@ func (s *screen) updateFind(g C) {
 	if query == "" {
 		return
 	}
-	if s.panel != "" {
+	if s.panel == "Browser" {
+		if changed {
+			for i, line := range s.web.snapshot {
+				if strings.Contains(strings.ToLower(line), query) {
+					f.matches = append(f.matches, i)
+				}
+			}
+		}
+	} else if s.panel != "" {
 		if changed {
 			for i, line := range s.lines {
 				if strings.Contains(strings.ToLower(s.inspectorText(line)), query) {
@@ -95,6 +109,10 @@ func (s *screen) moveFind(step int) {
 	}
 	f.index = ((f.index+step)%n + n) % n
 	i := f.matches[f.index]
+	if s.panel == "Browser" {
+		s.web.list.ScrollTo(i)
+		return
+	}
 	if s.panel != "" {
 		s.panelList.ScrollTo(i)
 		return
@@ -113,6 +131,9 @@ func (s *screen) findBar(g C) D {
 	hint := "Find in loaded messages"
 	if s.panel != "" {
 		hint = "Find in " + s.panel
+		if s.panel == "Browser" {
+			hint = "Find in page text"
+		}
 	}
 	n := len(s.find.matches)
 	count := "0"

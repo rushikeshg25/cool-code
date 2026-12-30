@@ -35,7 +35,7 @@ make desktop-test desktop
 ./cool-code-desktop -resume 1234abcd /path/to/project
 ```
 
-From a terminal, omit the path to use the current directory. When you launch from an app menu, enter the full path of a trusted project before the agent starts. Replace the example ID with a full session ID or its unique eight-character prefix. The [desktop module](../desktop/go.mod) depends on the local checkout. Ordinary CLI builds and tests work without Gio or a display server. Building the desktop produces a separate executable and leaves the installed CLI alone.
+From a terminal, omit the path to use the current directory. When you launch from an app menu, select a recent project or enter a trusted folder’s full path before the agent starts. Replace the example ID with a full session ID or its unique eight-character prefix. The [desktop module](../desktop/go.mod) depends on the local checkout. Ordinary CLI builds and tests work without Gio or a display server. Building the desktop produces a separate executable and leaves the installed CLI alone.
 
 ## First conversation
 
@@ -48,13 +48,14 @@ The desktop reads the CLI’s `~/.coolcode/settings.json`, `~/.coolcode/credenti
 
 ## Settings and navigation
 
-Open **Settings** with **Ctrl+,** or `/settings`. **This thread** groups provider, model, reasoning effort and permissions. **Appearance** shows the active theme, a light or dark shortcut and zoom controls. **Desktop** contains keyboard shortcuts. Use the back arrow or Escape to return to the previous page. Escape from a model list returns to the form. Escape from a file preview returns to Files with the previous filter.
+Open **Settings** with **Ctrl+,** or the gear at the bottom of the sidebar. In **General**, use **Chat** to adjust the provider, model, reasoning effort and permissions. **Appearance** includes theme selection, a light or dark shortcut and zoom. **Desktop** lets you hide token usage for this window and browse shortcuts. On larger screens, filter the navigation list and press Enter to open the first result. Use the Settings breadcrumb to return to General, Escape to go back, or × to close. Escape from a model list returns to the form. Escape from a file preview returns to Files with the previous filter.
 
 - **Provider and model** keeps the form open if setup fails. Leave the API key blank to reuse existing credentials. **Save key and apply** replaces the stored key for that provider across threads. For an active custom connection, manage credentials through its environment. Switching providers or leaving the form discards an unsaved key.
 - **Ctrl+Shift+A** opens Permissions. Older restricted chats migrate to individual denials for tools that could change state. You can reset each rule separately.
 - **Permissions** shows the current defaults. Choose **Show rules and test approvals** to inspect overrides. Enter a tool name and choose **Ask first**, **Deny** or **Reset**. Changing a rule clears test approvals and automatic checks. **Clear test approvals** removes only the remembered test grants.
 - Open **Commands** from the sidebar or the grid icon in the composer. Search by name or description. Use the arrow keys and Enter to choose. With an unsent message, commands that need the composer open a separate **Run command** form. You can supply arguments or go back without losing the draft.
-- **Open project** accepts an absolute path or a path relative to the current project. Press Enter to open a separate window. An invalid path stays in the form for correction.
+- Click the project name or press **Ctrl+O**. The picker shows the current folder first, then folders from saved sessions in most recent order. Search by name, use ↑ and ↓ with Enter, or press **Ctrl+1** through **Ctrl+9**. A different project opens in a separate window. You can also enter an absolute path or a relative path such as `./examples`. Only open folders you trust.
+- The arrows above thread search move through the saved threads you visited in this window. Use **Archived** near the bottom of the sidebar to find older conversations.
 
 ## Subagents
 
@@ -68,7 +69,7 @@ Ask in chat, for example, “Use two agents to trace login and find where settin
 
 ## Browser and terminal pane
 
-Open **Browser** or **Terminal** in the toolbar. Drag the divider to resize the pane on the right. Chat and the pane scroll independently. Switch tabs to keep a page and a shell open at the same time. Use the expand button to fill the workspace and press it again to restore the split. Narrow windows show one view at a time.
+Select the right pane icon in the header or **+** in an open pane. While the picker has focus, press **B** for Browser, **T** for Terminal, **F** for Files, **D** for Diff or **A** for Activity. The toolbar also has direct Browser and Terminal buttons. Drag the divider to resize the pane on the right. Chat and the pane scroll independently. Switch tabs to keep a page and a shell open at the same time. Use the expand button to fill the workspace and press it again to restore the split. Narrow windows show one view at a time.
 
 **Ctrl+L** returns focus to the composer. In split view the pane stays visible while you type or send a message. **×** hides the pane and keeps both sessions running. Reopen it to pick up where you left off.
 
@@ -84,13 +85,13 @@ Commands you type here run with your account’s permissions, without agent appr
 
 ## Integrated browser
 
-Open **Browser** from the toolbar or **Activity**, press **Ctrl+Shift+B**, or use `/browser`. Enter a trusted HTTP or HTTPS URL and choose **Go**. The browser can reach local apps such as `http://localhost:3000`. Navigation and interactions follow the thread’s command approvals and `browser` rule. **End session** remains available after a rule change.
+Open **Browser** from the toolbar or **Activity**, press **Ctrl+Shift+B**, or use `/browser`. Enter a trusted HTTP or HTTPS URL and press Enter. The browser can reach local apps such as `http://localhost:3000`. Navigation and interactions follow the thread’s command approvals and `browser` rule. **End session** remains available after a rule change.
 
-The desktop and the agent share one isolated headless Chrome session per processor. The preview updates after actions. Use the lower refresh button to capture changes that happen later. The upper reload button reloads the website.
+The desktop and the agent share one isolated headless Chrome session per processor. The preview updates after actions. Use **⋮ → Refresh preview** to capture changes that happen later. The reload arrow reloads the website.
 
-- Click, right-click, drag or scroll inside **Page**. A ring marks the last coordinate action. To enter text, click a page field, select the keyboard icon, type into the desktop field and choose **Type**. **Enter** sends the Enter key to the page. The arrows scroll by one page.
-- **Text** shows the last accessibility snapshot. **Console** and **Network** request diagnostics. Use a wider or taller window for all controls at high zoom.
-- **×** hides the pane. **End session** closes the isolated browser. Closing the window or evicting the thread also closes its session. A stored conversation does not restore a live page.
+- Click, right-click, drag or scroll inside **Page**. A ring marks the last coordinate action. To enter text, click a page field, select the keyboard icon, type into the desktop field and choose **Type**. **Enter** sends the Enter key to the page. Page up and Page down are in **⋮**.
+- Use **⋮ → Page text** to inspect the most recent accessibility snapshot. **Ctrl+F** searches those lines. **Preview zoom** magnifies the local image and adds scrollbars without changing the page or requesting a new snapshot. **Console** and **Network** request diagnostics.
+- **×** hides the pane. **⋮ → End session** closes the isolated browser. Closing the window or evicting the thread also closes its session. A stored conversation does not restore a live page.
 
 Try “Open my local app, find the Save button, hover over it, then click it and check the confirmation.” The agent can also double-click, right-click, drag between elements, toggle checkboxes, select options, type into the focused field and scroll. Pointer actions stay inside the 1280 × 720 Chrome viewport. The agent uses element references or asks for on-page coordinates. It cannot see your system desktop.
 
@@ -147,7 +148,7 @@ Press **F1** or **Ctrl+/** to open the in-app shortcut guide. On macOS use **Cmd
 | Ask an aside or attach a project image | `/btw QUESTION`, `/image path.png QUESTION` |
 | Browse available commands | Ctrl+Shift+P, `/help` or the grid icon in the composer |
 | Show keyboard shortcuts | F1, Ctrl+/, `/shortcuts` or the keyboard icon beside Commands |
-| Preview or customize a theme | **Settings → Appearance → Themes**, Ctrl+Shift+T or `/theme` |
+| Preview or customize a theme | **Settings → Appearance**, Ctrl+Shift+T or `/theme` |
 | Apply or save a theme in the picker | Ctrl+S |
 | Switch between Dark and Light | **Settings → Appearance → Use Light** or **Use Dark** |
 
@@ -157,7 +158,7 @@ During a turn, you can still zoom, check activity, find text and queue a message
 
 ## Themes
 
-Open **Settings → Appearance → Themes** or press **Ctrl+Shift+T** (**Cmd+Shift+T** on macOS). The **Use Light** or **Use Dark** button in Appearance applies that preset immediately. Select Dark, Light, Midnight, Forest, Plum or Sand to preview it. You can also use ↑ / ↓ and Enter. Choose **Apply** to keep the preview or **Cancel** to return to your previous colors.
+Open **Settings → Appearance** or press **Ctrl+Shift+T** (**Cmd+Shift+T** on macOS). The **Use Light** or **Use Dark** button in Appearance applies that preset immediately. Select Dark, Light, Midnight, Forest, Plum or Sand to preview it. You can also use ↑ / ↓ and Enter. Choose **Apply** to keep the preview or Escape to return to your previous colors.
 
 Choose **Customize**, enter a name and set the background, sidebar, surface, text and accent colors. Use six-digit hex values such as `#151B25` or choose an accent swatch. The preview keeps the last readable colors if an entry is incomplete or the text contrast is too low. **Save theme** makes your theme active.
 

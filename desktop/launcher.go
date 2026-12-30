@@ -1,14 +1,11 @@
 package main
 
 import (
-	"path/filepath"
-	"strings"
-
 	"gioui.org/app"
 	"gioui.org/io/key"
 	"gioui.org/op"
 	"gioui.org/op/paint"
-	"gioui.org/widget"
+	"github.com/rushikeshg25/cool-code/internal/session"
 )
 
 // An application launcher can start in the user's home or the filesystem
@@ -23,10 +20,9 @@ func startupRoot(path, resume string, terminal bool) (string, error) {
 // Choose a folder before starting the worker or reading project settings.
 func (s *screen) chooseProject(w *app.Window) (string, error) {
 	var ops op.Ops
-	field := widget.Editor{SingleLine: true, Submit: true}
 	s.applyPalette()
-	message := ""
-	focus := true
+	_, s.projects = session.ListWithProjects("")
+	s.show("Open project")
 	for {
 		switch ev := w.Event().(type) {
 		case app.DestroyEvent:
@@ -34,44 +30,40 @@ func (s *screen) chooseProject(w *app.Window) (string, error) {
 		case app.FrameEvent:
 			g := app.NewContext(&ops, ev)
 			paint.Fill(g.Ops, s.bg)
-			if focus {
-				g.Execute(key.FocusCmd{Tag: &field})
-				focus = false
-			}
-			open := false
+			// Before choosing a project only the picker owns the keyboard.
 			for {
-				change, ok := field.Update(g)
+				ev, ok := g.Event(shortcutFilters...)
 				if !ok {
 					break
 				}
-				switch change.(type) {
-				case widget.ChangeEvent:
-					message = ""
-				case widget.SubmitEvent:
-					open = true
-				}
-			}
-			center(width(480, col(
-				rigid(s.label("Open a project", 22, s.fg, true)), gap(8),
-				rigid(s.caption("Enter the full path to a folder you trust.", s.muted)), gap(18),
-				rigid(s.edit(&field, "Project folder")), gap(12),
-				rigid(row(flex(s.caption(message, s.warn)), gap(8), rigid(s.primary("launch-project", "Open project", nil, func() { open = true })))),
-			)))(g)
-			if s.after != nil {
-				s.after()
-				s.after = nil
-			}
-			ev.Frame(g.Ops)
-			if open {
-				path := strings.TrimSpace(field.Text())
-				if filepath.IsAbs(path) {
-					if root, err := projectRoot(path); err == nil {
-						return root, nil
+				if k, ok := ev.(key.Event); ok && k.State == key.Press {
+					if k.Name == key.NameEscape {
+						return "", nil
+					}
+					if len(k.Name) == 1 && k.Name[0] >= '1' && k.Name[0] <= '9' {
+						s.pickProject(int(k.Name[0] - '1'))
 					}
 				}
-				message = "Check the full path and your access to the folder."
-				focus = true
-				w.Invalidate()
+			}
+			if s.root == "" {
+				s.updateProjects(g)
+			}
+			if s.root == "" {
+				if s.focus != nil {
+					g.Execute(key.FocusCmd{Tag: s.focus})
+					s.focus = nil
+				}
+				s.dialog(g)
+				if s.after != nil {
+					fn := s.after
+					s.after = nil
+					fn()
+					w.Invalidate()
+				}
+			}
+			ev.Frame(g.Ops)
+			if s.root != "" {
+				return s.root, nil
 			}
 		}
 	}

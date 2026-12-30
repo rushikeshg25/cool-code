@@ -126,11 +126,6 @@ func (s *screen) panelView(g C) D {
 		if supportsEffort(s.provider) {
 			note("The selected model determines which levels are available. Higher effort may take longer.")
 		}
-	case "Open project":
-		add(s.section("Project directory"))
-		add(s.formEdit(&s.path, "Enter a folder path"))
-		note("Open a trusted folder in a separate window. Relative paths start in " + s.root + ".")
-		footer = row(space(), rigid(s.primary("open-project", "Open window", icons.FileFolderOpen, s.idle(s.openProject))))
 	case "Permissions":
 		add(s.section("Default for this thread"))
 		add(pad(9, 2, s.label(s.policy(), 16, s.fg, true)))
@@ -192,15 +187,6 @@ func (s *screen) panelView(g C) D {
 				add(pad(5, 3, row(flex(action), gap(8), rigid(keys))))
 			}
 		}
-	case "Commands":
-		top = s.edit(&s.pageSearch, "Find a command")
-		for i, item := range s.commands() {
-			add(s.option("pick"+item.command, strings.TrimSpace(item.command), item.detail, nil, i == s.pageIndex, s.idle(func() { s.stageCommand(item.command) })))
-		}
-		if len(rows) == 0 {
-			note("No matching commands.")
-		}
-		footer = s.caption("Use ↑ and ↓ to choose, then Enter to prepare a command.", s.muted)
 	case "Run command":
 		add(s.section("Command"))
 		add(pad(9, 1, s.body(s.commandPrefix, s.fg, true)))
@@ -252,7 +238,10 @@ func (s *screen) panelView(g C) D {
 	if g.Constraints.Max.Y < g.Dp(330) {
 		inset, spacing = 5, 4
 	}
-	parts := []layout.FlexChild{rigid(row(head...)), gap(spacing)}
+	var parts []layout.FlexChild
+	if !s.inSettings() {
+		parts = append(parts, rigid(row(head...)), gap(spacing))
+	}
 	if top != nil {
 		parts = append(parts, rigid(top), gap(8))
 	}
@@ -272,7 +261,7 @@ func (s *screen) panelView(g C) D {
 	case "Files", "File preview", "Changes", "Git status", "Activity":
 		return content(g)
 	}
-	return layout.N.Layout(g, width(680, content))
+	return layout.N.Layout(g, width(910, content))
 }
 
 func (s *screen) previewPath() string {

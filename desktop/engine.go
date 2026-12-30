@@ -45,6 +45,7 @@ type workspace struct {
 	root             string
 	active, previous *chat
 	chats            []thread
+	projects         []string
 	cursor           *agent.TranscriptCursor
 	prefs            map[string]threadPrefs
 	prefsError       string
@@ -101,7 +102,9 @@ func short(s string, n int) string {
 func (w *workspace) list() {
 	w.loadPrefs()
 	w.chats = nil
-	for _, d := range session.List(w.root) {
+	sessions, projects := session.ListWithProjects(w.root)
+	w.projects = projects
+	for _, d := range sessions {
 		w.chats = append(w.chats, savedThread(&d))
 	}
 }
@@ -188,6 +191,7 @@ func (w *workspace) save() error {
 type info struct {
 	active                    thread
 	chats, archived           []thread
+	projects                  []string
 	prefsError                string
 	status                    agent.Status
 	provider, model, effort   string
@@ -199,7 +203,7 @@ type info struct {
 }
 
 func (w *workspace) info() info {
-	s := info{prefsError: w.prefsError}
+	s := info{prefsError: w.prefsError, projects: w.projects}
 	// Partition once per worker update, never sort the sidebar while drawing.
 	// Keep the existing recency order within each group.
 	s.chats = make([]thread, 0, len(w.chats))
@@ -318,7 +322,7 @@ func (w *workspace) path(s string) string {
 }
 
 func (w *workspace) run(ctx context.Context, r request, b *bridge) error {
-	if r.action == "open" || r.action == "start" {
+	if r.action == "open" || r.action == "navigate" || r.action == "start" {
 		if r.action == "start" {
 			w.list()
 		}
