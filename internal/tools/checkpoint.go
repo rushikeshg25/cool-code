@@ -134,11 +134,11 @@ func (b *EditBatch) GoDiagnostics(ctx Context, exe string) (types.ToolResult, bo
 	if len(args) == 1 {
 		return types.ToolResult{}, false
 	}
-	res := execArgv(ctx.Context(), ctx.RootDir, 45*time.Second, exe, args...)
+	res := execute(ctx.Context(), ctx.RootDir, 45*time.Second, true, exe, args...)
 	issues := strings.TrimSpace(res.stdout) != ""
 	label := res.summary("gopls")
 	if issues && res.success {
 		label = "gopls reported diagnostics"
 	}
-	return types.ToolResult{Display: label, LLMResult: res.evidence(exe+" "+strings.Join(args, " "), ctx.RootDir), Failed: !res.success || issues}, true
+	return types.ToolResult{Display: label, LLMResult: res.record(exe+" "+strings.Join(args, " "), ctx.RootDir, ctx.Outputs, nil), Failed: !res.success || issues}, true
 }

@@ -48,6 +48,16 @@ var subagentToolDefs = func() []llm.ToolDef {
 // its final report text. Errors are folded into the returned text so the main
 // model can react to them. report receives short state updates for the TUI.
 func (p *Processor) runSubagent(ctx context.Context, task string, report func(state string)) string {
+	return p.runExplorer(ctx, task, report, false)
+}
+
+func (p *Processor) runExplorer(ctx context.Context, task string, report func(string), localReview bool) string {
+	permitted := func(name string) bool {
+		if localReview && (name == "web_fetch" || name == "web_search" || name == "read_tool_output") {
+			return false
+		}
+		return p.Rule(name) == ""
+	}
 	system := subagentPrompt + "\n\n--- Project State ---\nCWD: " + p.rootDir + "\nFile Tree:\n" + p.ctxMgr.tree()
 	if extras := p.ctxMgr.extraDirList(); len(extras) > 0 {
 		system += "\nAdditional directories (use absolute paths): " + strings.Join(extras, ", ")
@@ -56,6 +66,12 @@ func (p *Processor) runSubagent(ctx context.Context, task string, report func(st
 	toolCtx := p.toolCtx
 	toolCtx.Ctx = ctx
 
+	defs := make([]llm.ToolDef, 0, len(subagentToolDefs))
+	for _, d := range subagentToolDefs {
+		if permitted(d.Name) {
+			defs = append(defs, d)
+		}
+	}
 	toolsRun := 0
 	lastText := ""
 	for iter := 0; iter < subagentMaxIterations; iter++ {
@@ -65,7 +81,7 @@ func (p *Processor) runSubagent(ctx context.Context, task string, report func(st
 		req := llm.Request{
 			System:   system,
 			Messages: messages,
-			Tools:    subagentToolDefs,
+			Tools:    defs,
 		}
 		req.Messages = append([]llm.Message(nil), messages...)
 		limit, _ := p.limits(0)
@@ -88,7 +104,7 @@ func (p *Processor) runSubagent(ctx context.Context, task string, report func(st
 				return "[subagent cancelled]"
 			}
 			result := types.ToolResult{Failed: true, LLMResult: "Tool unavailable under session permissions."}
-			if p.rules[call.Name] == "" {
+			if permitted(call.Name) {
 				result = tools.RunReadOnly(toolCtx, call.Name, call.Arguments)
 			}
 			<-p.readSlots

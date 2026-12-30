@@ -1,8 +1,9 @@
 # Execution, editing, and completion evidence
 
 Shell, test, lint and formatter results include JSON fields for success, exit
-code, timeout, cancellation, command and working directory. Each output stream
-is limited to 24,000 bytes with an explicit truncation flag. The environment
+code, timeout, cancellation, command and working directory. Each preview
+shows up to 24,000 bytes per stream and flags truncation. See [output
+retention and paging](agent-tools.md#fix-and-verify-a-go-bug). The environment
 label identifies the harness host, not the destination of nested Docker or SSH
 commands.
 

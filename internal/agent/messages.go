@@ -19,6 +19,11 @@ import (
 func waitingLabel() string { return "Thinking…" }
 
 var toolLabels = map[string]string{
+	"read_tool_output":        "Reading command output",
+	"check_format":            "Checking Go formatting",
+	"git_history":             "Reading Git history",
+	"dependency_graph":        "Mapping imports",
+	"diagnostics":             "Checking Go diagnostics",
 	"read_file":               "Reading file",
 	"open_file_at":            "Reading file",
 	"edit_file":               "Editing file",

@@ -41,13 +41,14 @@ type Usage struct {
 // Message is one turn in the conversation. Assistant turns may carry ToolCalls;
 // tool turns carry a result addressed to a prior ToolCall via ToolCallID.
 type Message struct {
-	Failed     bool       `json:"failed,omitempty"`
-	Role       Role       `json:"role"`
-	Text       string     `json:"text,omitempty"`
-	ToolCalls  []ToolCall `json:"toolCalls,omitempty"`
-	ToolCallID string     `json:"toolCallId,omitempty"`
-	ToolName   string     `json:"toolName,omitempty"`
-	Usage      Usage      `json:"usage,omitzero"`
+	Image      *InlineImage `json:"-"`
+	Failed     bool         `json:"failed,omitempty"`
+	Role       Role         `json:"role"`
+	Text       string       `json:"text,omitempty"`
+	ToolCalls  []ToolCall   `json:"toolCalls,omitempty"`
+	ToolCallID string       `json:"toolCallId,omitempty"`
+	ToolName   string       `json:"toolName,omitempty"`
+	Usage      Usage        `json:"usage,omitzero"`
 }
 
 // ToolDef describes a tool for the provider (JSON-schema parameters).
@@ -265,4 +266,28 @@ func (b baseProvider) outputLimit(req Request) int {
 		return req.MaxTokens
 	}
 	return b.maxTokens
+}
+
+// InlineImage is transient. Message JSON deliberately excludes its bytes.
+type InlineImage struct{ MIME, Data string }
+
+func SupportsImages(provider, model string) bool {
+	model = strings.ToLower(model)
+	for _, unsupported := range []string{"text-only", "tts", "transcribe", "embedding", "audio", "realtime", "image-generation"} {
+		if strings.Contains(model, unsupported) {
+			return false
+		}
+	}
+	if provider == "openrouter" {
+		provider, model, _ = strings.Cut(model, "/")
+	}
+	switch provider {
+	case "openai":
+		return strings.HasPrefix(model, "gpt-4o") || strings.HasPrefix(model, "gpt-4.1") || strings.HasPrefix(model, "gpt-5")
+	case "google":
+		return strings.HasPrefix(model, "gemini-2") || strings.HasPrefix(model, "gemini-3")
+	case "anthropic":
+		return strings.HasPrefix(model, "claude-3") || strings.HasPrefix(model, "claude-sonnet-4") || strings.HasPrefix(model, "claude-opus-4") || strings.HasPrefix(model, "claude-haiku-4")
+	}
+	return false
 }

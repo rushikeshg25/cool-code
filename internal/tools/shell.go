@@ -16,6 +16,7 @@ import (
 )
 
 type shellResult struct {
+	gap       bool
 	stdout    string
 	stderr    string
 	exitCode  int
@@ -33,7 +34,7 @@ type shellResult struct {
 // commands the user has confirmed. Anything assembled from model- or
 // repository-controlled values must go through execArgv instead.
 func execCommand(parent context.Context, command, dir string, timeout time.Duration) shellResult {
-	return runCommand(parent, dir, timeout, "bash", "-c", command)
+	return execute(parent, dir, timeout, true, "bash", "-c", command)
 }
 
 // execArgv runs a program directly, with no shell in between, so caller
@@ -52,6 +53,10 @@ func runCommand(parent context.Context, dir string, timeout time.Duration, name 
 // runCommandRaw also supports internal NUL-delimited filename enumeration.
 // Raw metadata must be validated before use and never returned to the model.
 func runCommandRaw(parent context.Context, dir string, timeout time.Duration, name string, args ...string) shellResult {
+	return execute(parent, dir, timeout, false, name, args...)
+}
+
+func execute(parent context.Context, dir string, timeout time.Duration, bounded bool, name string, args ...string) shellResult {
 	if timeout <= 0 {
 		timeout = defaultCommandTimeout
 	}
@@ -67,13 +72,28 @@ func runCommandRaw(parent context.Context, dir string, timeout time.Duration, na
 		cmd.Dir, _ = filepath.Abs(dir)
 	}
 	var stdout, stderr bytes.Buffer
-	cmd.Stdout = &stdout
-	cmd.Stderr = &stderr
+	var out, errOut capture
+	if bounded {
+		cmd.Stdout = &out
+		cmd.Stderr = &errOut
+	} else {
+		cmd.Stdout = &stdout
+		cmd.Stderr = &stderr
+	}
+	cmd.WaitDelay = 2 * time.Second
 
 	err := cmd.Run()
 	res := shellResult{
 		stdout: stdout.String(),
 		stderr: stderr.String(),
+	}
+	if bounded {
+		var g1, g2 bool
+		res.stdout, g1 = out.text()
+		res.stderr, g2 = errOut.text()
+		res.gap = g1 || g2
+		res.stdout = security.Redact(res.stdout)
+		res.stderr = security.Redact(res.stderr)
 	}
 	if ctx.Err() == context.DeadlineExceeded {
 		res.exitCode = -1
@@ -157,28 +177,29 @@ func commandTimeout(seconds int) time.Duration {
 // evidence is the model-facing execution record. The host label describes where
 // the command was launched; a command may itself invoke Docker or a remote host.
 func (r shellResult) evidence(command, dir string) string {
-	const limit = 24000
-	out, errOut := r.stdout, r.stderr
-	truncated := len(out) > limit || len(errOut) > limit
-	if len(out) > limit {
-		out = out[:limit]
+	return r.record(command, dir, nil, nil)
+}
+
+func (r shellResult) record(command, dir string, store *OutputStore, report *testReport) string {
+	out, errOut := security.Redact(r.stdout), security.Redact(r.stderr)
+	truncated := r.gap || len(out) > previewLimit || len(errOut) > previewLimit
+	record := map[string]any{
+		"command": security.Redact(command), "cwd": security.Redact(dir),
+		"execution_environment": "harness host", "success": r.success, "exit_code": r.exitCode,
+		"timed_out": r.timedOut, "cancelled": r.cancelled,
+		"output_truncated": truncated, "capture_gap": r.gap,
+		"stdout": preview(out), "stderr": preview(errOut),
 	}
-	if len(errOut) > limit {
-		errOut = errOut[:limit]
+	if r.errMsg != "" {
+		record["error"] = security.Redact(r.errMsg)
 	}
-	raw, _ := json.Marshal(struct {
-		Command     string `json:"command"`
-		CWD         string `json:"cwd"`
-		Environment string `json:"execution_environment"`
-		Success     bool   `json:"success"`
-		ExitCode    int    `json:"exit_code"`
-		TimedOut    bool   `json:"timed_out"`
-		Cancelled   bool   `json:"cancelled"`
-		Truncated   bool   `json:"output_truncated"`
-		Error       string `json:"error,omitempty"`
-		Stdout      string `json:"stdout"`
-		Stderr      string `json:"stderr"`
-	}{security.Redact(command), security.Redact(dir), "harness host", r.success, r.exitCode, r.timedOut, r.cancelled, truncated, security.Redact(r.errMsg), security.Redact(out), security.Redact(errOut)})
+	if truncated && store != nil {
+		record["output_id"] = store.put(out, errOut, r.gap)
+	}
+	if report != nil {
+		record["tests"] = report
+	}
+	raw, _ := json.Marshal(record)
 	return string(raw)
 }
 

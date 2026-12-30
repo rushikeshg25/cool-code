@@ -30,6 +30,8 @@ type Context struct {
 	Browser     *Browser
 	AskQuestion QuestionHandler
 	Processes   *BackgroundProcesses
+	Outputs     *OutputStore
+	Gopls       string // granted to the Agent turn only
 }
 
 // Roots returns every directory tools may operate in: RootDir plus ExtraDirs.

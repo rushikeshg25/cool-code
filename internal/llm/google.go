@@ -11,9 +11,10 @@ type googleProvider struct{ baseProvider }
 func (p *googleProvider) Name() string { return "google" }
 
 type geminiPart struct {
-	Text         string          `json:"text,omitempty"`
-	FunctionCall *geminiFuncCall `json:"functionCall,omitempty"`
-	FunctionResp *geminiFuncResp `json:"functionResponse,omitempty"`
+	InlineData   map[string]string `json:"inlineData,omitempty"`
+	Text         string            `json:"text,omitempty"`
+	FunctionCall *geminiFuncCall   `json:"functionCall,omitempty"`
+	FunctionResp *geminiFuncResp   `json:"functionResponse,omitempty"`
 }
 
 type geminiFuncCall struct {
@@ -37,7 +38,11 @@ func (p *googleProvider) buildBody(req Request) map[string]any {
 	for _, m := range req.Messages {
 		switch m.Role {
 		case RoleUser:
-			contents = append(contents, geminiContent{Role: "user", Parts: []geminiPart{{Text: m.Text}}})
+			parts := []geminiPart{{Text: m.Text}}
+			if im := m.Image; im != nil {
+				parts = append(parts, geminiPart{InlineData: map[string]string{"mimeType": im.MIME, "data": im.Data}})
+			}
+			contents = append(contents, geminiContent{Role: "user", Parts: parts})
 		case RoleAssistant:
 			var parts []geminiPart
 			if m.Text != "" {

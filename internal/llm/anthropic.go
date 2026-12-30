@@ -10,7 +10,8 @@ type anthropicProvider struct{ baseProvider }
 func (p *anthropicProvider) Name() string { return "anthropic" }
 
 type anthropicContentBlock struct {
-	Type string `json:"type"`
+	Source map[string]string `json:"source,omitempty"`
+	Type   string            `json:"type"`
 	// text block
 	Text string `json:"text,omitempty"`
 	// tool_use block
@@ -33,10 +34,11 @@ func (p *anthropicProvider) buildBody(req Request) (map[string]any, map[string]s
 	for _, m := range req.Messages {
 		switch m.Role {
 		case RoleUser:
-			messages = append(messages, anthropicMessage{
-				Role:    "user",
-				Content: []anthropicContentBlock{{Type: "text", Text: m.Text}},
-			})
+			blocks := []anthropicContentBlock{{Type: "text", Text: m.Text}}
+			if im := m.Image; im != nil {
+				blocks = append(blocks, anthropicContentBlock{Type: "image", Source: map[string]string{"type": "base64", "media_type": im.MIME, "data": im.Data}})
+			}
+			messages = append(messages, anthropicMessage{Role: "user", Content: blocks})
 		case RoleAssistant:
 			var blocks []anthropicContentBlock
 			if m.Text != "" {

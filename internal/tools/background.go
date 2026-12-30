@@ -41,6 +41,7 @@ type backgroundArgs struct {
 	Directory string `json:"directory"`
 	ID        string `json:"id"`
 	Timeout   int    `json:"timeout"`
+	Signal    string `json:"signal"`
 	Tail      int    `json:"tail"`
 }
 type processStatus struct {
@@ -51,17 +52,19 @@ type processStatus struct {
 	StartedAt string `json:"startedAt"`
 	ExitCode  *int   `json:"exitCode,omitempty"`
 	Error     string `json:"error,omitempty"`
+	Wait      string `json:"wait,omitempty"`
 	Logs      string `json:"logs,omitempty"`
 }
 
 var backgroundProcessTool = Tool{
 	Name: "background_process", Mutating: true,
-	Description: "Manage long-running commands across turns: start, list, status, logs, stop, or forget completed jobs. Start returns an opaque process ID immediately, not readiness. Read logs and check the app before claiming success. Run foreground commands (no &, nohup, daemonizing or detaching); Coolcode manages the background lifetime. Commands stop on explicit stop, timeout, or Coolcode exit. Only this instance's jobs are accessible. Linux/macOS only. Requires implementation mode; start/stop use normal action approvals.",
+	Description: "Manage long-running commands across turns: start, list, status, logs, stop, or forget completed jobs. Start returns an opaque process ID immediately, not readiness. Use wait for a log signal or exit, with a separate timeout. Run foreground commands (no &, nohup, daemonizing or detaching); Coolcode manages the background lifetime. Commands stop on explicit stop, timeout, or Coolcode exit. Only this instance's jobs are accessible. Linux/macOS only. Requires implementation mode; start/stop use normal action approvals.",
 	Schema: obj(map[string]any{
-		"action":  map[string]any{"type": "string", "enum": []string{"start", "list", "status", "logs", "stop", "forget"}},
+		"action":  map[string]any{"type": "string", "enum": []string{"start", "list", "status", "logs", "wait", "stop", "forget"}},
 		"command": strProp("Exact bash command for start."), "directory": strProp("Working directory for start, relative to project root or absolute within granted roots."),
 		"id":      strProp("Opaque process ID returned by start, required except for start/list."),
 		"timeout": numProp("Lifetime in seconds for start; default 1800, maximum 86400."),
+		"signal":  strProp("For wait, literal ready text in completed log lines. Omit to wait for exit. Wait timeout 1–120 seconds, default 15."),
 		"tail":    numProp("Lines to return for logs, default 100, maximum 500. Only complete lines are shown until exit; the latest 64 KiB are retained."),
 	}, "action"),
 	Execute: func(ctx Context, raw json.RawMessage) types.ToolResult {
@@ -87,6 +90,15 @@ var backgroundProcessTool = Tool{
 				return fail("Invalid command", e.Error())
 			}
 			result, err = ctx.Processes.start(ctx.Context(), a)
+		case "wait":
+			if a.Timeout < 0 || a.Timeout > 120 || len(a.Signal) > 256 || strings.ContainsAny(a.Signal, "\r\n") {
+				return fail("Invalid wait", "Use a single-line signal up to 256 bytes and timeout up to 120 seconds.")
+			}
+			status, e := ctx.Processes.wait(ctx.Context(), a)
+			if e != nil {
+				return fail("Cannot wait", e.Error())
+			}
+			return jsonResult("Background process · "+status.Wait, status, status.Wait != "ready" && (status.Wait != "exited" || a.Signal != "" || status.State != "exited"))
 		case "list":
 			result = ctx.Processes.list()
 		case "status", "logs", "stop", "forget":
@@ -98,7 +110,7 @@ var backgroundProcessTool = Tool{
 			}
 			result, err = ctx.Processes.inspect(a)
 		default:
-			return fail("Invalid action", "Use start, list, status, logs, stop, or forget.")
+			return fail("Invalid action", "Use start, list, status, logs, wait, stop, or forget.")
 		}
 		if err != nil {
 			return fail("Background process failed", security.Redact(err.Error()))
@@ -323,4 +335,59 @@ func (l *processLog) read(tail int) string {
 		text = truncateRunes(text, webMaxChars) + "\n[Output truncated; request fewer tail lines.]"
 	}
 	return text
+}
+
+// A wait timeout applies only to the observer, never to the owned job.
+func (m *BackgroundProcesses) wait(ctx context.Context, a backgroundArgs) (processStatus, error) {
+	m.mu.Lock()
+	job := m.jobs[a.ID]
+	m.mu.Unlock()
+	if job == nil {
+		return processStatus{}, errors.New("unknown process ID")
+	}
+	if a.Timeout == 0 {
+		a.Timeout = 15
+	}
+	timer := time.NewTimer(time.Duration(a.Timeout) * time.Second)
+	defer timer.Stop()
+	tick := time.NewTicker(100 * time.Millisecond)
+	defer tick.Stop()
+	result := func(reason string) processStatus {
+		s := job.status(false, 0)
+		s.Wait = reason
+		s.Command = security.Redact(s.Command)
+		s.Directory = security.Redact(s.Directory)
+		s.Error = security.Redact(s.Error)
+		if reason == "ready" && s.State != "running" {
+			s.Wait = "exited"
+		}
+		return s
+	}
+	for {
+		if ctx.Err() != nil {
+			return result("cancelled"), nil
+		}
+		select {
+		case <-job.done:
+			return result("exited"), nil
+		default:
+		}
+		if a.Signal != "" {
+			job.log.mu.Lock()
+			found := strings.Contains(security.Redact(job.log.complete), a.Signal)
+			job.log.mu.Unlock()
+			if found {
+				return result("ready"), nil
+			}
+		}
+		select {
+		case <-ctx.Done():
+			return result("cancelled"), nil
+		case <-timer.C:
+			return result("timed_out"), nil
+		case <-job.done:
+			return result("exited"), nil
+		case <-tick.C:
+		}
+	}
 }
