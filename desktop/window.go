@@ -329,13 +329,13 @@ func (s *screen) composerFooter(g C) D {
 	// Keep the hit target on the label. The rest of this flex slot is blank.
 	footer = append(footer, flex(func(g C) D { return layout.W.Layout(g, policy) }))
 	if !s.chrome.hideUsage && !compact && s.info.status.MessageCount > 0 {
-		var usage string
-		if g.Constraints.Max.X < g.Dp(560) {
-			usage = s.tokenCount() + " tokens"
-		} else {
-			usage = s.usage()
+		label := s.contextLabel()
+		if v := s.info.status; v.CostKnown && g.Constraints.Max.X >= g.Dp(560) {
+			label += fmt.Sprintf(" · $%.4f", v.SessionCost)
 		}
-		footer = append(footer, gap(8), rigid(s.label(usage, 12, s.muted, false)), gap(6))
+		footer = append(footer, gap(4), rigid(s.hintButton("context-usage", s.usage(), func() {
+			s.toggleTool("Activity")
+		}, func(fg ink) W { return s.label(label, 12, fg, false) })))
 	}
 	return row(footer...)(g)
 }
@@ -352,20 +352,39 @@ func (s *screen) policy() string {
 	}
 	return "Automatic"
 }
-func (s *screen) tokenCount() string {
-	v := s.info.status
-	t := strconv.Itoa(v.TotalTokens)
-	if v.Estimated {
-		t = "≈" + t
+
+func tokenDigits(n int) string {
+	digits := strconv.Itoa(n)
+	for i := len(digits) - 3; i > 0; i -= 3 {
+		digits = digits[:i] + "," + digits[i:]
 	}
-	return t
+	return digits
+}
+
+func (s *screen) contextLabel() string {
+	v := s.info.status
+	if v.MaxTokens <= 0 {
+		count := tokenDigits(v.TotalTokens) + " tokens"
+		if v.Estimated {
+			return "Est. " + count
+		}
+		return count
+	}
+	percent := 100 * float64(v.TotalTokens) / float64(v.MaxTokens)
+	if percent > 0 && percent < 0.1 {
+		return "<0.1% context used"
+	}
+	return strings.TrimSuffix(fmt.Sprintf("%.1f", percent), ".0") + "% context used"
 }
 
 func (s *screen) usage() string {
 	v := s.info.status
-	t := s.tokenCount()
+	t := tokenDigits(v.TotalTokens)
+	if v.Estimated {
+		t = "Estimated " + t
+	}
 	if v.MaxTokens > 0 {
-		t += fmt.Sprintf(" / %d", v.MaxTokens)
+		t += " of " + tokenDigits(v.MaxTokens)
 	}
 	t += " tokens"
 	if v.CostKnown {
