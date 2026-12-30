@@ -94,6 +94,9 @@ func (p *openaiProvider) buildBody(req Request) (map[string]any, map[string]stri
 		"model":    p.model,
 		"messages": messages,
 	}
+	if p.Name() != "openrouter" && (p.serviceTier == "fast" || p.serviceTier == "priority") {
+		body["service_tier"] = p.serviceTier
+	}
 	if len(tools) > 0 {
 		body["tools"] = tools
 	}

@@ -172,6 +172,7 @@ func New(cfg config.LLM) (Provider, error) {
 		apiKey:          key,
 		baseURL:         baseURL,
 		reasoningEffort: cfg.ReasoningEffort,
+		serviceTier:     cfg.ServiceTier,
 		temperature:     cfg.Temperature,
 		maxTokens:       4096,
 	}
@@ -263,6 +264,7 @@ type baseProvider struct {
 	apiKey          string
 	baseURL         string
 	reasoningEffort string
+	serviceTier     string
 	temperature     *float64
 	maxTokens       int
 }
