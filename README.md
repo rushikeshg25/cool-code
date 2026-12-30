@@ -100,8 +100,9 @@ Use **Copy code** to grab just the code, even while the block is growing.
 Tool calls share a compact status line that shimmers while work is running.
 Click it to see each call, then select a call to inspect or copy its output.
 
-Click the model beside **Send** or press **Ctrl+M**. Search for a model,
-choose **Reasoning** for this chat or toggle **Fast mode** when available.
+Click the model beside **Send** or press **Ctrl+M**. Search by display name
+or exact model ID. Company logos help you spot familiar models. Choose
+**Reasoning** for this chat or toggle **Fast mode** when available.
 Fast mode can cost more and turns off when you change models.
 Use **Settings → Providers** for credentials and **Settings → Chat → Default
 reasoning** to set the starting level for new chats.

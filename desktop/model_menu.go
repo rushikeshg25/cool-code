@@ -29,7 +29,7 @@ func defaultLabel(level string) string {
 	case "":
 		return "Configured"
 	case "default":
-		return "Provider default"
+		return "Provider Default"
 	}
 	return effortLabel(level)
 }
@@ -39,9 +39,9 @@ func effortLabel(level string) string {
 	case "", "default":
 		return "Default"
 	case "xhigh":
-		return "Extra high"
+		return "Extra High"
 	}
-	return strings.ToUpper(level[:1]) + level[1:]
+	return upperFirst(level)
 }
 
 type modelMenu struct {
@@ -136,12 +136,24 @@ func (s *screen) modelOptions() []string {
 	}
 	query := strings.TrimSpace(m.search.Text())
 	q := strings.ToLower(query)
+	// The visible label replaces hyphens with spaces. Normalize the
+	// query once instead of formatting every model on every frame.
+	qID := strings.ReplaceAll(q, " ", "-")
+	claudeID := strings.ReplaceAll(qID, ".", "-")
+	matches := func(id, name string) bool {
+		if q == "" {
+			return true
+		}
+		id = strings.ToLower(id)
+		return strings.Contains(id, qID) || strings.Contains(strings.ToLower(name), q) ||
+			(claudeID != qID && strings.Contains(id, "claude-") && strings.Contains(id, claudeID))
+	}
 	var ids []string
-	if m.current != "" && strings.Contains(strings.ToLower(m.current), q) {
+	if m.current != "" && matches(m.current, "") {
 		ids = append(ids, m.current)
 	}
 	for _, model := range m.models {
-		if model.ID != m.current && (q == "" || strings.Contains(strings.ToLower(model.ID+" "+model.Name), q)) {
+		if model.ID != m.current && matches(model.ID, model.Name) {
 			ids = append(ids, model.ID)
 		}
 	}
@@ -237,15 +249,34 @@ func (s *screen) modelBackdrop(g C) {
 }
 
 func (s *screen) modelPicker(bg, fg ink) W {
+	return func(g C) D {
+		// At high zoom, keep both labels legible in the same toolbar height.
+		if s.connected && supportsEffort(s.provider) && g.Constraints.Max.X < g.Dp(196) {
+			effort := s.label(effortLabel(s.effort), 11, fg, false)
+			if s.fast {
+				effort = row(rigid(s.icon(icons.ImageFlashOn, s.accentText, 12)), gap(3), flex(effort))
+			}
+			labels := col(rigid(s.label(modelLabel(s.model), 12, fg, true)), rigid(effort))
+			return surface(bg, ink{}, 6, pad(3, 1, row(
+				rigid(s.icon(modelLogo(s.model), fg, 16)), gap(5), flex(labels), gap(3),
+				rigid(s.icon(icons.NavigationExpandMore, fg, 14)),
+			)))(g)
+		}
+		return s.inlineModelPicker(bg, fg)(g)
+	}
+}
+
+func (s *screen) inlineModelPicker(bg, fg ink) W {
 	name := "Connect provider"
 	var parts []layout.FlexChild
 	if s.connected {
-		name = s.model
+		name = modelLabel(s.model)
 		if s.fast {
 			parts = append(parts, rigid(s.label("Fast", 12, s.accentText, true)), gap(6))
 		}
+		parts = append(parts, rigid(s.icon(modelLogo(s.model), fg, 16)), gap(6))
 	}
-	// Ellipsize only the ID. Keep the effort and menu arrow beside it
+	// Ellipsize only the name. Keep the effort and menu arrow beside it
 	// without expanding the hit target over unused composer space.
 	parts = append(parts, flex(func(g C) D {
 		g.Constraints.Min.X = 0
@@ -306,11 +337,12 @@ func (s *screen) modelPopup(g C) D {
 	list := s.list(&m.list, len(options), func(g C, i int) D {
 		value := options[i]
 		label, selected := value, value == m.current
-		if !m.reasoning && !selected && value == strings.TrimSpace(m.search.Text()) && !slices.ContainsFunc(m.models, func(model llm.ModelInfo) bool { return model.ID == value }) {
-			label = "Use ID  ·  " + value
-		}
 		if m.reasoning {
 			label, selected = effortLabel(value), effortLabel(value) == effortLabel(s.effort)
+		} else if !selected && value == strings.TrimSpace(m.search.Text()) && !slices.ContainsFunc(m.models, func(model llm.ModelInfo) bool { return model.ID == value }) {
+			label = "Use ID  ·  " + value
+		} else {
+			label = modelLabel(value)
 		}
 		return wide(s.click("chat-option-"+strconv.Itoa(i), s.idle(func() { s.chooseModelOption(value) }), func(bg, fg ink) W {
 			mark := layout.Spacer{Width: 16, Height: 16}.Layout
@@ -322,7 +354,12 @@ func (s *screen) modelPopup(g C) D {
 			if selected {
 				text.Font.Weight = font.SemiBold
 			}
-			return surface(bg, ink{}, 6, pad(10, inset, row(flex(text.Layout), gap(6), rigid(mark))))
+			var parts []layout.FlexChild
+			if !m.reasoning {
+				parts = append(parts, rigid(s.icon(modelLogo(value), s.fg, 16)), gap(9))
+			}
+			parts = append(parts, flex(text.Layout), gap(6), rigid(mark))
+			return surface(bg, ink{}, 6, pad(10, inset, row(parts...)))
 		}, i == m.index))(g)
 	})
 	rows = append(rows, gap(6), flex(func(g C) D {

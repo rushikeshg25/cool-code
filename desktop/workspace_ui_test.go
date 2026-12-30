@@ -100,7 +100,7 @@ func TestCompactChatKeepsProjectAndReasoning(t *testing.T) {
 	// lets a long ID push it past the truncation point.
 	var effort image.Rectangle
 	for _, node := range router.AppendSemantics(nil) {
-		if node.Desc.Label == "Extra high" {
+		if node.Desc.Label == "Extra High" {
 			effort = node.Desc.Bounds
 		}
 	}

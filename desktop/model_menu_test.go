@@ -1,16 +1,114 @@
 package main
 
 import (
+	"bytes"
 	"fmt"
 	"image"
 	"net/http"
 	"net/http/httptest"
 	"testing"
 
+	"gioui.org/io/input"
 	"gioui.org/io/key"
 	"github.com/rushikeshg25/cool-code/internal/config"
 	"github.com/rushikeshg25/cool-code/internal/llm"
+	"golang.org/x/exp/shiny/iconvg"
+	"golang.org/x/exp/shiny/materialdesign/icons"
 )
+
+func TestModelPresentation(t *testing.T) {
+	for _, tc := range []struct{ id, label, brand string }{
+		{"gpt-4o-mini", "GPT-4o Mini", "openai"},
+		{"o3-mini", "O3 Mini", "openai"},
+		{"anthropic/claude-sonnet-4-5", "Anthropic/Claude Sonnet 4.5", "anthropic"},
+		{"claude-3-5-haiku-20241022", "Claude 3.5 Haiku 20241022", "anthropic"},
+		{"google/gemini-2.5-pro", "Google/Gemini 2.5 Pro", "google"},
+		{"qwen3-coder", "Qwen3 Coder", "alibaba"},
+		{"deepseek-chat", "DeepSeek Chat", "deepseek"},
+		{"x-ai/grok-4", "X-ai/Grok 4", "xai"},
+		{"équipe-V2", "Équipe-V2", ""},
+		{"private/gpt-5", "Private/GPT-5", ""},
+	} {
+		if label := modelLabel(tc.id); label != tc.label {
+			t.Errorf("%q displays as %q, want %q", tc.id, label, tc.label)
+		}
+		want := icons.HardwareMemory
+		if tc.brand != "" {
+			want = modelLogos[tc.brand]
+		}
+		if len(want) == 0 || !bytes.Equal(modelLogo(tc.id), want) {
+			t.Errorf("wrong logo for %q", tc.id)
+		}
+	}
+	for name, data := range modelLogos {
+		if err := iconvg.Decode(nil, data, nil); err != nil {
+			t.Errorf("invalid %s logo: %v", name, err)
+		}
+	}
+	for i, label := range []string{"Configured", "Provider Default", "Minimal", "Low", "Medium", "High", "Extra High"} {
+		if got := defaultLabel(effortLevels[i]); got != label {
+			t.Errorf("reasoning label %q, want %q", got, label)
+		}
+	}
+}
+
+func TestModelPickerKeepsBothLabelsAtMaximumZoom(t *testing.T) {
+	var router input.Router
+	size := image.Pt(600, 520)
+	s, press := keyboardRouter(t, size, 2, &router)
+	s.zoom = 100
+	s.info = info{connected: true, provider: fixtureProvider, model: "gpt-6-astra", effort: "xhigh", fast: true}
+	press(key.NameF10, 0)
+	for _, label := range []string{"GPT-6 Astra", "Extra High"} {
+		var bounds image.Rectangle
+		for _, node := range router.AppendSemantics(nil) {
+			if node.Desc.Label == label {
+				bounds = node.Desc.Bounds.Intersect(image.Rectangle{Max: size})
+			}
+		}
+		if bounds.Dx() < 100 || bounds.Dy() < 18 {
+			t.Errorf("insufficient space for %q at 200%%: %v", label, bounds)
+		}
+	}
+}
+
+func TestChatModelLabelsKeepExactSelection(t *testing.T) {
+	var router input.Router
+	s, press := keyboardRouter(t, image.Pt(1300, 810), 2, &router)
+	s.info = info{connected: true, provider: fixtureProvider, model: "gpt-6-astra", effort: "xhigh",
+		models: []llm.ModelInfo{{ID: "gpt-6-astra"}, {ID: "gpt-5-mini"}, {ID: "claude-sonnet-4-5"}}}
+	s.editor.SetText("my draft")
+	visible := func(label string) bool {
+		for _, node := range router.AppendSemantics(nil) {
+			if node.Desc.Label == label {
+				return true
+			}
+		}
+		return false
+	}
+	press(key.NameF10, 0)
+	if !visible("GPT-6 Astra") || !visible("Extra High") {
+		t.Fatal("missing composer model or reasoning label")
+	}
+	press("M", key.ModShortcut)
+	if !visible("GPT-5 Mini") {
+		t.Fatal("picker did not format the other model")
+	}
+	s.modelMenu.search.SetText("Claude Sonnet 4.5")
+	if ids := s.modelOptions(); len(ids) != 1 || ids[0] != "claude-sonnet-4-5" {
+		t.Fatalf("search by version returned %v", ids)
+	}
+	for _, query := range []string{"gpt-5-mini", "GPT-5 Mini"} {
+		s.modelMenu.search.SetText(query)
+		if ids := s.modelOptions(); len(ids) != 1 || ids[0] != "gpt-5-mini" {
+			t.Fatalf("search %q returned %v", query, ids)
+		}
+	}
+	press(key.NameReturn, 0)
+	if s.current.action != "model" || s.current.value != "gpt-5-mini" || s.editor.Text() != "my draft" {
+		t.Fatal("selecting a formatted label changed the model ID or draft")
+	}
+}
 
 func TestChatDefaultOnlyAffectsNewThreads(t *testing.T) {
 	w, b := testWorkspace(t)
