@@ -282,26 +282,15 @@ func (s *screen) header(g C) D {
 	if s.zoom != 0 {
 		tools = append(tools, rigid(s.button("zoom", fmt.Sprintf("%d%%", 100+s.zoom), nil, false, func() { s.zoom = 0 })))
 	}
-	// All tools stay available from the right pane on compact layouts.
+	// Keep secondary actions in Project tools and the thread menu.
 	if showTools {
 		tools = append(tools, s.agentTabs("agent", g.Constraints.Max.X >= g.Dp(810))...)
 		if available >= g.Dp(540) {
 			tools = append(tools, rigid(s.toolButton("browser", "Browser", icons.ActionLanguage, func() { s.toggleTool("Browser") })))
 			if !s.chrome.startActions {
-				tools = append(tools,
-					rigid(s.toolButton("terminal", "Terminal", nil, func() { s.toggleTool("Terminal") })),
-					rigid(s.toolButton("files", "Files", icons.ActionDescription, s.action("glob", ""))),
-					rigid(s.toolButton("git", "Changes", icons.CommunicationCallSplit, s.action("git_diff", ""))))
+				tools = append(tools, rigid(s.toolButton("terminal", "Terminal", nil, func() { s.toggleTool("Terminal") })))
 			}
 		}
-		if available >= g.Dp(380) {
-			tools = append(tools, rigid(s.toolButton("activity", "Activity", icons.AVPlaylistAddCheck, func() { s.show("Activity") })))
-		}
-	}
-	if len(s.messages) > 0 {
-		tools = append(tools, rigid(s.toolButton("fork", "Fork thread", icons.EditorMergeType, s.action("fork", ""))))
-	}
-	if showTools {
 		tools = append(tools, rigid(s.toolButton("open-dock", "Open right pane", nil, func() { s.toggleTool(launcher) })))
 	}
 	return pad(12, 6, func(g C) D { return (layout.Flex{Alignment: layout.Middle, Gap: g.Dp(4)}).Layout(g, tools...) })(g)

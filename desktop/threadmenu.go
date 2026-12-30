@@ -90,6 +90,10 @@ func (s *screen) threadActions(t thread) []threadAction {
 		{pin, mark, func() { p := t.prefs; p.Pinned = !p.Pinned; s.changeThread(t, p) }},
 		{"Rename", icons.EditorModeEdit, s.renameThread},
 	}
+	// Fork copies the loaded conversation, so only offer it on its own row.
+	if t.id == s.active.id && len(s.messages) > 0 {
+		actions = append(actions, threadAction{"Fork thread", icons.EditorMergeType, s.action("fork", "")})
+	}
 	if t.parent != "" {
 		for _, parent := range s.chats {
 			if parent.id == t.parent {
