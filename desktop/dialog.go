@@ -32,7 +32,14 @@ func (s *screen) dialogOpen() bool {
 func (s *screen) dialog(g C) D {
 	size := image.Pt(g.Dp(590), g.Dp(430))
 	margin := g.Dp(32)
-	content := s.searchDialog
+	var projects []string
+	if s.panel == "Open project" {
+		// Size to the unfiltered list so the search field stays still as
+		// the query changes. Keep space for a pasted path or an error.
+		projects = s.libraryPaths()
+		size.Y = min(size.Y, g.Dp(152)+max(1, len(projects))*g.Dp(54))
+	}
+	content := func(g C) D { return s.searchDialog(g, projects) }
 	if s.panel == "Run command" {
 		size.Y = g.Dp(300)
 		content = s.panelView
@@ -90,8 +97,11 @@ func (s *screen) searchInput(ed *widget.Editor, hint string) W {
 }
 
 func (s *screen) projectResults() []string {
+	return s.filterProjects(s.libraryPaths())
+}
+
+func (s *screen) filterProjects(paths []string) []string {
 	q := strings.ToLower(strings.TrimSpace(s.path.Text()))
-	paths := s.libraryPaths()
 	if q == "" {
 		return paths
 	}
@@ -150,7 +160,7 @@ func (s *screen) updateProjects(g C) {
 
 func (s *screen) projectRow(i int, path string) W {
 	name := s.library.label(path)
-	detail := "Local  ·  " + clean(path)
+	detail := clean(path)
 	if path == s.root {
 		detail = "Current  ·  " + detail
 	}
@@ -163,27 +173,34 @@ func (s *screen) projectRow(i int, path string) W {
 	}, i == s.pageIndex))
 }
 
-func (s *screen) searchDialog(g C) D {
+func (s *screen) searchDialog(g C, projects []string) D {
 	input, title := s.searchInput(&s.pageSearch, "Search commands…"), "Commands"
 	var list W
+	var count int
+	action := "Select"
 	if s.panel == "Open project" {
-		input, title = s.searchInput(&s.path, "Search projects or enter a folder path…"), "Projects"
-		paths := s.projectResults()
+		input, title = s.searchInput(&s.path, "Search or paste a path…"), "Projects"
+		paths := s.filterProjects(projects)
+		count = len(paths)
 		list = s.list(&s.panelList, len(paths), func(g C, i int) D { return s.projectRow(i, paths[i])(g) })
 		if len(paths) == 0 {
 			if strings.TrimSpace(s.path.Text()) == "" {
+				action = ""
 				list = layoutTop(pad(9, 5, s.caption("Enter the full path to a project folder you trust.", s.muted)))
 			} else {
-				list = layoutTop(s.option("open-folder", "Open project", clean(s.path.Text()), icons.FileFolderOpen, true, s.idle(s.openProject)))
+				action = "Open"
+				list = layoutTop(s.option("open-folder", "Open folder", "", icons.FileFolderOpen, false, s.idle(s.openProject)))
 			}
 		}
 	} else {
 		matches := s.commands()
+		count = len(matches)
 		list = s.list(&s.panelList, len(matches), func(g C, i int) D {
 			item := matches[i]
 			return s.option("pick"+item.command, item.command, item.detail, nil, i == s.pageIndex, s.idle(func() { s.stageCommand(item.command) }))(g)
 		})
 		if len(matches) == 0 {
+			action = ""
 			list = layoutTop(s.section("No matching commands"))
 		}
 	}
@@ -196,9 +213,15 @@ func (s *screen) searchDialog(g C) D {
 		paste := s.toolButton("paste-project", "Paste folder path", icons.ContentContentPaste, func() { s.requestProjectPaste(g) })
 		bar = append(bar, gap(6), rigid(paste))
 	}
-	keys := []layout.FlexChild{rigid(s.keycap("↑")), gap(3), rigid(s.keycap("↓")), gap(5), rigid(s.label("Navigate", 13, s.muted, false)), gap(14), rigid(s.keycap("Enter")), gap(5), rigid(s.label("Select", 13, s.muted, false))}
-	if g.Constraints.Max.X >= g.Dp(350) {
-		keys = append(keys, gap(14), rigid(s.keycap("Esc")), gap(5), rigid(s.label("Back", 13, s.muted, false)))
+	var keys []layout.FlexChild
+	if count > 1 {
+		keys = append(keys, rigid(s.keycap("↑")), gap(3), rigid(s.keycap("↓")), gap(5), rigid(s.label("Navigate", 13, s.muted, false)), gap(14))
+	}
+	if action != "" {
+		keys = append(keys, rigid(s.keycap("Enter")), gap(5), rigid(s.label(action, 13, s.muted, false)), gap(14))
+	}
+	if count <= 1 || g.Constraints.Max.X >= g.Dp(350) {
+		keys = append(keys, rigid(s.keycap("Esc")), gap(5), rigid(s.label("Back", 13, s.muted, false)))
 	}
 	parts := []layout.FlexChild{rigid(pad(10, 10, row(bar...))), rigid(pad(8, 1, s.section(title))), flex(pad(8, 0, list))}
 	if s.pageError != "" {

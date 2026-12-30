@@ -119,7 +119,9 @@ Change them in **Settings → Chat**.
 **To check the work**, press **Ctrl+Alt+B** to open the [right pane](docs/desktop.md#browser-and-terminal-pane).
 Review the diff, open a terminal, inspect a [subagent report](docs/desktop.md#subagents)
 or test a page in the [integrated browser](docs/desktop.md#integrated-browser).
-Choose **Fork** beside a completed reply to [start a new chat from that point](docs/desktop.md#switching-threads-and-stopping-turns).
+Hover over a message icon to see its action. Choose **Fork from here** beside
+a completed reply to [start a new chat from that point](docs/desktop.md#switching-threads-and-stopping-turns).
+When reading older replies, use the down arrow beside Commands to return to the latest one.
 
 ## Working with the agent
 

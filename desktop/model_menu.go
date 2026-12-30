@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 
+	"gioui.org/font"
 	gioevent "gioui.org/io/event"
 	"gioui.org/io/key"
 	"gioui.org/io/pointer"
@@ -13,6 +14,7 @@ import (
 	"gioui.org/op"
 	"gioui.org/op/clip"
 	"gioui.org/widget"
+	"gioui.org/widget/material"
 	"github.com/rushikeshg25/cool-code/internal/llm"
 	"golang.org/x/exp/shiny/materialdesign/icons"
 )
@@ -226,18 +228,30 @@ func (s *screen) modelBackdrop(g C) {
 	}
 }
 
-func (s *screen) modelButton(g C) D {
-	label := "Connect provider"
+func (s *screen) modelPicker(bg, fg ink) W {
+	name := "Connect provider"
+	var parts []layout.FlexChild
 	if s.connected {
-		label = s.model
-		if supportsEffort(s.provider) {
-			label += "  ·  " + effortLabel(s.effort)
-		}
+		name = s.model
 		if s.fast {
-			label = "Fast  ·  " + label
+			parts = append(parts, rigid(s.label("Fast", 12, s.accentText, true)), gap(6))
 		}
 	}
-	d := s.picker("model", label, s.idle(func() { s.openModelMenu(false) }))(g)
+	// Ellipsize only the ID. Keep the effort and menu arrow beside it
+	// without expanding the hit target over unused composer space.
+	parts = append(parts, flex(func(g C) D {
+		g.Constraints.Min.X = 0
+		return s.label(name, 13, fg, false)(g)
+	}))
+	if s.connected && supportsEffort(s.provider) {
+		parts = append(parts, gap(6), rigid(s.label("·", 13, fg, false)), gap(6), rigid(s.label(effortLabel(s.effort), 13, fg, false)))
+	}
+	parts = append(parts, gap(5), rigid(s.icon(icons.NavigationExpandMore, fg, 14)))
+	return surface(bg, ink{}, 6, pad(8, 7, row(parts...)))
+}
+
+func (s *screen) modelButton(g C) D {
+	d := s.click("model", s.idle(func() { s.openModelMenu(false) }), s.modelPicker, false)(g)
 	if m := s.modelMenu; m != nil && !m.centered {
 		rec := op.Record(g.Ops)
 		g.Constraints = layout.Constraints{Max: image.Pt(min(g.Dp(364), g.Constraints.Max.X+g.Dp(55)), m.viewport.Y/2)}
@@ -280,12 +294,23 @@ func (s *screen) modelPopup(g C) D {
 			if selected {
 				mark = s.icon(icons.ActionDone, s.accentText, 16)
 			}
-			return surface(bg, ink{}, 6, pad(10, 8, row(flex(s.label(label, 14, s.fg, selected)), gap(6), rigid(mark))))
+			text := material.Label(s.theme, 14, label)
+			text.Color, text.MaxLines = s.fg, 2
+			if selected {
+				text.Font.Weight = font.SemiBold
+			}
+			return surface(bg, ink{}, 6, pad(10, 8, row(flex(text.Layout), gap(6), rigid(mark))))
 		}, i == m.index))(g)
 	})
-	rows = append(rows, gap(6), flex(list))
+	rows = append(rows, gap(6), flex(func(g C) D {
+		g.Constraints.Min.Y = 0
+		g.Constraints.Max.Y = min(g.Constraints.Max.Y, g.Dp(216))
+		return list(g)
+	}))
 	if s.pageError != "" {
-		rows = append(rows, gap(4), rigid(pad(8, 0, s.label(s.pageError, 12, s.warn, false))))
+		problem := material.Label(s.theme, 12, s.pageError)
+		problem.Color, problem.MaxLines = s.warn, 2
+		rows = append(rows, gap(4), rigid(pad(8, 0, problem.Layout)))
 	}
 	if !m.reasoning && m.current != "" {
 		if supportsEffort(m.provider) {
@@ -297,22 +322,15 @@ func (s *screen) modelPopup(g C) D {
 			rows = append(rows, rigid(s.toggleRow("chat-fast", "Fast mode · may cost more", "", s.fast, s.idle(func() { s.selectChatOption("fast", "") }))))
 		}
 	}
-	height := min(g.Constraints.Max.Y, g.Dp(102)+min(6, max(1, len(options)))*g.Dp(36))
-	if m.current != "" && supportsEffort(m.provider) {
-		height = min(g.Constraints.Max.Y, height+g.Dp(40))
-	}
-	if s.pageError != "" {
-		height = min(g.Constraints.Max.Y, height+g.Dp(24))
-	}
-	if m.reasoning {
-		height = min(g.Constraints.Max.Y, g.Dp(268))
-	}
-	if m.current != "" && s.canFast && !m.reasoning {
-		height = min(g.Constraints.Max.Y, height+g.Dp(42))
-	}
-	g.Constraints = layout.Exact(image.Pt(min(g.Constraints.Max.X, g.Dp(364)), height))
-	area := clip.Rect{Max: g.Constraints.Max}.Push(g.Ops)
+	// Wrap long model IDs and errors, then limit the popup's hit area to
+	// the measured content so clicks just outside it still dismiss it.
+	g.Constraints.Min.Y = 0
+	rec := op.Record(g.Ops)
+	d := width(364, surface(s.rail, s.border, 12, pad(8, 8, col(rows...))))(g)
+	draw := rec.Stop()
+	area := clip.Rect{Max: d.Size}.Push(g.Ops)
 	defer area.Pop()
 	gioevent.Op(g.Ops, &m.list)
-	return surface(s.rail, s.border, 12, pad(8, 8, col(rows...)))(g)
+	draw.Add(g.Ops)
+	return d
 }

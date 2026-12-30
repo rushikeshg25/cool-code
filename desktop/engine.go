@@ -450,10 +450,13 @@ func (w *workspace) run(ctx context.Context, r request, b *bridge) error {
 		defer cancel()
 		models, err := llm.ListModels(ctx, cfg)
 		if err != nil {
-			return fmt.Errorf("list %s models: %w", providerLabel(r.provider), err)
+			if errors.Is(err, context.DeadlineExceeded) {
+				return errors.New("Model search timed out. Retry or enter an ID.")
+			}
+			return fmt.Errorf("Retry or enter a model ID (%w)", err)
 		}
 		if len(models) == 0 {
-			return errors.New("no compatible models returned. Enter a model ID manually")
+			return errors.New("No compatible models found. Enter a model ID.")
 		}
 		slices.SortFunc(models, func(a, b llm.ModelInfo) int { return strings.Compare(a.ID, b.ID) })
 		if r.provider == llm.ResolveProvider(p.LLMConfig()) {
