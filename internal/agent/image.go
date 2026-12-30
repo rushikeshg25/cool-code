@@ -11,6 +11,16 @@ import (
 )
 
 func (p *Processor) ProcessImage(ctx context.Context, path, query string, r Reporter) (string, error) {
+	return p.processImage(ctx, path, query, r, tools.SelectedImage)
+}
+
+// ProcessAttachment applies desktop size preferences after permission checks.
+func (p *Processor) ProcessAttachment(ctx context.Context, path, query string, r Reporter, resize bool) (string, error) {
+	return p.processImage(ctx, path, query, r, func(tc tools.Context, name string) ([]byte, string, error) {
+		return tools.SelectedAttachment(tc, name, resize)
+	})
+}
+func (p *Processor) processImage(ctx context.Context, path, query string, r Reporter, load func(tools.Context, string) ([]byte, string, error)) (string, error) {
 	if p.provider == nil || !llm.SupportsImages(p.provider.Name(), p.provider.Model()) {
 		return "", errors.New("image support unknown for this model. Nothing sent. Choose a supported model or describe the screenshot in text")
 	}
@@ -22,7 +32,7 @@ func (p *Processor) ProcessImage(ctx context.Context, path, query string, r Repo
 	}
 	tc := p.toolCtx
 	tc.Ctx = ctx
-	data, mime, err := tools.SelectedImage(tc, path)
+	data, mime, err := load(tc, path)
 	if err != nil {
 		return "", err
 	}

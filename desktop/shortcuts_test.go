@@ -165,6 +165,7 @@ func TestShortcutsDuringTurn(t *testing.T) {
 		t.Fatal("did not send from composer")
 	}
 	s.editor.SetText("two")
+	s.chatOptions.Steer = true // Ctrl+Enter temporarily queues instead.
 	press("N", key.ModShortcut)
 	press("E", key.ModShortcut|key.ModShift)
 	press(key.NameEnter, key.ModShortcut)

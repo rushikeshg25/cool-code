@@ -239,6 +239,8 @@ func (w *workspace) info() info {
 }
 
 type request struct {
+	mailbox                      *turnMailbox
+	originalSize                 bool
 	action, value, provider, key string
 	resumeDraft                  bool
 	organize                     *threadChange
@@ -451,7 +453,9 @@ func (w *workspace) run(ctx context.Context, r request, b *bridge) error {
 			return p.SetupError()
 		}
 		b.emit(event{kind: "You", text: clean(r.value), fork: p.PromptPoint(r.value)})
+		release := r.mailbox.bind(p)
 		_, err = p.ProcessQuery(ctx, r.value, b)
+		release()
 		persist = true
 	case "review":
 		var reply string
@@ -465,7 +469,7 @@ func (w *workspace) run(ctx context.Context, r request, b *bridge) error {
 			return errors.New("use /image path.png question")
 		}
 		b.user("[Image] " + q)
-		_, err = p.ProcessImage(ctx, w.path(path), q, b)
+		_, err = p.ProcessAttachment(ctx, w.path(path), q, b, !r.originalSize)
 		persist = true
 	case "btw":
 		var answer string
