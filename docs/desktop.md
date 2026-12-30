@@ -29,7 +29,7 @@ From a terminal, omit the path to use the current directory. When you launch fro
 
 ## First conversation
 
-1. Open **Settings → Provider and model** or press **Ctrl+M**. Select a provider and enter a model ID. **Find models** queries only that provider using existing credentials. Filter the results and press Enter to fill in the ID. Choose **Apply model** to use it.
+1. Click the model beside **Send** or press **Ctrl+M**. If you need a connection, choose a provider and use existing credentials or save a key. The model menu opens in chat. Search by name or enter an exact ID, then press Enter or click a result. Your draft stays in place.
 2. Ask a question, request a plan, or describe a change and its tests. For a proposal, say “Plan the change and stop before editing.” You can approve the work in the next message. This instruction leaves tool permissions in effect.
 3. Select the shield below the composer to open **Permissions**. Its label shows the current command and edit defaults. For individual edit previews, open **Settings → Permissions**, enter `edit_file` and choose **Ask first**. A test approval can be limited to one invocation or the exact command, project root and timeout in this chat. The same command can execute different code after a file changes.
 4. Choose **Changes** to inspect the working tree, staged diff or Git status. **Review** sends the selected diff to the configured model for a read-only review. **Files** previews allowed files. **Activity** shows tool results, tasks and token usage.
@@ -38,13 +38,20 @@ The desktop reads the CLI’s `~/.coolcode/settings-dev.json`, `~/.coolcode/cred
 
 This build also exposes **CLI proxy** in Settings. Start your proxy, choose that provider and use a model it serves. The [dev connection instructions](../README.md#cli-proxy) cover credentials and endpoint overrides. The desktop shares the dev CLI’s settings and credentials.
 
+### Model and reasoning
+
+- Press **Ctrl+M** or use `/model` between turns. The menu requests models from the selected provider only. Use the refresh icon to fetch the list again. If discovery fails, enter the full ID and choose **Use ID**.
+- Choose **Reasoning** in that menu or press **Ctrl+Shift+E**. Use ↑ and ↓, then Enter. **Default** lets the provider decide. You can also enter `/effort high` or `/effort default`. Providers that manage reasoning themselves have no effort selector.
+- **Settings → Chat → Default reasoning** applies to new chats on this device. **Configured** follows project and CLI settings. **Provider default** omits the effort even when the project specifies one. Changing this setting leaves the current chat alone.
+- **Fast mode** is off unless you enable it. It requests a faster service tier and [may cost more](https://developers.openai.com/api/docs/guides/fast-mode). The switch appears for recognized OpenAI models and for compatible endpoints that advertise `fast` or `priority` for the selected model. Changing the model or provider clears it. Check the label beside Send when returning to an older thread, since this switch lasts only while the connection stays loaded.
+
 ## Settings and navigation
 
 A new thread starts with the current folder beside the Cool-Code terminal mark. Click the folder name to switch projects. On wider windows, **Files**, **Terminal** and **Changes** sit above the composer. During a conversation, use the toolbar or the right pane to open these tools. The sidebar groups the current folder’s threads under one project switcher. It shows draft and activity labels when relevant.
 
-Open **Settings** with **Ctrl+,** or the gear at the bottom of the sidebar. In **General**, use **Chat** to adjust the provider, model, reasoning effort and permissions. **Appearance** includes theme selection, a light or dark shortcut and zoom. **Desktop** lets you hide token usage for this window and browse shortcuts. On larger screens, filter the navigation list and press Enter to open the first result. Use the Settings breadcrumb to return to General, Escape to go back, or × to close. Escape from a model list returns to the form. Escape from a file preview returns to Files with the previous filter.
+Open **Settings** with **Ctrl+,** or the gear at the bottom of the sidebar. In **General**, open **Chat preferences**, **Providers** or **Permissions**. **Appearance** includes theme selection, a light or dark shortcut and zoom. **Desktop** lets you hide token usage for this window and browse shortcuts. On larger screens, filter the navigation list and press Enter to open the first result. Use the Settings breadcrumb to return to General, Escape to go back, or × to close. Escape dismisses the model menu. Escape from a file preview returns to Files with the previous filter.
 
-- **Provider and model** keeps the form open if setup fails. Leave the API key blank to reuse existing credentials. **Save key and apply** replaces the stored key for that provider across threads. For an active custom connection, manage credentials through its environment. Switching providers or leaving the form discards an unsaved key.
+- **Providers** keeps connection errors in the form. Leave the API key blank to reuse existing credentials. **Save key** replaces the stored key for that provider. When connecting a different provider, **Save key and continue** saves the credential before opening the model menu. The chat switches providers only when you choose a model. For a custom endpoint, manage credentials through the environment. Switching providers or leaving the form discards an unsaved key.
 - **Ctrl+Shift+A** opens Permissions. Older restricted chats migrate to individual denials for tools that could change state. You can reset each rule separately.
 - **Permissions** shows the current defaults. Choose **Show rules and test approvals** to inspect overrides. Enter a tool name and choose **Ask first**, **Deny** or **Reset**. Changing a rule clears test approvals and automatic checks. **Clear test approvals** removes only the remembered test grants.
 - Open **Commands** from the sidebar or the grid icon in the composer. Search by name or description. Use the arrow keys and Enter to choose. With an unsent message, commands that need the composer open a separate **Run command** form. You can supply arguments or go back without losing the draft.
@@ -160,7 +167,8 @@ Press **F1** or **Ctrl+/** to see your current bindings. The table lists the def
 | Run a configured project action | Ctrl+Alt+1 through Ctrl+Alt+9 |
 | Open Settings | Ctrl+, or `/settings` |
 | Start or finish dictation | Ctrl+Shift+Space or the microphone beside Send |
-| Provider and model | Ctrl+M, Ctrl+Shift+M, `/model` or `/connect` |
+| Model and reasoning menu | Ctrl+M or `/model` |
+| Provider credentials | Ctrl+Shift+M or `/connect` |
 | Choose reasoning effort | Ctrl+Shift+E, then ↑ / ↓ and Enter, or `/effort high` |
 | Open files or working changes | Ctrl+P or Ctrl+Shift+G |
 | Inspect files and changes | `/files **/*.go`, `/file main.go`, `/diff staged`, `/review working` |

@@ -40,7 +40,7 @@ This is the **dev branch**. It includes [CLI proxy support](#cli-proxy) and
 use separate provider settings.
 
 **Desktop** · [Build the dev desktop](#desktop), open a trusted folder and
-press **Ctrl+M** (**Cmd+M** on macOS) to choose your provider. For [CLI proxy](#cli-proxy), start
+press **Ctrl+M** (**Cmd+M** on macOS) to [choose a model](docs/desktop.md#first-conversation). For [CLI proxy](#cli-proxy), start
 the proxy first and select a model it serves.
 
 **Terminal** · Build with [Go 1.27.5 or newer](go.mod). These examples use `cool-code-dev`
@@ -91,6 +91,12 @@ make desktop
 
 Press **Ctrl+,** to open Settings or **F1** to see your shortcuts. Use **Cmd**
 in place of **Ctrl** on macOS.
+
+Click the model beside **Send** or press **Ctrl+M**. Search for a model,
+choose **Reasoning** for this chat or toggle **Fast mode** when available.
+Fast mode can cost more and turns off when you change models.
+Use **Settings → Providers** for credentials and **Settings → Chat → Default
+reasoning** to set the starting level for new chats.
 
 | Settings | What you can do |
 | --- | --- |
