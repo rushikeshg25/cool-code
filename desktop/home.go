@@ -123,7 +123,7 @@ func (s *screen) toolButton(id, hint string, icon []byte, fn func()) W {
 				x = 0
 			case "settings", "keys", "help", "commands", "attach", "sidebar-git":
 				x, y = 0, -tip.Size.Y-g.Dp(4)
-			case "reload":
+			case "reload", "voice-mic", "voice-finish":
 				y = -tip.Size.Y - g.Dp(4)
 			}
 			rec = op.Record(g.Ops)

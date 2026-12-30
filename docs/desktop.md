@@ -126,6 +126,7 @@ Press **F1** or **Ctrl+/** to open the in-app shortcut guide. On macOS use **Cmd
 | Start a thread or fork the current one | Ctrl+N or `/fork` |
 | Open another project in its own window | Ctrl+O |
 | Open Settings | Ctrl+, or `/settings` |
+| Start or finish dictation | Ctrl+Shift+Space or the microphone beside Send |
 | Provider and model | Ctrl+M, Ctrl+Shift+M, `/model` or `/connect` |
 | Choose reasoning effort | Ctrl+Shift+E, then ↑ / ↓ and Enter, or `/effort high` |
 | Open files or working changes | Ctrl+P or Ctrl+Shift+G |
@@ -147,6 +148,21 @@ Press **F1** or **Ctrl+/** to open the in-app shortcut guide. On macOS use **Cmd
 Find counts matching messages or lines. Load earlier messages to include them. With a file or diff open, Find searches that panel. Escape closes Find first.
 
 During a turn, you can still zoom, check activity, find text and queue a message. Thread switching and configuration shortcuts are disabled until the turn finishes. A pending approval takes priority. Ctrl+Enter cannot grant permission. Escape declines the request and Ctrl+. stops the turn.
+
+## Voice dictation
+
+Use the microphone beside Send or press **Ctrl+Shift+Space** (**Cmd+Shift+Space** on macOS). The first time, Cool-Code opens **Settings → Voice** for setup.
+
+1. Choose **Install engine** to download the [transcribe.cpp v0.6.0 runtime](https://github.com/handy-computer/transcribe.cpp/releases/tag/v0.6.0) for this computer. The desktop checks its size and SHA-256 before installation.
+2. Choose **Download** beside a model, or **Select** for an existing file. The catalog includes Parakeet Unified English, Parakeet TDT v3, Cohere Transcribe 2 and Nano, Qwen3 ASR, Nemotron and Moonshine Tiny. Check the [published model cards and licenses](https://huggingface.co/handy-computer) before downloading. A trusted compatible GGUF file can also be selected by absolute path. If the same file is available in T3’s local speech model folder, Cool-Code offers to use it in place. Keep that file available while it is selected.
+3. **Test model** starts a recording for the settings page only. Choose **Finish** to see a test transcript. To dictate into chat, return to the composer and use the microphone to start and finish. **Escape** cancels. Recordings stop after 45 seconds.
+4. Review the appended text and press Enter when ready. Dictation cannot approve a tool or send a message by itself. A change of thread discards pending dictation.
+
+**Hardware** switches between automatic acceleration and CPU. **Unload model** cycles through immediate unloading and 5 or 15 minutes of inactivity. **Unload now** stops the local worker. Model choices and dictionary entries are shared by desktop windows on this computer, independently of chat provider settings.
+
+Under **Language and vocabulary**, leave the language blank for the model default or enter a supported language code. Cohere defaults to `en`. Add spellings or substitutions separated by commas, such as `Gio, cool code=Cool-Code`, and choose **Save**. The dictionary applies locally after transcription.
+
+Audio stays in memory on this computer. The desktop stores preferences in `~/.coolcode/desktop-voice.json` and downloads in `~/.coolcode/voice/`. Text you submit follows the same provider and history rules as typed prompts. To troubleshoot an empty recording, check the system’s default input device and microphone permissions. If the model fails to load, try CPU or a smaller model.
 
 ## Themes
 

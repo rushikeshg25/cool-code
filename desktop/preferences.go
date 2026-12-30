@@ -27,6 +27,7 @@ var preferencePages = []preferencePage{
 	{"Settings", "General", "zoom usage tokens", icons.ImageTune},
 	{"Themes", "Appearance", "theme colors dark light custom", icons.ImagePalette},
 	{"Keyboard shortcuts", "Keyboard shortcuts", "keys hotkeys bindings", icons.HardwareKeyboard},
+	{"Voice", "Voice", "microphone dictation audio parakeet speech", icons.AVMic},
 	{"Connection", "Providers", "connection model api key", icons.ActionSettingsEthernet},
 	{"Effort", "Reasoning effort", "thinking model", icons.ActionHourglassEmpty},
 	{"Permissions", "Permissions", "commands tools approvals rules", icons.ActionVerifiedUser},
@@ -78,7 +79,7 @@ func (s *screen) settingsRail(g C) D {
 			s.after = func() { s.selectPreferences(p.panel) }
 			enter = false
 		}
-		if i == 3 && q == "" {
+		if i == 4 && q == "" {
 			rows = append(rows, pad(9, 9, s.label("Agent", 12, s.muted, false)))
 		}
 		rows = append(rows, wide(s.click("prefs-"+p.panel, s.idle(func() { s.selectPreferences(p.panel) }), func(bg, fg ink) W {
@@ -122,6 +123,9 @@ func (s *screen) settingsDialog(g C) D {
 	head := row(rigid(crumb), gap(5), rigid(s.label("/", 14, s.muted, false)), gap(12), flex(s.label(title, 14, s.fg, true)),
 		rigid(s.toolButton("settings-close", "Close settings", icons.NavigationClose, func() { s.show("") })))
 	body := s.panelView
+	if s.panel == "Voice" {
+		body = s.voiceView
+	}
 	if s.panel == "Themes" {
 		body = layoutTop(width(878, s.themeView))
 	}
@@ -212,6 +216,6 @@ func (s *screen) settingsRows() []W {
 			nav("Themes", "Theme", "Preview presets or customize your colors.", name),
 			s.setting("Quick switch", "Apply a light or dark theme immediately.", quick),
 			s.setting("Zoom", "Adjust the size of text and controls in this window.", zoom)),
-		s.group("Desktop", s.usageSetting, nav("Keyboard shortcuts", "Keyboard shortcuts", "See shortcuts for navigation, tools and editing.", shortcutLabel("/"))),
+		s.group("Desktop", s.usageSetting, nav("Keyboard shortcuts", "Keyboard shortcuts", "See shortcuts for navigation, tools and editing.", shortcutLabel("/")), nav("Voice", "Voice", "Choose a local speech model and test your microphone.", "Dictation")),
 	}
 }
