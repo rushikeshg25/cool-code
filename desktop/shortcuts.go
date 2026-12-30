@@ -49,9 +49,14 @@ func (s *screen) shortcuts(g C) C {
 			break
 		}
 		if k, ok := ev.(key.Event); ok && k.State == key.Press {
+			if s.keys.record == "" && s.zoomShortcut(k) {
+				continue
+			}
 			if s.modelMenu != nil {
 				if k.Name == key.NameEscape {
 					s.closeModelMenu()
+				} else {
+					s.bindingEvent(g, k)
 				}
 				continue
 			}
@@ -81,7 +86,29 @@ func (s *screen) shortcuts(g C) C {
 			s.shortcut(g, k)
 		}
 	}
-	// Apply the multiplier to the current monitor's metrics once per frame.
+	return s.zoomContext(g)
+}
+
+// Zoom belongs to the window, including the startup picker and modal dialogs.
+func (s *screen) zoomShortcut(k key.Event) bool {
+	if k.Modifiers&^key.ModShift != key.ModShortcut {
+		return false
+	}
+	switch k.Name {
+	case "+", "=":
+		s.zoom = min(100, s.zoom+10)
+	case "-", "_":
+		s.zoom = max(-30, s.zoom-10)
+	case "0":
+		s.zoom = 0
+	default:
+		return false
+	}
+	return true
+}
+
+// Apply the multiplier to the current monitor's metrics once per frame.
+func (s *screen) zoomContext(g C) C {
 	if s.zoom != 0 {
 		scale := float32(100+s.zoom) / 100
 		if g.Metric.PxPerDp == 0 {
@@ -104,15 +131,6 @@ func (s *screen) shortcut(g C, k key.Event) {
 		return
 	}
 	switch k.Name {
-	case "+", "=":
-		s.zoom = min(100, s.zoom+10)
-		return
-	case "-", "_":
-		s.zoom = max(-30, s.zoom-10)
-		return
-	case "0":
-		s.zoom = 0
-		return
 	case key.NameEscape:
 		switch {
 		case s.speech.task != nil && s.speech.task.dictation:

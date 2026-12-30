@@ -37,6 +37,9 @@ func (s *screen) chooseProject(w *app.Window) (string, error) {
 					break
 				}
 				if k, ok := ev.(key.Event); ok && k.State == key.Press {
+					if s.zoomShortcut(k) {
+						continue
+					}
 					if k.Name == key.NameEscape {
 						return "", nil
 					}
@@ -45,6 +48,7 @@ func (s *screen) chooseProject(w *app.Window) (string, error) {
 					}
 				}
 			}
+			g = s.zoomContext(g)
 			if s.root == "" {
 				s.updateProjects(g)
 			}

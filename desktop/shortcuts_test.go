@@ -128,6 +128,23 @@ func TestZoomShortcuts(t *testing.T) {
 	}
 }
 
+func TestZoomThroughOverlays(t *testing.T) {
+	s, press := keyboardAtSize(t, image.Pt(890, 650))
+	s.editor.SetText("draft")
+	s.showFileOverlay("hello.go", "package hello", 1)
+	press("+", key.ModShortcut|key.ModShift)
+	press("N", key.ModShortcut)
+	if s.fileOverlay == nil || s.zoom != 10 || !s.compact || s.busy() {
+		t.Error("file preview should allow zoom, keep its contents and block new chat")
+	}
+	press(key.NameEscape, 0)
+	s.openThreadMenu(thread{id: "a", title: "Alpha"}, 0)
+	press("-", key.ModShortcut)
+	if s.menu == nil || s.zoom != 0 || s.compact || s.drawer || s.editor.Text() != "draft" {
+		t.Fatal("thread menu did not survive zoom back to desktop width")
+	}
+}
+
 func TestApprovalShortcuts(t *testing.T) {
 	s, press := keyboard(t)
 	s.start(request{action: "query"})

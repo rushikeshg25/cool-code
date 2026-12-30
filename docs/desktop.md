@@ -153,7 +153,9 @@ Both checks use local test pages. The desktop check uses a scripted model and te
 
 ## Controls
 
-Press **F1** or **Ctrl+/** to see your current bindings. The table lists the defaults. On macOS use **Cmd** in place of **Ctrl**, except for **Ctrl+Tab** and **Ctrl+Shift+Tab**. Zoom is per window, relative to the display scale. Click the percentage in the header to return to 100%.
+Press **F1** or **Ctrl+/** to see your current bindings. The table lists the defaults. On macOS use **Cmd** in place of **Ctrl**, except for **Ctrl+Tab** and **Ctrl+Shift+Tab**.
+
+Zoom is per window and works in menus, previews and the startup project picker. Click the percentage in the header or press **Ctrl+0** to reset it. In the model picker, **Ctrl+Shift+E** opens reasoning on supported providers. **Ctrl+M** returns to your model search without changing your selection.
 
 | Action | Shortcut or command |
 | --- | --- |
