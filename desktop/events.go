@@ -25,6 +25,7 @@ type entry struct {
 	failed     bool
 }
 type event struct {
+	speech           *speechResult
 	kind, name, text string
 	failed           bool
 	prompt           *prompt

@@ -255,7 +255,10 @@ func (s *screen) composer(g C) D {
 	if !compact && supportsEffort(s.info.provider) {
 		controls = append(controls, gap(4), rigid(s.picker("reason", effort, s.goTo("Effort"))))
 	}
-	controls = append(controls, gap(10), rigid(s.sendButton(icon, send)))
+	if t := s.speech.task; t != nil && t.dictation && !s.busy() {
+		send = nil
+	}
+	controls = append(controls, gap(4), rigid(s.micButton), gap(6), rigid(s.sendButton(icon, send)))
 	border := s.border
 	if g.Focused(&s.editor) {
 		border = mix(s.border, s.accentText, 8)
@@ -289,6 +292,9 @@ func (s *screen) composer(g C) D {
 		}
 		controls = append(controls, rigid(s.button("remove-queue", "Remove", nil, false, s.removeNext)))
 		parts = append(parts, rigid(pad(6, 3, row(controls...))))
+	}
+	if v := &s.speech; !s.dialogOpen() && (v.task != nil || v.problem != "") {
+		parts = append(parts, rigid(s.voiceStatus), gap(4))
 	}
 	parts = append(parts, rigid(box), gap(8), rigid(s.composerFooter))
 	return col(parts...)(g)

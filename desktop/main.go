@@ -105,6 +105,7 @@ type screen struct {
 	bar                        threadBarState
 	chrome                     windowChrome
 	preferences                preferenceState
+	speech                     speechState
 	menu                       *threadMenu
 	branch                     string
 	drafts                     map[string]draft
@@ -174,6 +175,7 @@ func run(w *app.Window, root, resume string) error {
 	w.Option(app.Title(title + " · " + filepath.Base(root)))
 	s.invalidate = w.Invalidate
 	defer s.terminal.close()
+	defer s.speech.shutdown()
 	s.editor.Submit = true
 	s.focus = &s.editor
 	for _, e := range []*widget.Editor{&s.search, &s.find.input, &s.modelID, &s.secret, &s.answer, &s.path} {
@@ -244,6 +246,10 @@ func (s *screen) stop() {
 	}
 }
 func (s *screen) show(panel string) {
+	s.speech.stopDictation()
+	if panel == "Voice" {
+		s.speech.refresh()
+	}
 	s.menu = nil
 	if s.searching {
 		s.closeSearch()
@@ -317,6 +323,8 @@ func (s *screen) add(row entry) {
 }
 func (s *screen) receive(e event) {
 	switch e.kind {
+	case "speech":
+		s.receiveSpeech(*e.speech)
 	case "branch":
 		s.branch = e.text
 	case "older":
@@ -350,6 +358,7 @@ func (s *screen) receive(e event) {
 		if s.stopping || e.prompt.ctx != nil && e.prompt.ctx.Err() != nil {
 			return
 		}
+		s.speech.stopDictation()
 		s.pending = e.prompt
 		if s.searching {
 			s.closeSearch()
@@ -534,6 +543,9 @@ func (s *screen) focusChat() {
 }
 
 func (s *screen) submit() {
+	if t := s.speech.task; t != nil && t.dictation {
+		return
+	}
 	raw := strings.TrimSpace(s.editor.Text())
 	if raw == "" || s.pending != nil {
 		return

@@ -31,7 +31,7 @@ var shortcutFilters = func() []gioevent.Filter {
 	add(key.ModShortcut, key.ModShift, "+", "=", "-", "_", "M", "P")
 	add(key.ModShortcut, 0, "0", "1", "2", "3", "4", "5", "6", "7", "8", "9",
 		"`", "B", "K", "L", "N", "O", "F", ",", ".", "/", key.NameEnter, key.NameReturn)
-	add(key.ModShortcut|key.ModShift, 0, "A", "B", "J", "E", "G", "T", "U")
+	add(key.ModShortcut|key.ModShift, 0, key.NameSpace, "A", "B", "J", "E", "G", "T", "U")
 	return filters
 }()
 
@@ -90,6 +90,8 @@ func (s *screen) shortcut(g C, k key.Event) {
 		return
 	case key.NameEscape:
 		switch {
+		case s.speech.task != nil && s.speech.task.dictation:
+			s.speech.abort()
 		case s.pending != nil:
 			s.respond(decision{})
 		case s.panel == "Browser" && s.web.menu:
@@ -136,6 +138,10 @@ func (s *screen) shortcut(g C, k key.Event) {
 			s.toggleTool("Browser")
 		} else {
 			s.toggleSidebar()
+		}
+	case key.NameSpace:
+		if !g.Focused(&s.terminal) && !s.drawer && !s.searching && !s.find.open {
+			s.toggleSpeech()
 		}
 	case "J":
 		s.inspectAgent(s.crew.current())
@@ -333,7 +339,7 @@ func shortcutGuide() [][2]string {
 		{"Commands", mod("Shift+P")}, {"Model", mod("M") + "  /  " + mod("Shift+M")},
 		{"Themes", mod("Shift+T")}, {"Save in Themes", mod("S")}, {"Settings", mod(",")}, {"Effort", mod("Shift+E")}, {"Permissions", mod("Shift+A")},
 		{"Browser", mod("Shift+B")}, {"Terminal", mod("`")}, {"Inspect agent", mod("Shift+J")}, {"Files", mod("P")}, {"Changes", mod("Shift+G")}, {"Activity", mod("Shift+U")},
-		{"Send or queue", "Enter / " + mod("Enter")}, {"New line", "Shift+Enter"},
+		{"Start or finish dictation", mod("Shift+Space")}, {"Send or queue", "Enter / " + mod("Enter")}, {"New line", "Shift+Enter"},
 		{"Stop turn", mod(".")}, {"Decline, close or stop", "Esc"}, {"Keyboard shortcuts", "F1 / " + mod("/")},
 	}
 }
