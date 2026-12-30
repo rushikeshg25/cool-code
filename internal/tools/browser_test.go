@@ -15,12 +15,12 @@ import (
 )
 
 func TestBrowserCommandValidation(t *testing.T) {
-	for _, a := range []browserArgs{{Action: "navigate", URL: "file:///etc/passwd"}, {Action: "navigate", URL: "javascript:alert(1)"}, {Action: "navigate", URL: "https://user:pass@example.com"}, {Action: "click", Ref: "getByRole('button')"}, {Action: "run-code"}, {Action: "press", Key: "Control+L"}} {
+	for _, a := range []BrowserAction{{Action: "navigate", URL: "file:///etc/passwd"}, {Action: "navigate", URL: "javascript:alert(1)"}, {Action: "navigate", URL: "https://user:pass@example.com"}, {Action: "click", Ref: "getByRole('button')"}, {Action: "run-code"}, {Action: "press", Key: "Control+L"}} {
 		if _, err := browserCommand(a); err == nil {
 			t.Fatalf("accepted %#v", a)
 		}
 	}
-	args, err := browserCommand(browserArgs{Action: "fill", Ref: "e12", Text: "--config=/tmp/evil"})
+	args, err := browserCommand(BrowserAction{Action: "fill", Ref: "e12", Text: "--config=/tmp/evil"})
 	if err != nil || strings.Join(args, "|") != "fill|--|e12|--config=/tmp/evil" {
 		t.Fatalf("unsafe argv: %v %v", args, err)
 	}
@@ -35,7 +35,7 @@ func TestBrowserIsLazyAndMissingDependencyIsActionable(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", t.TempDir())
-	_, err := b.run(context.Background(), browserArgs{Action: "navigate", URL: "https://example.com"})
+	_, err := b.Run(context.Background(), BrowserAction{Action: "navigate", URL: "https://example.com"})
 	if err == nil || !strings.Contains(err.Error(), "npm install") || b.started || b.directory != "" {
 		t.Fatalf("%v %#v", err, b)
 	}
@@ -72,15 +72,15 @@ func TestBrowserLive(t *testing.T) {
 			t.Error(err)
 		}
 	}()
-	run := func(a browserArgs) string {
+	run := func(a BrowserAction) string {
 		t.Helper()
-		out, err := b.run(context.Background(), a)
+		out, err := b.Run(context.Background(), a)
 		if err != nil {
 			t.Fatal(err)
 		}
 		return out
 	}
-	out := run(browserArgs{Action: "navigate", URL: server.URL})
+	out := run(BrowserAction{Action: "navigate", URL: server.URL})
 	if !strings.Contains(out, "Rendered by JavaScript") {
 		t.Fatal(out)
 	}
@@ -93,25 +93,25 @@ func TestBrowserLive(t *testing.T) {
 		return match[1]
 	}
 	input, button := ref("textbox"), ref("button")
-	run(browserArgs{Action: "fill", Ref: input, Text: "--config=literal text"})
-	out = run(browserArgs{Action: "click", Ref: button})
+	run(BrowserAction{Action: "fill", Ref: input, Text: "--config=literal text"})
+	out = run(BrowserAction{Action: "click", Ref: button})
 	if !strings.Contains(out, "--config=literal text") {
 		t.Fatal(out)
 	}
-	if !strings.Contains(run(browserArgs{Action: "find", Text: "literal text"}), "literal text") {
+	if !strings.Contains(run(BrowserAction{Action: "find", Text: "literal text"}), "literal text") {
 		t.Fatal("find lost text")
 	}
-	if !strings.Contains(run(browserArgs{Action: "console"}), "fixture clicked") {
+	if !strings.Contains(run(BrowserAction{Action: "console"}), "fixture clicked") {
 		t.Fatal("missing console output")
 	}
-	run(browserArgs{Action: "network"})
+	run(BrowserAction{Action: "network"})
 	ctx, cancel := context.WithTimeout(context.Background(), 250*time.Millisecond)
-	_, cancelErr := b.run(ctx, browserArgs{Action: "navigate", URL: server.URL + "/slow"})
+	_, cancelErr := b.Run(ctx, BrowserAction{Action: "navigate", URL: server.URL + "/slow"})
 	cancel()
 	if !errors.Is(cancelErr, context.DeadlineExceeded) || b.started {
 		t.Fatalf("cancelled navigation kept browser alive: %v", cancelErr)
 	}
-	run(browserArgs{Action: "navigate", URL: server.URL})
+	run(BrowserAction{Action: "navigate", URL: server.URL})
 	directory := b.directory
 	raw, err := os.ReadFile(filepath.Join(directory, "config.json"))
 	if err != nil {
@@ -120,7 +120,7 @@ func TestBrowserLive(t *testing.T) {
 	if !strings.Contains(string(raw), `"isolated":true`) || !strings.Contains(string(raw), `"headless":true`) {
 		t.Fatal(string(raw))
 	}
-	run(browserArgs{Action: "close"})
+	run(BrowserAction{Action: "close"})
 	if _, err := os.Stat(directory); !os.IsNotExist(err) {
 		t.Fatalf("temporary directory remains: %v", err)
 	}
@@ -130,5 +130,65 @@ func TestBrowserErrorsAreUntrusted(t *testing.T) {
 	result := Run(Context{Browser: &Browser{}}, "browser", json.RawMessage(`{"action":"snapshot"}`))
 	if !result.Failed || !strings.Contains(result.LLMResult, beginUntrusted) {
 		t.Fatal(result)
+	}
+}
+
+func TestBrowserApprovalText(t *testing.T) {
+	for _, tc := range []struct{ args, want string }{
+		{`{"action":"navigate","url":"http://localhost:3000"}`, "http://localhost:3000"},
+		{`{"action":"point","x":23,"y":51}`, "23, 51"},
+		{`{"action":"press","key":"Enter"}`, "Enter"},
+		{`{"action":"fill","ref":"e4","text":"example text"}`, "example text"},
+	} {
+		reason := DangerReason("browser", json.RawMessage(tc.args))
+		if strings.Contains(reason, "{") || !strings.Contains(reason, tc.want) {
+			t.Errorf("unclear approval: %q", reason)
+		}
+	}
+}
+
+func TestBrowserDesktopOnlyInput(t *testing.T) {
+	for _, raw := range []string{`{"action":"point","x":20,"y":40}`, `{"action":"type","text":"sample"}`} {
+		result := Run(Context{Browser: &Browser{}}, "browser", json.RawMessage(raw))
+		if !result.Failed || !strings.Contains(result.LLMResult, "references") {
+			t.Fatalf("agent reached manual control %q", raw)
+		}
+	}
+	if _, err := browserCommand(BrowserAction{Action: "point", X: -1}); err == nil {
+		t.Error("accepted invalid coordinate")
+	}
+}
+
+func TestBrowserHistoryLive(t *testing.T) {
+	if os.Getenv("COOLCODE_BROWSER_TEST") != "1" {
+		t.Skip("requires Playwright CLI and Chrome")
+	}
+	page := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html")
+		_, _ = w.Write([]byte("<h1>" + r.URL.Path + "</h1>"))
+	}))
+	defer page.Close()
+	b := &Browser{}
+	defer b.Close()
+	for _, test := range []struct{ action, path string }{
+		{"navigate", "/one"}, {"navigate", "/two"}, {"back", "/one"}, {"forward", "/two"}, {"reload", "/two"},
+	} {
+		a := BrowserAction{Action: test.action}
+		if test.action == "navigate" {
+			a.URL = page.URL + test.path
+		}
+		if _, err := b.Run(t.Context(), a); err != nil {
+			t.Fatalf("%s: %v", a.Action, err)
+		}
+		if b.location != page.URL+test.path || !strings.Contains(b.latest, test.path) {
+			t.Fatalf("%s resulted in %q, snapshot %q", a.Action, b.location, b.latest)
+		}
+	}
+	frame, err := b.Preview(t.Context())
+	if err != nil || frame.Image == nil {
+		t.Fatalf("preview failed: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(b.directory, "viewport.png")); !os.IsNotExist(err) {
+		t.Fatal("preview remained on disk")
 	}
 }
