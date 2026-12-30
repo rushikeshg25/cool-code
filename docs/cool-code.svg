@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="272" viewBox="0 0 1200 272" role="img" aria-labelledby="title desc">
   <title id="title">Cool-Code</title>
-  <desc id="desc">A coding agent for your terminal. A terminal prompt and an illustrated code change from a strict to an inclusive limit.</desc>
+  <desc id="desc">A coding agent for terminal and desktop. A terminal prompt and an illustrated code change from a strict to an inclusive limit.</desc>
   <defs>
     <linearGradient id="back" x1="0" y1="0" x2="1" y2="0.25">
       <stop stop-color="#101524"/>
@@ -22,7 +22,7 @@
   </g>
   <g font-family="DejaVu Sans, sans-serif">
     <text x="175" y="131" fill="#f4f8ff" font-size="72" font-weight="bold" letter-spacing="-3">Cool-Code</text>
-    <text x="64" y="203" fill="#bdcfdf" font-size="29">A coding agent for your terminal</text>
+    <text x="64" y="203" fill="#bdcfdf" font-size="26">A coding agent for terminal and desktop</text>
   </g>
   <g transform="translate(682 37)">
     <rect y="6" width="445" height="198" rx="15" fill="#0a1223" opacity=".55"/>
