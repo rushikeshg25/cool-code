@@ -139,3 +139,27 @@ func TestTaskSummaryUsesExistingTest(t *testing.T) {
 		})
 	}
 }
+
+func TestVerificationAcrossFormat(t *testing.T) {
+	for _, tool := range []string{"format_file", "shell_command", "check_format"} {
+		t.Run(tool, func(t *testing.T) {
+			p, f := editingFixture(t)
+			path := filepath.Join(p.rootDir, "result.go")
+			p.Checks("verify echo verified >> checked")
+			f.responses[0].ToolCalls[0] = toolCall("red", "new_file", map[string]any{"filePath": path, "content": "package result\n\nconst Answer = 0\n"})
+			command := "echo run >> tests; grep -q 42 result.go"
+			fix := toolCall("fix", "edit_file", map[string]any{"filePath": path, "oldString": "Answer = 0", "newString": "Answer = 42"})
+			last := testsRound(command, "")
+			last.ToolCalls = append(last.ToolCalls, toolCall("format", tool, map[string]any{"absolutePath": path, "paths": []string{path}, "command": "gofmt -l result.go"}))
+			finish := toolCall("end", updateTaskListTool, map[string]any{"finishSummary": "Verified result.", "items": []map[string]string{{"title": "Check", "status": "done", "id": "1"}}})
+			f.responses = append(f.responses, testsRound(command, ""), llm.Message{Role: llm.RoleAssistant, ToolCalls: []llm.ToolCall{fix}}, last, llm.Message{Role: llm.RoleAssistant, ToolCalls: []llm.ToolCall{finish}})
+			got, err := p.ProcessQuery(context.Background(), "fix", nil)
+			b, _ := os.ReadFile(filepath.Join(p.rootDir, "tests"))
+			independent, _ := os.ReadFile(filepath.Join(p.rootDir, "checked"))
+			clean := tool == "check_format"
+			if err != nil || string(b) != "run\nrun\n" || string(independent) != "verified\n" || strings.Contains(got, "Verified result.") != clean || (f.calls == 5) != clean {
+				t.Fatalf("calls=%d, runs=%q check=%q got %q err=%v", f.calls, b, independent, got, err)
+			}
+		})
+	}
+}

@@ -15,7 +15,7 @@ var gitStatusTool = Tool{
 	ReadOnly:    true,
 	Schema:      obj(map[string]any{}),
 	Execute: func(ctx Context, _ json.RawMessage) types.ToolResult {
-		res := execArgv(ctx.Context(), ctx.RootDir, 0, "git", "status", "--short", "-b")
+		res := execArgv(ctx.Context(), ctx.RootDir, 0, "git", gitRead("status", "--short", "-b")...)
 		display := "Git status"
 		if !res.success {
 			display = "Git status failed"
@@ -33,15 +33,39 @@ var gitDiffTool = Tool{
 	ReadOnly:    true,
 	Schema: obj(map[string]any{
 		"filePath": strProp("Absolute path to a file to diff (optional)."),
-		"staged":   boolProp("If true, show the staged diff."),
+		"base":     strProp("Diff HEAD from its merge base with this local revision."), "commit": strProp("Single local commit compared to its first parent."),
+		"staged": boolProp("If true, show the staged diff."),
 	}),
 	Execute: func(ctx Context, args json.RawMessage) types.ToolResult {
 		var a struct {
-			FilePath string `json:"filePath"`
-			Staged   bool   `json:"staged"`
+			FilePath     string `json:"filePath"`
+			Base, Commit string
+			Staged       bool `json:"staged"`
 		}
-		_ = json.Unmarshal(args, &a)
-		gitArgs := []string{"diff", "--no-renames", "--no-ext-diff", "--no-textconv"}
+		if json.Unmarshal(args, &a) != nil || a.Commit != "" && a.Base != "" || a.Staged && (a.Commit != "" || a.Base != "") {
+			return fail("Invalid diff", "Select one target.")
+		}
+		gitArgs := gitRead("diff", "--no-renames", "--no-ext-diff", "--no-textconv", "--no-color", "--ignore-submodules=all")
+		if a.Commit != "" || a.Base != "" {
+			ref, err := revision(ctx, a.Commit+a.Base)
+			if err != nil {
+				return fail("Invalid revision", err.Error())
+			}
+			if a.Base != "" {
+				gitArgs = append(gitArgs, ref+"...HEAD")
+			} else {
+				parents := execArgv(ctx.Context(), ctx.RootDir, 0, "git", gitRead("rev-list", "--parents", "-1", ref)...)
+				fields := strings.Fields(parents.stdout)
+				if !parents.success || len(fields) == 0 {
+					return fail("Invalid commit", "Cannot read commit parents.")
+				}
+				if len(fields) == 1 {
+					gitArgs = gitRead("diff-tree", "--root", "-r", "-p", "--no-commit-id", "--no-renames", "--no-ext-diff", "--no-textconv", ref)
+				} else {
+					gitArgs = append(gitArgs, fields[1], ref)
+				}
+			}
+		}
 		if a.Staged {
 			gitArgs = append(gitArgs, "--staged")
 		}
@@ -67,7 +91,7 @@ var gitDiffTool = Tool{
 			if name == "" {
 				continue
 			}
-			if _, reason := ResolveReadPath(filepath.Join(ctx.RootDir, name), ctx); reason == "" {
+			if _, err := sourcePath(ctx, name); err == nil {
 				permitted = append(permitted, ":(literal)"+name)
 			}
 		}
@@ -80,11 +104,15 @@ var gitDiffTool = Tool{
 			end := min(start+128, len(permitted))
 			argv := append(append([]string{}, gitArgs...), "--")
 			argv = append(argv, permitted[start:end]...)
-			result := execArgv(ctx.Context(), ctx.RootDir, 0, "git", argv...)
+			result := execute(ctx.Context(), ctx.RootDir, 0, true, "git", argv...)
 			if !result.success {
 				return fail("Git diff failed", result.combined())
 			}
 			output.WriteString(result.combined())
+			if result.gap || output.Len() > 256<<10 {
+				output.WriteString("\n[Partial diff, request individual paths.]")
+				break
+			}
 		}
 		return types.ToolResult{Display: "Git diff", LLMResult: output.String()}
 	},

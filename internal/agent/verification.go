@@ -19,6 +19,7 @@ import (
 type turnChecks struct {
 	edited, tested bool
 	lastTest       string
+	formatFailed   map[string]bool
 	failed         map[string]bool
 }
 
@@ -85,6 +86,9 @@ func (p *Processor) checkedAnswer(ctx context.Context, v turnChecks, draft strin
 		}
 		note = "Independent check passed · " + strconv.Quote(security.SanitizeLine(security.Redact(cmd)))
 	}
+	if len(v.formatFailed) > 0 {
+		return fmt.Sprintf("Formatting incomplete · %d failed format check(s), %d other failed check(s).", len(v.formatFailed), len(v.failed)), nil
+	}
 	if len(v.failed) > 0 {
 		return fmt.Sprintf("Verification incomplete · %d failed check(s) since the last edit. Review the failures before retrying.", len(v.failed)), nil
 	}
@@ -94,7 +98,7 @@ func (p *Processor) checkedAnswer(ctx context.Context, v turnChecks, draft strin
 // An explicit conditional reply can accompany a final test or a completed
 // task list. The latter uses existing evidence without repeating a test.
 func (p *Processor) finishSummary(v turnChecks, calls []llm.ToolCall, results []*types.ToolResult, executed []bool) string {
-	if p.checks.verify == "" || !v.edited || !v.tested || len(v.failed) > 0 || len(calls) != 1 || results[0] == nil || results[0].Failed || p.PendingMessageCount() > 0 {
+	if p.checks.verify == "" || !v.edited || !v.tested || len(v.formatFailed) > 0 || len(v.failed) > 0 || len(calls) != 1 || results[0] == nil || results[0].Failed || p.PendingMessageCount() > 0 {
 		return ""
 	}
 	var a struct {
@@ -110,6 +114,11 @@ func (p *Processor) finishSummary(v turnChecks, calls []llm.ToolCall, results []
 		return ""
 	}
 	switch calls[0].Name {
+	case "check_format":
+		if !executed[0] {
+			return ""
+		}
+		return security.Redact(text + "\n\nFormatting clean · test command passed · " + strconv.Quote(security.SanitizeLine(v.lastTest)))
 	case "run_tests":
 		if !executed[0] {
 			return ""
@@ -180,7 +189,53 @@ func (p *Processor) testGuidance(messages []llm.Message) string {
 		guidance += "\nThe operator enabled automatic tests after each edit batch. Use the returned results instead of repeating the same test."
 	}
 	if p.checks.verify != "" {
-		guidance += "\nA separate operator check runs before completion. When all tests have passed, answer directly or include the final answer as finishSummary on the last update_task_list marking all tasks done. Never repeat a test to attach a summary. If a test is still needed as the sole last action, run_tests can carry finishSummary instead."
+		guidance += "\nUse check_format for Go formatting checks instead of shell commands. A separate operator check runs before completion. When all tests have passed, answer directly or include the final answer as finishSummary on the last update_task_list marking all tasks done. Never repeat a test to attach a summary. A final clean check_format can also carry finishSummary. If a test is still needed as the sole last action, run_tests can carry finishSummary instead."
 	}
 	return guidance
+}
+
+// Only dispatched actions reach this point. A failed external process can
+// still have written files. Never infer purity from its command string.
+func (v *turnChecks) record(call llm.ToolCall, r types.ToolResult, changed bool) {
+	switch call.Name {
+	case "diagnostics":
+		// An operator-authorized query does not change workspace files.
+	case "run_tests":
+		v.observe(call.Name, r)
+	case "check_format":
+		var a struct{ Paths []string }
+		_ = json.Unmarshal(call.Arguments, &a)
+		key, _ := json.Marshal(a.Paths)
+		if r.Failed {
+			if v.formatFailed == nil {
+				v.formatFailed = map[string]bool{}
+			}
+			v.formatFailed[string(key)] = true
+		} else {
+			delete(v.formatFailed, string(key))
+		}
+	case "edit_file", "new_file", "apply_patch":
+		if changed && !r.Failed {
+			*v = turnChecks{edited: true, failed: map[string]bool{}}
+		}
+	case "background_process":
+		var a struct{ Action string }
+		_ = json.Unmarshal(call.Arguments, &a)
+		if a.Action == "start" {
+			v.invalidate()
+		}
+	default:
+		if tools.IsMutating(call.Name) {
+			v.invalidate()
+		}
+	}
+}
+
+func (v *turnChecks) invalidate() {
+	v.edited = true
+	v.tested = false
+	v.lastTest = ""
+	if v.failed == nil {
+		v.failed = map[string]bool{}
+	}
 }

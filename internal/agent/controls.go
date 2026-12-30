@@ -28,10 +28,28 @@ func acquire(ctx context.Context, slots chan struct{}) bool {
 }
 
 // Session controls can only be changed through the operator UI between turns.
-type checkOptions struct{ test, gopls, verify string }
+type checkOptions struct {
+	test, gopls, verify string
+	server              os.FileInfo
+}
+
+// Recheck the approved file at dispatch. Replacing a selected executable
+// requires a new opt-in, as does changing roots, mode or permissions.
+func (p *Processor) trustedGopls() string {
+	if p.Mode() != types.ModeAgent || p.checks.server == nil || p.Rule("diagnostics") != "" || p.Rule("shell_command") != "" {
+		return ""
+	}
+	info, err := os.Lstat(p.checks.gopls)
+	if err != nil || !info.Mode().IsRegular() || !os.SameFile(info, p.checks.server) || info.Size() != p.checks.server.Size() || !info.ModTime().Equal(p.checks.server.ModTime()) {
+		return ""
+	}
+	return p.checks.gopls
+}
 
 func (p *Processor) ResetSessionControls() {
 	p.stopDetailedTrace()
+	p.discovered = nil
+	p.toolCtx.Outputs.Clear()
 	p.rules = nil
 	p.mu.Lock()
 	p.testGrants = nil
@@ -55,7 +73,7 @@ func (p *Processor) Permissions(args []string) string {
 			return "Usage: /permissions ask|deny|reset TOOL"
 		}
 		action, name := args[0], args[1]
-		if _, ok := tools.Lookup(name); !ok && name != spawnAgentTool {
+		if _, ok := tools.Lookup(name); !ok && name != "view_image" && name != "tool_search" && name != spawnAgentTool {
 			return "Unknown tool. Use /permissions to see active rules."
 		}
 		switch action {
@@ -108,19 +126,20 @@ func (p *Processor) Checks(value string) string {
 			}
 		case "gopls":
 			info, err := os.Lstat(command)
-			if !filepath.IsAbs(command) || err != nil || !info.Mode().IsRegular() || info.Mode()&0111 == 0 || tools.EnsureAbsoluteWithinRoot(command, p.rootDir) == "" {
+			if !filepath.IsAbs(command) || err != nil || !info.Mode().IsRegular() || info.Mode()&0111 == 0 || tools.EnsureAbsoluteWithinRoots(command, p.toolCtx.Roots()) == "" {
 				return "Select a trusted absolute gopls executable outside the project."
 			}
-			if p.rules["shell_command"] != "" {
+			if p.rules["shell_command"] != "" || p.Rule("diagnostics") != "" {
 				return "Session rules prevent automatic diagnostics."
 			}
 			p.checks.gopls = command
+			p.checks.server = info
 		default:
 			return "Usage: /checks verify COMMAND, /checks test COMMAND, /checks gopls ABSOLUTE_PATH or /checks off"
 		}
 	}
 	if p.checks == (checkOptions{}) {
-		return "Automatic checks off. /checks verify COMMAND runs before completion. /checks test COMMAND or /checks gopls ABSOLUTE_PATH authorizes a check after each edit batch in this session."
+		return "Automatic checks off. /checks verify COMMAND runs before completion. /checks test COMMAND or /checks gopls ABSOLUTE_PATH authorizes checks after edit batches and Go navigation for this session."
 	}
 	return fmt.Sprintf("After each edit batch in %q · tests %q · gopls %q · before completion %q · /checks off", p.rootDir, p.checks.test, p.checks.gopls, p.checks.verify)
 }
@@ -146,13 +165,15 @@ func (p *Processor) runChecks(ctx tools.Context, calls []llm.ToolCall, results [
 		target.LLMResult += "\n" + tools.Untrusted("Automatic "+name+" result", result.Display+"\n"+shorten(result.LLMResult, 6000))
 		target.Failed = target.Failed || result.Failed
 	}
-	if exe := p.checks.gopls; exe != "" {
+	if exe := p.trustedGopls(); exe != "" {
 		if r != nil {
 			r.Status("Checking changed Go files…")
 		}
 		if result, ok := p.edits.GoDiagnostics(ctx, exe); ok {
 			report("gopls", result)
 		}
+	} else if p.checks.gopls != "" {
+		report("gopls", types.ToolResult{Display: "gopls changed or unavailable", LLMResult: "Re-enable a trusted executable with /checks gopls PATH.", Failed: true})
 	}
 	if command := p.checks.test; command != "" && command != v.lastTest && ctx.Context().Err() == nil {
 		if r != nil {

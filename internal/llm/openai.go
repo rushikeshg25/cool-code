@@ -43,6 +43,7 @@ type openaiToolCall struct {
 }
 
 type openaiMessage struct {
+	Image      *InlineImage     `json:"-"`
 	Role       string           `json:"role"`
 	Content    string           `json:"content,omitempty"`
 	ToolCalls  []openaiToolCall `json:"tool_calls,omitempty"`
@@ -58,7 +59,7 @@ func (p *openaiProvider) buildBody(req Request) (map[string]any, map[string]stri
 	for _, m := range req.Messages {
 		switch m.Role {
 		case RoleUser:
-			messages = append(messages, openaiMessage{Role: "user", Content: m.Text})
+			messages = append(messages, openaiMessage{Role: "user", Content: m.Text, Image: m.Image})
 		case RoleAssistant:
 			om := openaiMessage{Role: "assistant", Content: m.Text}
 			for _, tc := range m.ToolCalls {
@@ -273,4 +274,15 @@ func completionError(raw json.RawMessage) error {
 	}
 	_ = json.Unmarshal(raw, &detail)
 	return httpStatusError(detail.Code, append(append([]byte(`{"error":`), raw...), '}'))
+}
+
+func (m openaiMessage) MarshalJSON() ([]byte, error) {
+	type textOnly openaiMessage
+	if m.Image == nil {
+		return json.Marshal(textOnly(m))
+	}
+	return json.Marshal(map[string]any{"role": m.Role, "content": []any{
+		map[string]string{"type": "text", "text": m.Content},
+		map[string]any{"type": "image_url", "image_url": map[string]string{"url": "data:" + m.Image.MIME + ";base64," + m.Image.Data}},
+	}})
 }

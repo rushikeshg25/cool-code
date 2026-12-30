@@ -76,6 +76,7 @@ type Processor struct {
 	setupError     error
 	ctxMgr         *contextManager
 	toolDefs       []llm.ToolDef
+	discovered     map[string]bool
 	toolCtx        tools.Context
 	allowDangerous bool
 	confirmEdits   bool
@@ -138,6 +139,7 @@ func New(rootDir string, cfg config.Config, opts Options) (*Processor, error) {
 }
 
 func (p *Processor) buildToolDefs() {
+	p.toolCtx.Outputs = &tools.OutputStore{}
 	p.readSlots = make(chan struct{}, 4)
 	p.agentSlots = make(chan struct{}, 2)
 	defs := make([]llm.ToolDef, 0, len(tools.All)+2)
@@ -176,14 +178,14 @@ func (p *Processor) buildToolDefs() {
 
 // Keep disallowed actions out of read-only requests. Dispatch still checks
 // each call because a provider can return tools outside the advertised set.
-func (p *Processor) availableTools() []llm.ToolDef {
+func (p *Processor) permittedTools() []llm.ToolDef {
 	agentMode := p.Mode() == types.ModeAgent
 	if agentMode && len(p.rules) == 0 {
 		return p.toolDefs
 	}
 	defs := make([]llm.ToolDef, 0, len(p.toolDefs))
 	for _, d := range p.toolDefs {
-		if p.rules[d.Name] != "deny" && (agentMode || !tools.IsMutating(d.Name)) {
+		if p.Rule(d.Name) != "deny" && (agentMode || !tools.IsMutating(d.Name)) {
 			defs = append(defs, d)
 		}
 	}
@@ -201,6 +203,9 @@ func (p *Processor) ApprovalChecks() (actions, edits bool) {
 // ProcessQuery runs one user query to completion, returning the final assistant
 // text. Reporter may be nil.
 func (p *Processor) ProcessQuery(ctx context.Context, query string, reporter Reporter) (string, error) {
+	return p.processQuery(ctx, query, reporter, nil)
+}
+func (p *Processor) processQuery(ctx context.Context, query string, reporter Reporter, image *llm.InlineImage) (string, error) {
 	p.TraceInput("main", query)
 	if p.provider == nil {
 		if p.setupError != nil {
@@ -230,6 +235,21 @@ func (p *Processor) ProcessQuery(ctx context.Context, query string, reporter Rep
 		if err != nil {
 			return finalText, err
 		}
+		if image != nil {
+			req.Messages = append([]llm.Message(nil), req.Messages...)
+			attached := false
+			prompt := security.Redact(query)
+			for i := len(req.Messages) - 1; i >= 0; i-- {
+				if req.Messages[i].Role == llm.RoleUser && req.Messages[i].Text == prompt {
+					attached = true
+					req.Messages[i].Image = image
+					break
+				}
+			}
+			if !attached {
+				return "", errors.New("the attachment prompt was omitted from context. Ask again with a shorter prompt")
+			}
+		}
 		if recovering && requestSize(req) >= rejected {
 			return finalText, errors.New("provider context limit reached and no smaller safe request is available. Unpin large files or shorten the turn")
 		}
@@ -254,6 +274,7 @@ func (p *Processor) ProcessQuery(ctx context.Context, query string, reporter Rep
 			}
 			return finalText, err
 		}
+		image = nil
 		recovering = false
 		p.calibrate(req, resp.Usage.Input)
 		if len(resp.ToolCalls) == 0 {
@@ -291,6 +312,7 @@ func (p *Processor) ProcessQuery(ctx context.Context, query string, reporter Rep
 		}
 
 		toolCtx := p.toolCtx
+		toolCtx.Gopls = p.trustedGopls()
 		toolCtx.Ctx = ctx
 		batch := &tools.EditBatch{}
 		toolCtx.Edits = batch
@@ -306,6 +328,19 @@ func (p *Processor) ProcessQuery(ctx context.Context, query string, reporter Rep
 		for i, call := range resp.ToolCalls {
 			p.traceToolStart("main", requestID, i, call)
 			switch {
+			case call.Name == "tool_search":
+				if p.discovered == nil {
+					results[i] = &types.ToolResult{Failed: true, LLMResult: "Discovery is off."}
+					continue
+				}
+				if denied, msg := p.gate(call); denied {
+					results[i] = &types.ToolResult{Failed: true, LLMResult: msg}
+					continue
+				}
+				result := p.discover(call.Arguments)
+				results[i] = &result
+				executed[i] = true
+				result.Display = "Tool search"
 			case call.Name == updateTaskListTool:
 				results[i] = &types.ToolResult{LLMResult: p.handleTaskList(call, reporter)}
 			case call.Name == spawnAgentTool:
@@ -332,7 +367,7 @@ func (p *Processor) ProcessQuery(ctx context.Context, query string, reporter Rep
 				resp.ToolCalls[i] = call
 				if declined, msg := p.gate(call); declined {
 					results[i] = &types.ToolResult{Failed: true, LLMResult: msg}
-				} else if tools.IsReadOnly(call.Name) {
+				} else if tools.IsReadOnly(call.Name) && call.Name != "check_format" && !(call.Name == "find_symbol" && toolCtx.Gopls != "") {
 					readIdx = append(readIdx, i)
 				} else {
 					mutIdx = append(mutIdx, i)
@@ -450,19 +485,13 @@ func (p *Processor) ProcessQuery(ctx context.Context, query string, reporter Rep
 				reporter.Status(toolStatus(call.Name))
 			}
 			startTool(i)
+			if call.Name == "diagnostics" || call.Name == "find_symbol" {
+				toolCtx.Gopls = p.trustedGopls()
+			}
 			finishTool(i, p.runMeteredTool(toolCtx, "main", requestID, i, call, false))
 			// Record evidence in execution order, before automatic checks can
 			// attach a failure to the edit that triggered them.
-			switch call.Name {
-			case "edit_file", "new_file", "apply_patch":
-				if !results[i].Failed && batch.Changed() {
-					checks = turnChecks{edited: true, failed: make(map[string]bool)}
-				}
-			case "run_tests":
-				checks.observe(call.Name, *results[i])
-			case "shell_command", "lint_fix":
-				checks.tested, checks.lastTest = false, ""
-			}
+			checks.record(call, *results[i], batch.Changed())
 			if structuralTools[call.Name] {
 				treeDirty = true
 			}
@@ -535,7 +564,7 @@ func (p *Processor) ProcessQuery(ctx context.Context, query string, reporter Rep
 func (p *Processor) gate(call llm.ToolCall) (bool, string) {
 	reason := tools.DangerReason(call.Name, call.Arguments)
 	checkAction, checkEdit := p.ApprovalChecks()
-	rule := p.rules[call.Name]
+	rule := p.Rule(call.Name)
 	if rule == "deny" {
 		return true, "User denied " + call.Name + " for this session."
 	}
@@ -889,7 +918,9 @@ func (p *Processor) Snapshot() (messages []llm.Message, summary string, pinned [
 // Restore loads persisted session state.
 func (p *Processor) Restore(messages []llm.Message, summary string, pinned []string, mode types.AgentMode) {
 	p.stopDetailedTrace()
+	p.toolCtx.Outputs.Clear()
 	p.mu.Lock()
+	p.discovered = nil
 	p.rules = nil
 	p.testGrants = nil
 	p.checks = checkOptions{}
@@ -959,6 +990,7 @@ func (p *Processor) SetupError() error { return p.setupError }
 
 // Close releases optional resources owned by this processor.
 func (p *Processor) Close() error {
+	p.toolCtx.Outputs.Clear()
 	p.toolCtx.Processes.Close()
 	if p.toolCtx.Browser != nil {
 		return p.toolCtx.Browser.Close()

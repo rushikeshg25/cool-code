@@ -18,7 +18,8 @@ var All = []Tool{
 	applyPatchTool,
 	validatePatchTool,
 	newFileTool,
-	openFileAtTool,
+	checkFormatTool,
+	readOutputTool,
 	renameFileTool,
 	listRecentFilesTool,
 	replaceInFilesTool,
@@ -26,11 +27,14 @@ var All = []Tool{
 	globTool,
 	grepTool,
 	findSymbolTool,
+	diagnosticsTool,
+	dependencyGraphTool,
 	shellCommandTool,
 	runTestsTool,
 	lintFixTool,
 	formatFileTool,
 	addScriptTool,
+	gitHistoryTool,
 	gitStatusTool,
 	gitDiffTool,
 	gitCommitTool,
@@ -49,6 +53,7 @@ var byName = func() map[string]Tool {
 	for _, t := range All {
 		m[t.Name] = t
 	}
+	m[openFileAtTool.Name] = openFileAtTool // replay older saved calls
 	return m
 }()
 
@@ -73,6 +78,7 @@ func RunReadOnly(ctx Context, name string, args json.RawMessage) types.ToolResul
 	if !IsReadOnly(name) || IsMutating(name) {
 		return fail("Tool refused", "Tool is not permitted in read-only exploration: "+name)
 	}
+	ctx.Gopls = ""
 	return Run(ctx, name, args)
 }
 

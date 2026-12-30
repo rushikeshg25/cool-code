@@ -61,7 +61,16 @@ func (p *Processor) TestGrantCount() int {
 }
 
 // Summarize effective named rules separately from global approval defaults.
-func (p *Processor) Rule(name string) string { return p.rules[name] }
+func (p *Processor) Rule(name string) string {
+	if name == "open_file_at" || name == "read_file" {
+		for _, action := range []string{"deny", "ask"} {
+			if p.rules["read_file"] == action || p.rules["open_file_at"] == action {
+				return action
+			}
+		}
+	}
+	return p.rules[name]
+}
 
 func (p *Processor) grantDetails() string {
 	p.mu.Lock()

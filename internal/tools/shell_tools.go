@@ -45,7 +45,7 @@ var shellCommandTool = Tool{
 		}
 		res := execCommand(ctx.Context(), a.Command, dir, commandTimeout(a.Timeout))
 		display := res.summary("Command")
-		return types.ToolResult{Display: display, LLMResult: res.evidence(a.Command, dir), Failed: !res.success}
+		return types.ToolResult{Display: display, LLMResult: res.record(a.Command, dir, ctx.Outputs, nil), Failed: !res.success}
 	},
 }
 
@@ -75,7 +75,15 @@ var runTestsTool = Tool{
 		}
 		res := execCommand(ctx.Context(), command, ctx.RootDir, commandTimeout(a.Timeout))
 		display := res.summary("Tests")
-		return types.ToolResult{Display: display, LLMResult: res.evidence(command, ctx.RootDir), Failed: !res.success}
+		report := summarizeTests(command, res)
+		if report.Scope == "focused" {
+			display += " · focused"
+		}
+		inconclusive := report.Outcome == "no_tests" || report.Outcome == "skipped" || res.success && (report.Outcome == "failed" || report.Outcome == "build_failed")
+		if inconclusive {
+			display = "Tests inconclusive · " + report.Outcome
+		}
+		return types.ToolResult{Display: display, LLMResult: res.record(command, ctx.RootDir, ctx.Outputs, &report), Failed: !res.success || inconclusive}
 	},
 }
 
@@ -104,7 +112,7 @@ var lintFixTool = Tool{
 		}
 		res := execCommand(ctx.Context(), command, ctx.RootDir, commandTimeout(a.Timeout))
 		display := res.summary("Lint/format")
-		return types.ToolResult{Display: display, LLMResult: res.evidence(command, ctx.RootDir), Failed: !res.success}
+		return types.ToolResult{Display: display, LLMResult: res.record(command, ctx.RootDir, ctx.Outputs, nil), Failed: !res.success}
 	},
 }
 
@@ -128,12 +136,12 @@ var formatFileTool = Tool{
 		}
 		rel := toRelative(resolved, ctx.RootDir)
 		argv := formatFileArgv(rel)
-		res := execArgv(ctx.Context(), ctx.RootDir, 0, argv[0], argv[1:]...)
+		res := execute(ctx.Context(), ctx.RootDir, 0, true, argv[0], argv[1:]...)
 		display := "File formatted"
 		if !res.success {
 			display = "Formatting failed"
 		}
-		return types.ToolResult{Display: display, LLMResult: res.evidence(strings.Join(argv, " "), ctx.RootDir), Failed: !res.success}
+		return types.ToolResult{Display: display, LLMResult: res.record(strings.Join(argv, " "), ctx.RootDir, ctx.Outputs, nil), Failed: !res.success}
 	},
 }
 

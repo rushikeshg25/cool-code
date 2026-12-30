@@ -37,7 +37,7 @@ func indexRepo(root string, check project.GitIgnoreChecker, depth int) (string, 
 		return tree, nil
 	}
 	var b strings.Builder
-	fmt.Fprintf(&b, "%s/ (%d entries, focused map. Use glob and grep for more.)\n", filepath.Base(root), len(index))
+	fmt.Fprintf(&b, "%s/ (%d entries, focused map. Use glob, grep and dependency_graph for Go importers.)\n", filepath.Base(root), len(index))
 	for _, path := range index {
 		if !strings.ContainsRune(path.path, filepath.Separator) && b.Len()+len(path.path) < 5600 {
 			b.WriteString(path.path + "\n")

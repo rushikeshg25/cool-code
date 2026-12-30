@@ -28,7 +28,7 @@ or run a single prompt from a script.
 ## Quickstart
 
 This is the **dev branch**. It adds [CLI proxy support](#cli-proxy) and
-[usage logs](#dev-token-metering) to Cool-Code 2.9.1. The
+[usage logs](#dev-token-metering) to Cool-Code 2.10.0. The
 [stable downloads](https://github.com/rushikeshg25/cool-code/releases/latest)
 use separate provider settings.
 
@@ -120,6 +120,9 @@ and how many failed. The final transcript lists results in request order.
 | Keep a file in context | `/pin` and `/unpin` |
 | Review the next request and manage history | `/context` and `/compact preview`, `draft`, `apply`, `undo` |
 | Check edits automatically | `/checks` |
+| Review local changes | `/review [working\|staged\|commit REF\|base REF]` |
+| Inspect or reduce the tool list | `/tools`, `/tools compact`, `/tools all` |
+| Attach a project screenshot | `/image PATH QUESTION` |
 | Review or reverse the latest structured edits | `/checkpoint` |
 | Check task progress | `/tasks` |
 | Check command and edit approvals | `/permissions` |
@@ -280,6 +283,16 @@ and [verification](docs/harness-reliability.md) for tool behavior and examples.
 See the [previous README](README-v1.md) for [earlier releases](README-v1.md#changelog).
 
 <!-- The release workflow extracts notes under a heading of the form ### X.Y.Z: Title. -->
+
+### 2.10.0-dev.1: Better test evidence and code navigation
+
+- Preserve passing tests across read-only Go formatting checks and invalidate them after possible writes. See failed Go tests, subtests and focused rerun suggestions.
+- Search retained command output without repeating a long run. Wait for an owned process to signal readiness or exit.
+- Find Go definitions, references, implementations and diagnostics with an explicitly enabled language server. Inspect direct importers and likely affected tests.
+- Review working changes, staged edits, commits or a base branch with `/review`. Inspect file history and blame.
+- Try `/tools compact` for on-demand tools or attach a selected PNG or JPEG with `/image`.
+- Read the [tool guide](docs/agent-tools.md) and [Kubernetes and Django results](docs/agent-replays.md).
+- Keep the CLI proxy, its credentials, model discovery and usage tracing on dev.
 
 ### 2.9.1-dev.1: One exit command in the menu
 

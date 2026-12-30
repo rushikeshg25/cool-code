@@ -265,10 +265,11 @@ var grepTool = Tool{
 
 var findSymbolTool = Tool{
 	Name:        "find_symbol",
-	Description: "Searches for a symbol or pattern using ripgrep (rg).",
+	Description: "Lexical search by default. For Go definition, references or implementation provide action, identifier pattern, filePath, line and column. Requires operator-enabled gopls.",
 	ReadOnly:    true,
 	Schema: obj(map[string]any{
-		"pattern": strProp("Regex or string pattern to search for."),
+		"action": strProp("lexical, definition, references or implementation"), "filePath": strProp("Project Go file"), "line": numProp("One-based line"), "column": numProp("One-based byte column at identifier start"),
+		"pattern": strProp("Regex for lexical search or exact Go identifier."),
 		"include": strProp("Optional glob filter for files."),
 		"path":    strProp("Optional absolute path to search."),
 	}, "pattern"),
@@ -283,6 +284,17 @@ var findSymbolTool = Tool{
 		}
 		if strings.TrimSpace(a.Pattern) == "" {
 			return fail("Invalid arguments", "pattern is required.")
+		}
+		var q goQuery
+		if err := json.Unmarshal(args, &q); err != nil {
+			return fail("Invalid symbol query", err.Error())
+		}
+		label := "Lexical matches (ripgrep)"
+		if q.Action != "" && q.Action != "lexical" {
+			if ctx.Gopls != "" {
+				return goLocations(ctx, q)
+			}
+			label = "Lexical fallback only (no authorized gopls)"
 		}
 		searchPath := a.Path
 		if searchPath == "" {
@@ -341,9 +353,9 @@ var findSymbolTool = Tool{
 			output.WriteString(res.combined())
 		}
 		if output.Len() == 0 {
-			return types.ToolResult{Display: "No matches found", LLMResult: "No matches found."}
+			return types.ToolResult{Display: label, LLMResult: label + " · No matches found."}
 		}
-		return types.ToolResult{Display: "Symbol search results", LLMResult: output.String()}
+		return types.ToolResult{Display: label, LLMResult: label + "\n" + output.String()}
 	},
 }
 

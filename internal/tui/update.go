@@ -638,7 +638,7 @@ func (m *model) submit() (tea.Model, tea.Cmd) {
 	if value == "" {
 		return m, nil
 	}
-	if strings.HasPrefix(value, "/") {
+	if strings.HasPrefix(value, "/") && localCommand(value) != "/image" {
 		m.proc.TraceInput("command", value)
 	}
 	m.inputHist = append(m.inputHist, value)
@@ -669,6 +669,11 @@ func (m *model) submit() (tea.Model, tea.Cmd) {
 }
 
 func (m *model) runQuery(text string) (tea.Model, tea.Cmd) {
+	proc, br := m.proc, m.bridge
+	return m.runTurn(text, func(ctx context.Context) (string, error) { return proc.ProcessQuery(ctx, text, br) })
+}
+
+func (m *model) runTurn(text string, execute func(context.Context) (string, error)) (tea.Model, tea.Cmd) {
 	m.followOutput = true
 	m.processing = true
 	m.turnStart = time.Now()
@@ -677,10 +682,8 @@ func (m *model) runQuery(text string) (tea.Model, tea.Cmd) {
 	m.status = "Thinking…"
 	ctx, cancel := context.WithCancel(context.Background())
 	m.cancelTurn = cancel
-	proc := m.proc
-	br := m.bridge
 	run := func() tea.Msg {
-		final, err := proc.ProcessQuery(ctx, text, br)
+		final, err := execute(ctx)
 		return doneMsg{final: final, err: err}
 	}
 	return m, tea.Batch(run, m.sp.Tick)

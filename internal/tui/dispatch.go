@@ -54,6 +54,27 @@ func (m *model) dispatchCommand(raw string) (tea.Model, tea.Cmd) {
 		} else {
 			m.appendSystem(details)
 		}
+	case "/tools":
+		m.appendSystem(m.proc.ToolMenu(strings.TrimSpace(strings.TrimPrefix(raw, parts[0]))))
+	case "/review":
+		target := strings.TrimSpace(strings.TrimPrefix(raw, parts[0]))
+		proc, br := m.proc, m.bridge
+		return m.runTurn(raw, func(ctx context.Context) (string, error) {
+			result, err := proc.Review(ctx, target, br)
+			if err == nil {
+				br.Assistant(result)
+			}
+			return "", err
+		})
+	case "/image":
+		if len(parts) < 3 {
+			m.appendError("Usage: /image project/path.png QUESTION. Check the screenshot for private data before sending.")
+			break
+		}
+		path := parts[1]
+		question := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(strings.TrimPrefix(raw, parts[0])), path))
+		proc, br := m.proc, m.bridge
+		return m.runTurn("[Image] "+question, func(ctx context.Context) (string, error) { return proc.ProcessImage(ctx, path, question, br) })
 	case "/checks":
 		m.appendSystem(m.proc.Checks(strings.TrimSpace(strings.TrimPrefix(raw, parts[0]))))
 	case "/checkpoint":
