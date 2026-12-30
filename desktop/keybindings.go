@@ -11,6 +11,7 @@ import (
 
 	gioevent "gioui.org/io/event"
 	"gioui.org/io/key"
+	"gioui.org/layout"
 	"golang.org/x/exp/shiny/materialdesign/icons"
 )
 
@@ -200,6 +201,11 @@ func (s *screen) changeBinding(id string, next *shortcut) {
 	s.saveKeys(p)
 }
 func (s *screen) captureKey(k key.Event) {
+	// Gio sends a press for each modifier in a chord on some platforms.
+	switch k.Name {
+	case key.NameCtrl, key.NameShift, key.NameAlt, key.NameSuper, key.NameCommand:
+		return
+	}
 	id := s.keys.record
 	if k.Name == key.NameEscape {
 		s.keys.record = ""
@@ -321,9 +327,14 @@ func (s *screen) bindingRows() ([]W, W) {
 		scope = "This project"
 	}
 	scopeButton := s.choice("key-scope", scope, func() { k.project = !k.project; s.panelList.ScrollTo(0); k.record = "" })
-	top := row(flex(s.edit(&s.pageSearch, "Search keybindings")), gap(6), rigid(s.button("key-add", "Add", icons.ContentAdd, k.add, func() { k.add = !k.add; k.record = ""; k.json = false })), gap(4), rigid(s.button("key-json", "JSON", nil, k.json, func() { k.json = !k.json; k.record = "" })))
+	top := row(flex(s.edit(&s.pageSearch, "Search keybindings")), gap(6), rigid(s.button("key-add", "Add shortcut", icons.ContentAdd, k.add, func() { k.add = !k.add; k.record = ""; k.json = false })), gap(4), rigid(s.button("key-json", "JSON", nil, k.json, func() { k.json = !k.json; k.record = "" })))
 	if k.record != "" {
-		top = s.caption("Press a new shortcut for "+k.record+" or Escape to cancel.", s.accentText)
+		for _, spec := range bindable {
+			if spec.id == k.record {
+				top = s.caption("Press a new shortcut for “"+spec.label+"” or Escape to cancel.", s.accentText)
+				break
+			}
+		}
 	}
 	if k.json {
 		raw, _ := json.MarshalIndent(k.prefs, "", "  ")
@@ -339,6 +350,7 @@ func (s *screen) bindingRows() ([]W, W) {
 		rows = append(rows, s.caption("Choose a command to add a second shortcut. Press Escape to cancel recording.", s.accentText))
 	}
 	q := strings.ToLower(strings.TrimSpace(s.pageSearch.Text()))
+	first := len(rows)
 	for _, b := range bindable {
 		v := k.prefs.value(s.keyScope(), b)
 		text := shortcutLabel(v.Key)
@@ -353,7 +365,10 @@ func (s *screen) bindingRows() ([]W, W) {
 				return surface(bg, ink{}, 7, pad(10, 9, row(flex(s.label(b.label, 14, s.fg, false)), gap(6), rigid(s.keycap(text)))))
 			}, k.record == b.id))
 			when := s.button("when-"+b.id, v.When, icons.NavigationExpandMore, false, func() { v.When = contexts[(slices.Index(contexts, v.When)+1)%len(contexts)]; s.changeBinding(b.id, &v) })
-			reset := s.button("reset-"+b.id, "Reset", nil, false, func() { s.changeBinding(b.id, nil) })
+			reset := (layout.Spacer{Width: 56}).Layout
+			if _, changed := k.prefs.Scopes[s.keyScope()][b.id]; changed {
+				reset = s.button("reset-"+b.id, "Reset", nil, false, func() { s.changeBinding(b.id, nil) })
+			}
 			if g.Constraints.Max.X < g.Dp(570) {
 				return col(rigid(button), rigid(row(rigid(when), space(), rigid(reset))), rigid(s.lineRule))(g)
 			}
@@ -367,6 +382,9 @@ func (s *screen) bindingRows() ([]W, W) {
 		if strings.Contains(strings.ToLower(pair[0]+" "+pair[1]), q) {
 			rows = append(rows, pad(10, 5, row(flex(s.label(pair[0], 13, s.muted, false)), rigid(s.keycap(pair[1])))))
 		}
+	}
+	if len(rows) == first {
+		rows = append(rows, pad(10, 12, s.caption("No matching shortcuts. Search by action, shortcut or focus condition.", s.muted)))
 	}
 	return rows, top
 }

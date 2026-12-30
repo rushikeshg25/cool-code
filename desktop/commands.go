@@ -114,6 +114,19 @@ func (s *screen) runStaged() {
 
 func (s *screen) updatePage(g C) {
 	switch s.panel {
+	case "Keyboard shortcuts":
+		if s.keys.record == "" && !s.keys.json {
+			before := s.pageSearch.Text()
+			for {
+				if _, ok := s.pageSearch.Update(g); !ok {
+					break
+				}
+			}
+			if s.pageSearch.Text() != before {
+				s.panelList.ScrollTo(0)
+			}
+		}
+		return
 	case "Search project":
 		if _, enter := searchKeys(g, &s.pageSearch); enter {
 			s.searchProject()

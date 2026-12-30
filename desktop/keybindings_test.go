@@ -1,8 +1,9 @@
 package main
 
 import (
-	"gioui.org/io/key"
 	"testing"
+
+	"gioui.org/io/key"
 )
 
 func TestRecordProjectKeybindingAndConflicts(t *testing.T) {
@@ -23,6 +24,12 @@ func TestRecordProjectKeybindingAndConflicts(t *testing.T) {
 	}
 	s.buttons["bind-commands"].Click()
 	press(key.NameF10, 0)
+	// Desktop backends deliver individual modifiers before the actual key.
+	press(key.NameCtrl, 0)
+	press(key.NameShift, key.ModShortcut)
+	if s.keys.record != "commands" || s.pageError != "" {
+		t.Fatalf("modifier completed capture: %q %s", s.keys.record, s.pageError)
+	}
 	press("R", key.ModShortcut|key.ModShift)
 	if s.pageError != "" || s.keys.record != "" {
 		t.Fatalf("record: %s %s", s.pageError, s.keys.record)
@@ -85,5 +92,45 @@ func TestPaneBindingsRespectFocusAndApprovals(t *testing.T) {
 	press(key.NameReturn, 0)
 	if s.current.action != "grep" || s.current.value != "file.name" || s.editor.Text() != "unsent" {
 		t.Fatal("wrong search", s.current)
+	}
+}
+
+func TestAdditionalBindingAndReset(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	s, press := keyboard(t)
+	press(key.NameF1, 0)
+	click := func(id string) {
+		t.Helper()
+		if s.buttons[id] == nil {
+			t.Fatal("missing button", id)
+		}
+		s.buttons[id].Click()
+		press(key.NameF10, 0)
+	}
+	click("key-add")
+	click("bind-commands")
+	press(key.NameAlt, key.ModShortcut)
+	press("D", key.ModShortcut|key.ModAlt)
+	if _, err := s.keys.prefs.resolve(s.root); err != nil {
+		t.Fatal(err)
+	}
+	press(key.NameEscape, 0)
+	press("D", key.ModShortcut|key.ModAlt)
+	if s.panel != "Commands" {
+		t.Fatal("extra shortcut did not open palette", s.pageError)
+	}
+	press(key.NameEscape, 0)
+	press(key.NameF1, 0)
+	click("reset-commands")
+	press(key.NameEscape, 0)
+	press("D", key.ModShortcut|key.ModAlt)
+	if s.panel != "" {
+		t.Fatal("extra shortcut survived reset")
+	}
+	press("P", key.ModShortcut|key.ModShift)
+	if s.panel != "Commands" {
+		t.Fatal("default shortcut missing after reset")
 	}
 }

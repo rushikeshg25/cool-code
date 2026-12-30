@@ -297,6 +297,7 @@ func (s *screen) show(panel string) {
 	s.focus = &s.editor
 	s.keys.record = ""
 	if panel == "Keyboard shortcuts" {
+		s.keys.add, s.keys.json = false, false
 		s.loadKeys()
 		s.pageSearch.SingleLine = true
 		s.focus = &s.pageSearch
