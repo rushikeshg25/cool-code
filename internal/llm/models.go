@@ -22,7 +22,7 @@ import (
 )
 
 // ModelInfo keeps routing identity separate from the provider's model ID.
-type ModelInfo struct{ Provider, ID, Name string }
+type ModelInfo struct{ Provider, ID, Name, FastTier string }
 type ModelCatalog struct {
 	Models   []ModelInfo
 	Warnings []string
@@ -30,6 +30,9 @@ type ModelCatalog struct {
 
 // ConfigForModel preserves an active connection only when its provider matches.
 func ConfigForModel(current config.LLM, provider, id string) (config.LLM, error) {
+	if provider != ResolveProvider(current) || current.Model != id {
+		current.ServiceTier = ""
+	}
 	if provider != ResolveProvider(current) {
 		// Generic environment overrides have no provider identity. Never forward
 		// their credential to a different provider during discovery or selection.
@@ -88,6 +91,45 @@ func DiscoverModels(ctx context.Context, current config.LLM) ModelCatalog {
 	})
 	sort.Strings(out.Warnings)
 	return out
+}
+
+// FastTier returns the wire value for an explicit Fast mode request. Model
+// names alone do not establish support at a custom endpoint. The public
+// fallback follows https://developers.openai.com/api/docs/guides/fast-mode.
+func FastTier(cfg config.LLM, models []ModelInfo) string {
+	provider := ResolveProvider(cfg)
+	switch provider {
+	case "google", "anthropic", "openrouter":
+		return ""
+	}
+	for _, m := range models {
+		if m.Provider == provider && m.ID == cfg.Model && m.FastTier != "" {
+			return m.FastTier
+		}
+	}
+	if provider == "openai" && resolveBaseURL(cfg, provider) == "" {
+		switch cfg.Model {
+		case "gpt-6.3-astra", "gpt-6.2-astra", "gpt-6.2-sol", "gpt-6.1-sol", "gpt-6.1-terra",
+			"gpt-6-luna", "gpt-6-astra", "gpt-6-sol", "gpt-5.6-sol":
+			return "fast"
+		}
+	}
+	return ""
+}
+
+func advertisedTier(fields ...json.RawMessage) string {
+	for _, raw := range fields {
+		var tiers []string
+		if len(raw) == 0 || json.Unmarshal(raw, &tiers) != nil {
+			continue
+		}
+		for _, tier := range []string{"fast", "priority"} {
+			if slices.Contains(tiers, tier) {
+				return tier
+			}
+		}
+	}
+	return ""
 }
 
 // ListModels uses the same endpoint validation and credential resolution as inference.
@@ -164,10 +206,12 @@ func ListModels(ctx context.Context, cfg config.LLM) ([]ModelInfo, error) {
 		}
 		var body struct {
 			Data []struct {
-				ID, Name     string
-				DisplayName  string `json:"display_name"`
-				Lifecycle    string
-				Architecture struct {
+				ID, Name       string
+				Tiers          json.RawMessage `json:"service_tiers"`
+				SupportedTiers json.RawMessage `json:"supported_service_tiers"`
+				DisplayName    string          `json:"display_name"`
+				Lifecycle      string
+				Architecture   struct {
 					Output []string `json:"output_modalities"`
 				}
 				Endpoints []string
@@ -183,12 +227,12 @@ func ListModels(ctx context.Context, cfg config.LLM) ([]ModelInfo, error) {
 		if json.Unmarshal(raw, &body) != nil || (name == "google" && body.Models == nil) || (name != "google" && body.Data == nil) {
 			return nil, errors.New("invalid model catalog JSON")
 		}
-		add := func(id, label string) {
+		add := func(id, label, tier string) {
 			if id == "" || seen[id] || security.SanitizeLine(id) != id {
 				return
 			}
 			seen[id] = true
-			out = append(out, ModelInfo{Provider: name, ID: id, Name: security.SanitizeLine(label)})
+			out = append(out, ModelInfo{Provider: name, ID: id, Name: security.SanitizeLine(label), FastTier: tier})
 		}
 		for _, m := range body.Data {
 			if m.Lifecycle == "retired" {
@@ -206,11 +250,11 @@ func ListModels(ctx context.Context, cfg config.LLM) ([]ModelInfo, error) {
 			if m.Name == "" {
 				m.Name = m.DisplayName
 			}
-			add(m.ID, m.Name)
+			add(m.ID, m.Name, advertisedTier(m.Tiers, m.SupportedTiers))
 		}
 		for _, m := range body.Models {
 			if slices.Contains(m.Methods, "generateContent") && !nonChatModelID(m.Name) {
-				add(strings.TrimPrefix(m.Name, "models/"), m.DisplayName)
+				add(strings.TrimPrefix(m.Name, "models/"), m.DisplayName, "")
 			}
 		}
 		next := ""

@@ -12,6 +12,8 @@ import (
 
 // LLM holds model/provider settings.
 type LLM struct {
+	// ServiceTier is a runtime opt-in. A checkout must never enable paid acceleration.
+	ServiceTier       string   `json:"-"`
 	Model             string   `json:"model"`
 	Provider          string   `json:"provider,omitempty"`
 	BaseURL           string   `json:"baseUrl,omitempty"`
