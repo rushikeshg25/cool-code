@@ -60,6 +60,7 @@ func saveLocal[T any](name string, current, next T) error {
 const chatFile = "desktop-chat.json"
 
 type chatOptions struct {
+	FullView, DockFiles                                   bool
 	Plain, ModifiedEnter, OriginalSize, Steer, LastPrompt bool
 	ExpandedPreview                                       bool
 }
@@ -94,6 +95,13 @@ func (s *screen) chatRows() []W {
 	if opts.Steer {
 		follow = "Steer"
 	}
+	where, files := "Side panel", "Dialog"
+	if opts.FullView {
+		where = "Main view"
+	}
+	if opts.DockFiles {
+		files = "Side panel"
+	}
 	controls := []W{
 		toggle("rich", "Rich text composer", "Preview Markdown as you type. The original text is sent.", &opts.Plain, true),
 		s.setting("Send shortcut", "Shift+Enter always inserts a line break.", s.choice("send-key", send, func() { opts.ModifiedEnter = !opts.ModifiedEnter; s.setChat(opts) })),
@@ -106,6 +114,8 @@ func (s *screen) chatRows() []W {
 	return []W{
 		s.group("Composer", controls...),
 		s.group("Follow-ups", s.setting("While a reply is running", "Queue for the next turn or steer the current turn. Use "+opposite+" for the other behavior once.", s.choice("follow-mode", follow, func() { opts.Steer = !opts.Steer; s.setChat(opts) }))),
+		s.group("Subagents and side chats", s.setting("Open conversations in", "Ctrl-click or middle-click to open in the main view.", s.choice("chat-placement", where, func() { opts.FullView = !opts.FullView; s.setChat(opts) }))),
+		s.group("File links", s.setting("Open file links in", "A dialog keeps the current right pane open.", s.choice("file-placement", files, func() { opts.DockFiles = !opts.DockFiles; s.setChat(opts) }))),
 		s.group("Opening threads", toggle("last-prompt", "Open at my last message", "Start at your latest prompt with the answer below it.", &opts.LastPrompt, false)),
 	}
 }

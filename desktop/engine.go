@@ -239,6 +239,8 @@ func (w *workspace) info() info {
 }
 
 type request struct {
+	dialog                       bool
+	line                         int
 	mailbox                      *turnMailbox
 	originalSize                 bool
 	action, value, provider, key string
@@ -475,7 +477,7 @@ func (w *workspace) run(ctx context.Context, r request, b *bridge) error {
 		var answer string
 		answer, err = p.PrepareAside()(ctx, r.value)
 		if err == nil {
-			b.note(answer)
+			b.line("aside-answer", answer)
 		}
 	case "context":
 		b.note(p.BudgetDetails() + "\nPinned files\n" + strings.Join(p.PinnedFiles(), "\n"))

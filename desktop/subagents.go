@@ -170,6 +170,7 @@ func (s *screen) inspectAgent(a *agentRun) {
 	if s.panel != agentPanel {
 		s.toggleTool(agentPanel)
 	}
+	s.dock.full = s.alternateOpen || s.chatOptions.FullView
 	s.crew.selected = a
 	s.crew.choosing = false
 	s.crew.list = widget.List{}
@@ -185,9 +186,9 @@ func (s *screen) agentTabs(id string, two bool) []layout.FlexChild {
 	runs := s.crew.runs
 	n := len(runs) - 1
 	button := func(r *agentRun, id string, extra int) layout.FlexChild {
-		return rigid(s.agentTab(r, id, s.panel == agentPanel && s.crew.selected == r, extra))
+		return rigid(s.agentTab(r, id, s.panel == agentPanel && s.crew.selected == r, max(0, extra)))
 	}
-	if n == 0 || !two {
+	if n <= 0 || !two {
 		return []layout.FlexChild{button(a, id, n)}
 	}
 	first, second := runs[n-1], runs[n]

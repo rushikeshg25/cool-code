@@ -391,7 +391,7 @@ func (s *screen) message(g C, i int) D {
 	copyButton := s.copyAction("copy"+key, "", m.body)
 	if m.role == "Cool-Code" {
 		return pad(30, 8, func(g C) D {
-			body := pad(0, 4, s.markdown(key, m.body))
+			body := pad(0, 4, s.answerBody(key, m.body))
 			actions := copyButton
 			if m.fork != nil {
 				fork := s.button("fork-response-"+key, "Fork", icons.EditorMergeType, false, s.idle(func() {
@@ -459,8 +459,7 @@ func (s *screen) message(g C, i int) D {
 	return pad(30, 8, col(rigid(row(head...)), rigid(s.body(m.body, s.fg, tool))))(g)
 }
 
-// Keep fenced code intact. Only style block-level markup, never interpret
-// assistant text as interactive links, executable actions or HTML.
+// Fenced code stays literal. File references are separate, explicit actions.
 func (s *screen) markdown(key, body string) W {
 	if !strings.Contains(body, "\x60\x60\x60") && !strings.Contains(body, "# ") {
 		return s.body(body, s.fg, false)

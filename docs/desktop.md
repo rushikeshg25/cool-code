@@ -66,6 +66,8 @@ Open **Settings → Chat** to change how the composer and saved conversations wo
 - **Enter** sends by default. Choose **Ctrl+Enter** to let Enter insert a newline. Shift+Enter always inserts a newline. Use Cmd on macOS.
 - **Queue** waits until the current turn ends. **Steer** adds input at the next model request in that turn. It does not interrupt an active command. Press Ctrl+Enter for the opposite behavior once, or Ctrl+Shift+Enter if Ctrl+Enter is your send shortcut. On cancellation, undelivered messages stay paused.
 - **Resize image attachments** fits the longest edge of a large `/image` attachment to 2,000 pixels. Turn it off to keep original dimensions. Both modes remove metadata and require a permitted project PNG or JPEG within 10 MiB, 12 megapixels and 8,192 pixels per side.
+- **Subagents and side chats** can open in the side panel or main view. Ctrl-click or middle-click to open in the main view once. Choose **Side chat** from Project tools or use `/btw`. Each question uses the selected provider with limited thread context and no tools. Switching threads clears the side chat.
+- **File links** open a local file preview in a dialog or the right pane. The dialog leaves the pane intact. File permissions still apply.
 - **Open at my last message** scrolls a reopened conversation to the latest user message in the loaded history.
 
 ## Subagents
