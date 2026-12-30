@@ -22,6 +22,11 @@ func (s *screen) switchDraft(next thread) {
 	if s.active.id == "" || s.active.id == next.id {
 		return
 	}
+	s.saveDraft()
+	s.restoreDraft(draftKey(next))
+}
+
+func (s *screen) saveDraft() {
 	if s.drafts == nil {
 		s.drafts = make(map[string]draft)
 	}
@@ -29,7 +34,9 @@ func (s *screen) switchDraft(next thread) {
 		start, end := s.editor.Selection()
 		s.drafts[draftKey(s.active)] = draft{s.editor.Text(), start, end, s.queue}
 	}
-	key := draftKey(next)
+}
+
+func (s *screen) restoreDraft(key string) {
 	d := s.drafts[key]
 	delete(s.drafts, key)
 	// SetText alone also stores the old text in Gio's undo history.

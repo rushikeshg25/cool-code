@@ -8,7 +8,6 @@ import (
 	"image"
 	"log"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -78,26 +77,9 @@ func projectRoot(path string) (string, error) {
 	return filepath.EvalSymlinks(abs)
 }
 
-func openWindow(path string) error {
-	root, err := projectRoot(path)
-	if err != nil {
-		return err
-	}
-	exe, err := os.Executable()
-	if err != nil {
-		return err
-	}
-	cmd := exec.Command(exe, "--", root)
-	cmd.Dir = root
-	if err := cmd.Start(); err != nil {
-		return err
-	}
-	go func() { _ = cmd.Wait() }()
-	return nil
-}
-
 type screen struct {
 	library                    projectLibrary
+	visited                    []projectView
 	projectForm                projectForm
 	paste                      *projectPaste
 	keys                       keyState
@@ -185,7 +167,7 @@ func run(w *app.Window, root, resume string) error {
 	}
 	s.loadKeys()
 	w.Option(app.Title(title + " · " + filepath.Base(root)))
-	defer s.terminal.close()
+	defer s.closeTerminals()
 	defer s.speech.shutdown()
 	s.editor.Submit = true
 	s.focus = &s.editor
@@ -215,6 +197,10 @@ func run(w *app.Window, root, resume string) error {
 			g := app.NewContext(&ops, ev)
 			for n := len(s.events); n > 0; n-- {
 				s.receive(<-s.events)
+			}
+			if root != s.root {
+				root = s.root
+				w.Option(app.Title(title + " · " + filepath.Base(root)))
 			}
 			g = s.update(g)
 			s.layout(g)
@@ -366,7 +352,9 @@ func (s *screen) receive(e event) {
 	case "speech":
 		s.receiveSpeech(*e.speech)
 	case "branch":
-		s.branch = e.text
+		if e.name == s.root {
+			s.branch = e.text
+		}
 	case "older":
 		s.crew.restore(e, true)
 		s.find.scanned = 0
@@ -383,6 +371,9 @@ func (s *screen) receive(e event) {
 		s.follow = false
 		s.history.ScrollTo(max(0, n-3))
 	case "history":
+		if s.current.action == "project" {
+			s.activateProject(s.current.value, e.name)
+		}
 		s.filePattern = ""
 		s.more = e.more
 		s.messages = e.messages
@@ -391,7 +382,7 @@ func (s *screen) receive(e event) {
 		s.streamRow = 0
 		s.history.Position = layout.Position{}
 		s.follow = true
-		if s.chatOptions.LastPrompt && (s.current.action == "start" || s.current.action == "open" || s.current.action == "navigate") {
+		if s.chatOptions.LastPrompt && (s.current.action == "start" || s.current.action == "project" || s.current.action == "open" || s.current.action == "navigate") {
 			for i := len(s.messages) - 1; i >= 0; i-- {
 				if s.messages[i].role == "You" {
 					s.history.ScrollTo(i)

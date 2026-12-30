@@ -278,15 +278,7 @@ type job struct {
 func runWorker(ctx context.Context, root string, jobs <-chan job, emit func(event)) {
 	w := workspace{root: root}
 	defer w.close()
-	// Only read the branch ref. No index refresh, hooks or repository scan.
-	branchCtx, stop := context.WithTimeout(ctx, 2*time.Second)
-	defer stop()
-	go func() {
-		out, err := exec.CommandContext(branchCtx, "git", "-C", root, "symbolic-ref", "--quiet", "--short", "HEAD").Output()
-		if err == nil {
-			emit(event{kind: "branch", text: short(security.SanitizeLine(clean(strings.TrimSpace(string(out)))), 28)})
-		}
-	}()
+	go readBranch(ctx, root, emit)
 	for {
 		select {
 		case <-ctx.Done():
@@ -294,6 +286,9 @@ func runWorker(ctx context.Context, root string, jobs <-chan job, emit func(even
 		case j := <-jobs:
 			b := &bridge{ctx: j.ctx, emit: emit}
 			err := w.run(j.ctx, j.req, b)
+			if j.req.action == "project" && err == nil {
+				go readBranch(ctx, w.root, emit)
+			}
 			if err != nil {
 				message := clean(err.Error())
 				if errors.Is(err, context.Canceled) {
@@ -304,6 +299,16 @@ func runWorker(ctx context.Context, root string, jobs <-chan job, emit func(even
 			state := w.info()
 			emit(event{kind: "done", state: &state, failed: err != nil || j.ctx.Err() != nil})
 		}
+	}
+}
+
+// Keep slow Git probes off the worker and tag results with their project.
+func readBranch(ctx context.Context, root string, emit func(event)) {
+	ctx, stop := context.WithTimeout(ctx, 2*time.Second)
+	defer stop()
+	out, err := exec.CommandContext(ctx, "git", "-C", root, "symbolic-ref", "--quiet", "--short", "HEAD").Output()
+	if err == nil {
+		emit(event{kind: "branch", name: root, text: short(security.SanitizeLine(clean(strings.TrimSpace(string(out)))), 28)})
 	}
 }
 

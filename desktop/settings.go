@@ -125,11 +125,8 @@ func (s *screen) openProject() {
 	if !filepath.IsAbs(path) {
 		path = filepath.Join(s.root, path)
 	}
-	if filepath.Clean(path) == s.root {
-		s.back()
-		return
-	}
-	if err := openWindow(path); err != nil {
+	root, err := projectRoot(path)
+	if err != nil {
 		var pathErr *fs.PathError
 		switch {
 		case errors.Is(err, fs.ErrNotExist):
@@ -145,7 +142,18 @@ func (s *screen) openProject() {
 		s.focus = &s.path
 		return
 	}
-	s.back()
+	if root == s.root {
+		s.back()
+		return
+	}
+	r := request{action: "project", value: root}
+	for _, v := range s.visited {
+		if v.root == root {
+			r.resume = v.resume
+			break
+		}
+	}
+	s.startForm(r)
 }
 
 func (s *screen) formEdit(field *widget.Editor, hint string) W {

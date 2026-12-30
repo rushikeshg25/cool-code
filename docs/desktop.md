@@ -55,7 +55,9 @@ Open **Settings** with **Ctrl+,** or the gear at the bottom of the sidebar. In *
 - **Ctrl+Shift+A** opens Permissions. Older restricted chats migrate to individual denials for tools that could change state. You can reset each rule separately.
 - **Permissions** shows the current defaults. Choose **Show rules and test approvals** to inspect overrides. Enter a tool name and choose **Ask first**, **Deny** or **Reset**. Changing a rule clears test approvals and automatic checks. **Clear test approvals** removes only the remembered test grants.
 - Open **Commands** from the sidebar or the grid icon in the composer. Search by name or description. Use the arrow keys and Enter to choose. With an unsent message, commands that need the composer open a separate **Run command** form. You can supply arguments or go back without losing the draft.
-- Click the project name or press **Ctrl+O**. The picker shows the current folder first, then saved projects and their checkouts, followed by recent folders. Search by name, use ↑ and ↓ with Enter, or press **Ctrl+1** through **Ctrl+9**. A different project opens in a separate window. You can also enter an absolute path or a relative path such as `./examples`. Only open folders you trust.
+- Click the project name or press **Ctrl+O**. The picker shows the current folder first, then saved projects and their checkouts, followed by recent folders. Search by name, use ↑ and ↓ with Enter, or press **Ctrl+1** through **Ctrl+9**. Choosing a folder switches projects in the current window. You can also enter an absolute path or a relative path such as `./examples`. Only open folders you trust.
+- Return to a project to resume its last saved chat or new thread. The picker remembers folders you visited in this window, even before you save a chat. Each folder keeps its own drafts and paused follow-ups.
+- Switching projects closes the previous agent’s browser and clears its temporary permissions. If the agent has background commands running, Cool-Code asks before stopping them. Decline to stay in the current folder.
 - Paste a copied folder path with **Ctrl+V**, **Ctrl+Shift+V** or the clipboard button. Check the path and press **Enter** to open it. The picker accepts local file links and decodes escaped spaces. On Wayland, it uses `wl-paste` from `wl-clipboard` when available so you can retry after copying an image. Otherwise it uses the native clipboard.
 - The arrows above thread search move through the saved threads you visited in this window. Use **Archived** near the bottom of the sidebar to find older conversations.
 
@@ -106,11 +108,11 @@ Select the right pane icon in the header or **+** in an open pane. While the pic
 
 ### Local terminal
 
-Press **Ctrl + backtick** or use `/terminal` to start an interactive shell in the project folder. The same shell stays available across threads in this window. On Unix the desktop starts zsh, bash or fish without your usual interactive configuration, or falls back to `/bin/sh`. On Windows it starts `cmd.exe /D`.
+Press **Ctrl + backtick** or use `/terminal` to start an interactive shell in the project folder. Each folder has its own shell. It keeps running when you switch threads or projects. Return to the folder and reopen Terminal to use the same shell. On Unix the desktop starts zsh, bash or fish without your usual interactive configuration, or falls back to `/bin/sh`. On Windows it starts `cmd.exe /D`.
 
 - Scroll with the wheel, drag the scrollbar or use **Shift+Page Up** and **Shift+Page Down**. The shell keeps up to 2,000 lines of scrollback.
 - **Copy view** copies the visible rows. **Ctrl+Shift+V** pastes a single line of up to 4 KiB without control characters. Press Enter to run it.
-- **Ctrl+C** interrupts the foreground command. **End shell** stops the shell. Choose **New shell** to start over. Closing the project window ends its shell.
+- **Ctrl+C** interrupts the foreground command. **End shell** stops the shell. Choose **New shell** to start over. Closing the window ends all its project shells.
 
 Commands you type here run with your account’s permissions, without agent approval prompts. The desktop does not send the terminal buffer to the model or save it in the chat. The agent runs its own commands separately. Both can change files in the same project.
 
@@ -163,7 +165,7 @@ Press **F1** or **Ctrl+/** to see your current bindings. The table lists the def
 | Switch to a saved thread in list order | Ctrl+1 through Ctrl+9, including filtered results |
 | Next or previous saved thread | Ctrl+Tab or Ctrl+Shift+Tab |
 | Start a thread or fork the current one | Ctrl+N or `/fork` |
-| Open another project in its own window | Ctrl+O |
+| Switch projects in the current window | Ctrl+O |
 | Manage local folders and actions | **Settings → Projects** or `/projects` |
 | Run a configured project action | Ctrl+Alt+1 through Ctrl+Alt+9 |
 | Open Settings | Ctrl+, or `/settings` |
@@ -221,7 +223,7 @@ Search, the filter icon and the pencil share one row at the top of the sidebar. 
 - Drag the sidebar’s right edge to resize it. The window remembers the width while it is open.
 - Right-click a saved thread or click **…** to **Pin**, **Rename** or **Archive** it. **F2** renames the open thread or the highlighted search result. Clear the name and save to restore its automatic title. Pins stay above other threads.
 - Archiving hides a thread from the regular desktop list and search. Choose **Archived** in the filter menu, select the thread and choose **Restore** to bring it back. Names, pins and archive state live in `~/.coolcode/desktop-threads.json`. The CLI can still resume the original conversation. Refresh the project list to see changes made in another window.
-- **Drafts** stay in this window. Switch back to a saved chat to restore the text and selection. The pencil button or **Ctrl+N** starts a new thread. A dot on the pencil means it will resume your unsent draft. There is one unsent new-thread draft per window.
+- **Drafts** stay in this window. Switch back to a saved chat to restore the text and selection. The pencil button or **Ctrl+N** starts a new thread. A dot on the pencil means it will resume your unsent draft. There is one unsent new-thread draft per project in this window.
 - **Queued follow-ups** run in order after a successful reply. Stop or a failed turn pauses the queue. Return to the same thread and select **Resume** to continue, **Remove** to discard the first queued prompt, or **Edit** to move it into an empty composer. Editing pauses the remaining prompts. Check the model and permissions before resuming.
 - **Load earlier messages** appears above the oldest visible message when more history is available. The initial page usually contains up to 75 messages. Earlier pages are included when you fork, even if you haven’t loaded them.
 - Click **Fork** beside a finished assistant reply to open a new chat through that reply. The sidebar marks the new chat with **Fork ·**. Later messages and unsent drafts stay in the original chat. The header fork button and `/fork` copy the entire thread. Choose **Open parent** in the fork’s menu to return to its source if it is in the active list. Forks never change project files or rerun tools.

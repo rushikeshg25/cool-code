@@ -171,14 +171,10 @@ func (s *screen) searchDialog(g C) D {
 		paths := s.projectResults()
 		list = s.list(&s.panelList, len(paths), func(g C, i int) D { return s.projectRow(i, paths[i])(g) })
 		if len(paths) == 0 {
-			label := "Open folder in a new window"
-			if s.root == "" {
-				label = "Open project"
-			}
 			if strings.TrimSpace(s.path.Text()) == "" {
 				list = layoutTop(pad(9, 5, s.caption("Enter the full path to a project folder you trust.", s.muted)))
 			} else {
-				list = layoutTop(s.option("open-folder", label, clean(s.path.Text()), icons.FileFolderOpen, true, s.idle(s.openProject)))
+				list = layoutTop(s.option("open-folder", "Open project", clean(s.path.Text()), icons.FileFolderOpen, true, s.idle(s.openProject)))
 			}
 		}
 	} else {

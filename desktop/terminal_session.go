@@ -13,7 +13,7 @@ import (
 	pty "github.com/aymanbagabas/go-pty"
 )
 
-// One user-operated shell per project window. This has no connection to the
+// One user-operated shell per project in each window. This has no connection to the
 // agent's tool dispatcher, conversation, saved sessions, or provider.
 type terminalSession struct {
 	name     string
