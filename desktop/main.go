@@ -20,6 +20,7 @@ import (
 	"gioui.org/op"
 	"gioui.org/widget"
 	"gioui.org/widget/material"
+	"github.com/rushikeshg25/cool-code/desktop/voice"
 	"github.com/rushikeshg25/cool-code/internal/llm"
 	"golang.org/x/term"
 )
@@ -29,6 +30,10 @@ const title = "Cool-Code Desktop"
 var version = "dev"
 
 func main() {
+	if len(os.Args) == 2 && os.Args[1] == "--voice-worker" {
+		_ = voice.Worker(os.Stdin, os.Stdout)
+		return
+	}
 	showVersion := flag.Bool("version", false, "Print the desktop version")
 	resume := flag.String("resume", "", "Resume a saved thread in this directory")
 	flag.Usage = func() {

@@ -70,6 +70,7 @@ EOF
 <plist version="1.0"><dict>
   <key>CFBundleIdentifier</key><string>$id</string>
   <key>CFBundleName</key><string>$app</string>
+  <key>NSMicrophoneUsageDescription</key><string>Dictate prompts on this device when you press the microphone button.</string>
   <key>CFBundleExecutable</key><string>$name</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>${version%%-*}</string>
