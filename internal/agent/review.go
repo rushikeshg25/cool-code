@@ -41,10 +41,9 @@ func (p *Processor) Review(ctx context.Context, target string, reporter Reporter
 	if len(diff.LLMResult) > 48000 {
 		task += " This excerpt is partial. Inspect remaining changes with git_diff or explicitly disclose incomplete coverage."
 	}
-	result := p.runExplorer(ctx, task+"\n"+tools.Untrusted("diff", shorten(diff.LLMResult, 48000)), func(s string) {
+	return p.runExplorer(ctx, task+"\n"+tools.Untrusted("diff", shorten(diff.LLMResult, 48000)), func(s string) {
 		if reporter != nil {
 			reporter.Status(s)
 		}
 	}, true)
-	return result, ctx.Err()
 }

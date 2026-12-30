@@ -3,6 +3,8 @@ package agent
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"strconv"
 	"strings"
 
@@ -45,13 +47,13 @@ var subagentToolDefs = func() []llm.ToolDef {
 }()
 
 // runSubagent runs one explore-only mini agent loop to completion and returns
-// its final report text. Errors are folded into the returned text so the main
-// model can react to them. report receives short state updates for the TUI.
-func (p *Processor) runSubagent(ctx context.Context, task string, report func(state string)) string {
+// its report separately from the outcome. An incomplete report can still
+// contain useful findings, but must not be counted as a successful tool.
+func (p *Processor) runSubagent(ctx context.Context, task string, report func(state string)) (string, error) {
 	return p.runExplorer(ctx, task, report, false)
 }
 
-func (p *Processor) runExplorer(ctx context.Context, task string, report func(string), localReview bool) string {
+func (p *Processor) runExplorer(ctx context.Context, task string, report func(string), localReview bool) (string, error) {
 	permitted := func(name string) bool {
 		if localReview && (name == "web_fetch" || name == "web_search" || name == "read_tool_output") {
 			return false
@@ -76,7 +78,7 @@ func (p *Processor) runExplorer(ctx context.Context, task string, report func(st
 	lastText := ""
 	for iter := 0; iter < subagentMaxIterations; iter++ {
 		if err := ctx.Err(); err != nil {
-			return "[subagent cancelled] " + lastText
+			return lastText, err
 		}
 		req := llm.Request{
 			System:   system,
@@ -86,23 +88,30 @@ func (p *Processor) runExplorer(ctx context.Context, task string, report func(st
 		req.Messages = append([]llm.Message(nil), messages...)
 		limit, _ := p.limits(0)
 		if trimReads(&req, limit*85/100) > limit {
-			return "[subagent stopped at input budget] " + lastText
+			return lastText, errors.New("subagent reached the input budget")
 		}
 		resp, requestID, err := p.completeMetered(ctx, "subagent", p.provider, req, nil)
 		if err != nil {
-			return "[subagent error] " + err.Error()
+			return lastText, fmt.Errorf("subagent request failed: %w", err)
+		}
+		if err := ctx.Err(); err != nil {
+			return lastText, err
 		}
 		messages = append(messages, redactMessage(resp))
 		if resp.Text != "" {
-			lastText = resp.Text
+			lastText = security.Redact(resp.Text)
 		}
 		if len(resp.ToolCalls) == 0 {
-			return lastText
+			if strings.TrimSpace(resp.Text) == "" {
+				return lastText, errors.New("subagent returned no report")
+			}
+			return lastText, nil
 		}
 		for i, call := range resp.ToolCalls {
 			if !acquire(ctx, p.readSlots) {
-				return "[subagent cancelled]"
+				return lastText, ctx.Err()
 			}
+			report("checking " + truncateTask(call.Name))
 			result := types.ToolResult{Failed: true, LLMResult: "Tool unavailable under session permissions."}
 			if permitted(call.Name) {
 				p.traceToolStart("subagent", requestID, i, call)
@@ -123,7 +132,7 @@ func (p *Processor) runExplorer(ctx context.Context, task string, report func(st
 		}
 		report("exploring (" + strconv.Itoa(toolsRun) + " tools)")
 	}
-	return "[subagent hit its iteration limit; findings may be incomplete]\n" + lastText
+	return lastText, errors.New("subagent reached its iteration limit")
 }
 
 // parseSpawnTask extracts the task argument of a spawn_agent call.
@@ -131,17 +140,54 @@ func parseSpawnTask(args json.RawMessage) (string, bool) {
 	var a struct {
 		Task string `json:"task"`
 	}
-	if err := json.Unmarshal(args, &a); err != nil || a.Task == "" {
+	if err := json.Unmarshal(args, &a); err != nil || strings.TrimSpace(a.Task) == "" {
 		return "", false
 	}
-	return a.Task, true
+	return strings.TrimSpace(a.Task), true
 }
 
 // truncateTask shortens a task description for status lines.
 func truncateTask(task string) string {
-	const max = 40
-	if len(task) <= max {
-		return task
+	task = security.SanitizeLine(security.Redact(task))
+	n := 0
+	for i := range task {
+		if n == 40 {
+			return task[:i] + "…"
+		}
+		n++
 	}
-	return task[:max] + "…"
+	return task
+}
+
+// Explore runs an operator-requested task between turns. It shares the
+// parent provider, read limits and permission checks, never the chat history.
+func (p *Processor) Explore(ctx context.Context, task string, reporter Reporter) (string, error) {
+	task = strings.TrimSpace(task)
+	if task == "" {
+		return "", errors.New("enter a task to investigate")
+	}
+	if p.provider == nil {
+		return "", errors.New("connect a provider before starting a subagent")
+	}
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
+	args, _ := json.Marshal(map[string]string{"task": task})
+	if denied, reason := p.gate(llm.ToolCall{Name: spawnAgentTool, Arguments: args}); denied {
+		return "", errors.New(reason)
+	}
+	if !acquire(ctx, p.agentSlots) {
+		return "", ctx.Err()
+	}
+	defer func() { <-p.agentSlots }()
+	report := func(state string) {
+		if reporter != nil {
+			reporter.Subagents([]string{truncateTask(task) + " · " + state})
+		}
+	}
+	if reporter != nil {
+		defer reporter.Subagents(nil)
+	}
+	report("starting")
+	return p.runSubagent(ctx, task, report)
 }

@@ -40,6 +40,13 @@ type liveReporter interface {
 	ToolFinished(index int, failed bool)
 }
 
+// Each stop handle belongs to one child. A delayed stop cannot affect
+// another task reusing the same position in the next tool batch.
+type subagentReporter interface {
+	SubagentControl(index int, stop context.CancelFunc)
+	SubagentResult(task, report string, failed bool)
+}
+
 // Report blocked requests separately so they never count as executed tools.
 type blockedReporter interface {
 	ToolBlocked(reason string)
@@ -420,49 +427,56 @@ func (p *Processor) processQuery(ctx context.Context, query string, reporter Rep
 			if len(spawnIdx) > 0 {
 				lines := make([]string, len(spawnIdx))
 				var linesMu sync.Mutex
-				push := func() {
+				// Serialize publication with each snapshot so a slower worker
+				// cannot publish stale state after a newer update.
+				setLine := func(k int, label, state string) {
 					if reporter == nil {
 						return
 					}
 					linesMu.Lock()
-					cp := append([]string(nil), lines...)
-					linesMu.Unlock()
-					reporter.Subagents(cp)
+					defer linesMu.Unlock()
+					lines[k] = label + " - " + state
+					reporter.Subagents(append([]string(nil), lines...))
 				}
 				for k, i := range spawnIdx {
 					task, ok := parseSpawnTask(resp.ToolCalls[i].Arguments)
 					if !ok {
-						results[i] = &types.ToolResult{Display: "Subagent failed", LLMResult: "Invalid arguments: spawn_agent requires a non-empty task."}
+						results[i] = &types.ToolResult{Failed: true, Display: "Subagent failed", LLMResult: "Invalid arguments: spawn_agent requires a non-empty task."}
 						p.recordTool("main", requestID, i, resp.ToolCalls[i], results[i], time.Now(), "failed")
 						continue
 					}
-					label := "agent " + strconv.Itoa(k+1) + ": " + truncateTask(security.Redact(task))
-					setLine := func(k int, state string) {
-						linesMu.Lock()
-						lines[k] = label + " - " + state
-						linesMu.Unlock()
-						push()
-					}
+					label := "agent " + strconv.Itoa(k+1) + ": " + truncateTask(task)
+					setLine(k, label, "queued")
 					if !acquire(ctx, p.agentSlots) {
 						break
 					}
-					setLine(k, "starting")
+					child, stop := context.WithCancel(ctx)
+					controls, _ := reporter.(subagentReporter)
+					if controls != nil {
+						controls.SubagentControl(k, stop)
+					}
+					setLine(k, label, "starting")
 					wg.Add(1)
 					go func(k, i int, task string) {
 						defer wg.Done()
 						defer func() { <-p.agentSlots }()
 						start := time.Now()
-						text := p.runSubagent(ctx, task, func(state string) { setLine(k, state) })
+						defer stop()
+						if controls != nil {
+							defer controls.SubagentControl(k, nil)
+						}
+						text, err := p.runSubagent(child, task, func(state string) { setLine(k, label, state) })
 						status := "completed"
-						if strings.HasPrefix(text, "[subagent error]") || strings.HasPrefix(text, "[subagent hit") {
+						if err != nil {
 							status = "failed"
+							if child.Err() != nil {
+								status = "cancelled"
+							}
+							text = strings.TrimSpace("[subagent " + status + "] " + security.Redact(err.Error()) + "\n" + text)
 						}
-						if ctx.Err() != nil {
-							status = "cancelled"
-						}
-						p.recordTool("main", requestID, i, resp.ToolCalls[i], &types.ToolResult{LLMResult: text}, start, status)
-						results[i] = &types.ToolResult{Display: "Subagent: " + truncateTask(task), LLMResult: text}
-						setLine(k, "done")
+						results[i] = &types.ToolResult{Display: "Subagent: " + truncateTask(task), LLMResult: text, Failed: err != nil}
+						p.recordTool("main", requestID, i, resp.ToolCalls[i], results[i], start, status)
+						setLine(k, label, status)
 					}(k, i, task)
 				}
 			}
@@ -522,7 +536,10 @@ func (p *Processor) processQuery(ctx context.Context, query string, reporter Rep
 			}
 			results[i].LLMResult = security.Redact(results[i].LLMResult)
 			p.ctxMgr.addToolResult(call, results[i].LLMResult, results[i].Failed || !executed[i])
-			if executed[i] && reporter != nil {
+			if detailed, ok := reporter.(subagentReporter); ok && call.Name == spawnAgentTool {
+				task, _ := parseSpawnTask(call.Arguments)
+				detailed.SubagentResult(security.Redact(task), results[i].LLMResult, results[i].Failed || !executed[i])
+			} else if executed[i] && reporter != nil {
 				reporter.Tool(call.Name, security.Redact(results[i].Display), results[i].Failed)
 			}
 		}
