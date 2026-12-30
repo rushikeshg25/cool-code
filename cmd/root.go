@@ -2,7 +2,6 @@
 package cmd
 
 import (
-	"encoding/json"
 	"fmt"
 	"os"
 	"strings"
@@ -11,6 +10,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/rushikeshg25/cool-code/internal/agent"
+	"github.com/rushikeshg25/cool-code/internal/app"
 	"github.com/rushikeshg25/cool-code/internal/config"
 	"github.com/rushikeshg25/cool-code/internal/llm"
 	"github.com/rushikeshg25/cool-code/internal/session"
@@ -241,12 +241,7 @@ func startingMode(requested string) (types.AgentMode, error) {
 }
 
 func restoreConversation(proc *agent.Processor, saved *session.Data, requested string, mode types.AgentMode) error {
-	var messages []llm.Message
-	// Opening a broken transcript as an empty chat would overwrite it on quit.
-	if len(saved.Messages) > 0 && json.Unmarshal(saved.Messages, &messages) != nil {
-		return fmt.Errorf("saved chat is invalid. Choose another chat in /sessions")
-	}
-	if err := proc.RestoreConversation(messages, saved.Summary, saved.PinnedFiles, types.AgentMode(saved.Mode), saved.History); err != nil {
+	if err := app.Restore(proc, saved); err != nil {
 		return err
 	}
 	// An explicit operator choice overrides persisted session authority.
