@@ -284,6 +284,9 @@ func (s *screen) show(panel string) {
 	}
 	s.panel = panel
 	s.focus = &s.editor
+	if panel == "Settings" {
+		s.focus = &s.preferences.search
+	}
 	s.keys.record = ""
 	if panel == "Keyboard shortcuts" {
 		s.keys.add, s.keys.json = false, false
