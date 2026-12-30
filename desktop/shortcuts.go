@@ -42,6 +42,12 @@ func (s *screen) shortcuts(g C) C {
 			break
 		}
 		if k, ok := ev.(key.Event); ok && k.State == key.Press {
+			if s.fileOverlay != nil {
+				if k.Name == key.NameEscape {
+					s.closeOverlay()
+				}
+				continue
+			}
 			// While the terminal owns the keyboard, leave Escape and common
 			// readline shortcuts to the shell. Keep app zoom and pane controls.
 			if s.panel == "Terminal" && s.pending == nil && g.Focused(&s.terminal) {

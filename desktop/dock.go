@@ -34,7 +34,7 @@ const launcher = "Project tools"
 
 func dockPage(name string) bool {
 	switch name {
-	case "Browser", "Terminal", agentPanel, launcher, "Files", "File preview", "Changes", "Git status", "Activity":
+	case "Browser", "Terminal", agentPanel, asidePanel, launcher, "Files", "File preview", "Changes", "Git status", "Activity":
 		return true
 	}
 	return false
@@ -155,6 +155,8 @@ func (s *screen) workspaceView(g C) D {
 			body = s.browserView
 		case "Terminal":
 			body = s.terminalView
+		case asidePanel:
+			body = s.asideView
 		case agentPanel:
 			body = s.agentView
 		case launcher:
@@ -261,6 +263,7 @@ func (s *screen) launcherView(g C) D {
 		{"Files", "F", icons.ActionDescription, s.action("glob", "")},
 		{"Diff", "D", icons.CommunicationCallSplit, s.action("git_diff", "")},
 		{"Activity", "A", icons.AVPlaylistAddCheck, func() { s.show("Activity") }},
+		{asidePanel, "S", icons.CommunicationChatBubbleOutline, s.openAside},
 	}
 	d := &s.dock
 	d.choices.Axis = layout.Vertical

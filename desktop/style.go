@@ -3,6 +3,7 @@ package main
 import (
 	"image"
 	"image/color"
+	"strings"
 
 	"gioui.org/f32"
 	"gioui.org/font"
@@ -168,9 +169,7 @@ func (s *screen) click(id string, fn func(), draw func(bg, fg ink) W, selected b
 		if fn == nil {
 			g = g.Disabled()
 		}
-		if btn.Clicked(g) && fn != nil {
-			s.after = fn
-		}
+		s.activate(g, btn, fn, id == "surface-"+asidePanel || strings.HasPrefix(id, "agent") || strings.HasPrefix(id, "dock-agent") || strings.HasPrefix(id, "inspect-child"))
 		bg, fg := ink{}, s.muted
 		if selected {
 			bg = s.tint

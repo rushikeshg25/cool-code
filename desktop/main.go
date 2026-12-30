@@ -98,6 +98,9 @@ func openWindow(path string) error {
 }
 
 type screen struct {
+	aside                      asideState
+	fileOverlay                *fileOverlay
+	alternateOpen              bool
 	chatOptions                chatOptions
 	chatAdvanced               bool
 	compact, drawer, searching bool
@@ -409,13 +412,23 @@ func (s *screen) receive(e event) {
 			s.panelList.ScrollTo(0)
 			s.focus = &s.pageSearch
 		}
+	case "aside-answer":
+		s.aside.rows = append(s.aside.rows, entry{role: "Cool-Code", body: e.text})
+		s.aside.list.ScrollTo(len(s.aside.rows))
 	case "inspect":
+		if s.current.dialog {
+			s.showFileOverlay(s.current.value, e.text, s.current.line)
+			return
+		}
 		s.inspectArg = s.current.value
 		if e.name == "glob" {
 			s.filePattern = s.inspectArg
 		}
 		s.lines = strings.Split(strings.TrimRight(e.text, "\r\n"), "\n")
 		s.show(map[string]string{"git_status": "Git status", "git_diff": "Changes", "glob": "Files", "read_file": "File preview"}[e.name])
+		if s.current.line > 0 {
+			s.panelList.ScrollTo(min(s.current.line-1, len(s.lines)-1))
+		}
 	case "browser":
 		if s.panel == "Browser" && s.find.open {
 			s.closeFind()
@@ -466,6 +479,7 @@ func (s *screen) receive(e event) {
 		}
 	case "done":
 		if s.active.id != e.state.active.id {
+			s.aside = asideState{}
 			s.web = browserPanel{}
 		} else if !e.state.browserActive || e.state.browserRule == "deny" {
 			problem := s.web.problem
@@ -520,6 +534,15 @@ func (s *screen) receive(e event) {
 		if e.kind == "Workspace" && s.formAction == "permissions" {
 			s.rulesText = e.text
 			s.panelList.ScrollTo(0)
+			return
+		}
+		if e.failed && s.current.action == "btw" {
+			s.aside.rows = append(s.aside.rows, entry{role: "Error", body: e.text, failed: true})
+			s.aside.list.ScrollTo(len(s.aside.rows))
+			return
+		}
+		if e.failed && s.current.dialog {
+			s.showFileOverlay(s.current.value, e.text, 0)
 			return
 		}
 		if e.failed && s.current.action == "organize" {
@@ -639,6 +662,12 @@ func (s *screen) runCommand(raw string) {
 		s.show("Keyboard shortcuts")
 	case "/help":
 		s.show("Commands")
+	case "/btw":
+		s.openAside()
+		if arg != "" {
+			s.aside.draft.SetText(arg)
+			s.askAside()
+		}
 	case "/new":
 		s.start(request{action: "open"})
 	case "/sessions":
@@ -661,7 +690,7 @@ func (s *screen) runCommand(raw string) {
 		s.start(request{action: "git_diff", value: arg})
 	case "/tasks":
 		s.show("Activity")
-	case "/fork", "/pin", "/unpin", "/add-dir", "/btw", "/checks", "/permissions", "/tools", "/checkpoint", "/compact", "/review", "/image", "/context":
+	case "/fork", "/pin", "/unpin", "/add-dir", "/checks", "/permissions", "/tools", "/checkpoint", "/compact", "/review", "/image", "/context":
 		s.start(request{action: strings.TrimPrefix(name, "/"), value: arg})
 	default:
 		s.editor.SetText(raw)
@@ -674,6 +703,9 @@ func (s *screen) update(g layout.Context) C {
 	}
 	s.editor.Submit = !s.chatOptions.ModifiedEnter
 	g = s.shortcuts(g)
+	if s.fileOverlay != nil {
+		return g
+	}
 	if s.menu == nil && s.pending == nil && !s.drawer {
 		s.updatePage(g)
 	}
