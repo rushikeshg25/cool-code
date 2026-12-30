@@ -31,7 +31,7 @@ var shortcutFilters = func() []gioevent.Filter {
 	add(key.ModShortcut, key.ModShift, "+", "=", "-", "_", "M", "P")
 	add(key.ModShortcut, 0, "0", "1", "2", "3", "4", "5", "6", "7", "8", "9",
 		"`", "B", "K", "L", "N", "O", "F", ",", ".", "/", key.NameEnter, key.NameReturn)
-	add(key.ModShortcut|key.ModShift, 0, key.NameSpace, "A", "B", "J", "E", "G", "T", "U")
+	add(key.ModShortcut|key.ModShift, 0, key.NameEnter, key.NameReturn, key.NameSpace, "A", "B", "J", "E", "G", "T", "U")
 	return filters
 }()
 
@@ -151,7 +151,7 @@ func (s *screen) shortcut(g C, k key.Event) {
 		s.openFind()
 	case key.NameEnter, key.NameReturn:
 		if g.Focused(&s.editor) && (s.panel == "" || s.split) {
-			s.submit()
+			s.submitWith(s.chatOptions.ModifiedEnter == k.Modifiers.Contain(key.ModShift))
 		}
 	case "U":
 		s.show("Activity")

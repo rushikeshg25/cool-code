@@ -51,6 +51,15 @@ Open **Settings** with **Ctrl+,** or the gear at the bottom of the sidebar. In *
 - Click the project name or press **Ctrl+O**. The picker shows the current folder first, then folders from saved sessions in most recent order. Search by name, use ↑ and ↓ with Enter, or press **Ctrl+1** through **Ctrl+9**. A different project opens in a separate window. You can also enter an absolute path or a relative path such as `./examples`. Only open folders you trust.
 - The arrows above thread search move through the saved threads you visited in this window. Use **Archived** near the bottom of the sidebar to find older conversations.
 
+## Chat preferences
+
+Open **Settings → Chat** to change how the composer and saved conversations work on this device. Cool-Code shows a live Markdown excerpt above your editable source for headings, lists, bold text and code. Use **Advanced** for a larger preview.
+
+- **Enter** sends by default. Choose **Ctrl+Enter** to let Enter insert a newline. Shift+Enter always inserts a newline. Use Cmd on macOS.
+- **Queue** waits until the current turn ends. **Steer** adds input at the next model request in that turn. It does not interrupt an active command. Press Ctrl+Enter for the opposite behavior once, or Ctrl+Shift+Enter if Ctrl+Enter is your send shortcut. On cancellation, undelivered messages stay paused.
+- **Resize image attachments** fits the longest edge of a large `/image` attachment to 2,000 pixels. Turn it off to keep original dimensions. Both modes remove metadata and require a permitted project PNG or JPEG within 10 MiB, 12 megapixels and 8,192 pixels per side.
+- **Open at my last message** scrolls a reopened conversation to the latest user message in the loaded history.
+
 ## Subagents
 
 Ask in chat, for example, “Use two agents to trace login and find where settings load.” When the model starts an investigation, a name appears beside **Browser** and **Terminal**. Click the name to see the task, tool activity and report in the right pane. You can keep typing in chat.

@@ -98,6 +98,8 @@ func openWindow(path string) error {
 }
 
 type screen struct {
+	chatOptions                chatOptions
+	chatAdvanced               bool
 	compact, drawer, searching bool
 	zoom, threadIndex          int
 	focusChoice                bool
@@ -164,6 +166,7 @@ func run(w *app.Window, root, resume string) error {
 		l.Axis = layout.Vertical
 	}
 	s.loadThemes()
+	s.chatOptions, _ = readLocal[chatOptions](chatFile)
 	if root == "" {
 		selected, err := s.chooseProject(w)
 		if err != nil || selected == "" {
@@ -229,7 +232,13 @@ func (s *screen) start(r request) {
 	ctx, cancel := context.WithCancel(s.lifetime)
 	s.cancel = cancel
 	s.status = "Working…"
+	if r.action == "query" {
+		r.mailbox = &turnMailbox{}
+	}
 	s.current = r
+	if r.action == "image" {
+		r.originalSize = s.chatOptions.OriginalSize
+	}
 	s.current.key = ""
 	s.current.fork = nil
 	s.current.organize = nil
@@ -277,6 +286,14 @@ func (s *screen) show(panel string) {
 		s.crew.choosing = false
 	}
 	s.panel = panel
+	if panel == "Chat" {
+		opt, err := readLocal[chatOptions](chatFile)
+		if err != nil {
+			s.pageError = err.Error()
+		} else {
+			s.chatOptions = opt
+		}
+	}
 	s.dock.focusLauncher = panel == launcher
 	s.web.menu = false
 	if !s.inSettings() {
@@ -351,6 +368,15 @@ func (s *screen) receive(e event) {
 		s.streamRow = 0
 		s.history.Position = layout.Position{}
 		s.follow = true
+		if s.chatOptions.LastPrompt && (s.current.action == "start" || s.current.action == "open" || s.current.action == "navigate") {
+			for i := len(s.messages) - 1; i >= 0; i-- {
+				if s.messages[i].role == "You" {
+					s.history.ScrollTo(i)
+					s.follow = false
+					break
+				}
+			}
+		}
 		s.crew.restore(e, false)
 		s.tasks = ""
 		s.show("")
@@ -479,6 +505,10 @@ func (s *screen) receive(e event) {
 				s.back()
 			}
 		}
+		if m := s.current.mailbox; m != nil {
+			s.queue = append(m.take(), s.queue...)
+			s.current.mailbox = nil
+		}
 		if s.current.action == "query" && len(s.queue) > 0 {
 			if interrupted {
 				s.paused = true
@@ -542,7 +572,8 @@ func (s *screen) focusChat() {
 	s.show("")
 }
 
-func (s *screen) submit() {
+func (s *screen) submit() { s.submitWith(false) }
+func (s *screen) submitWith(opposite bool) {
 	if t := s.speech.task; t != nil && t.dictation {
 		return
 	}
@@ -552,7 +583,12 @@ func (s *screen) submit() {
 	}
 	if s.busy() {
 		if !s.stopping && s.current.action == "query" && !strings.HasPrefix(raw, "/") {
-			s.queue = append(s.queue, raw)
+			if s.chatOptions.Steer != opposite && s.current.mailbox != nil {
+				s.current.mailbox.send(raw)
+				s.status = "Steering…"
+			} else {
+				s.queue = append(s.queue, raw)
+			}
 			s.editor.SetText("")
 		}
 		return
@@ -636,6 +672,7 @@ func (s *screen) update(g layout.Context) C {
 	if s.pending != nil && s.pending.ctx != nil && s.pending.ctx.Err() != nil {
 		s.pending = nil
 	}
+	s.editor.Submit = !s.chatOptions.ModifiedEnter
 	g = s.shortcuts(g)
 	if s.menu == nil && s.pending == nil && !s.drawer {
 		s.updatePage(g)

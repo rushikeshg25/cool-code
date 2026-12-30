@@ -26,6 +26,7 @@ type preferencePage struct {
 var preferencePages = []preferencePage{
 	{"Settings", "General", "zoom usage tokens", icons.ImageTune},
 	{"Themes", "Appearance", "theme colors dark light custom", icons.ImagePalette},
+	{"Chat", "Chat", "composer send follow-ups rich text images steer file links", icons.CommunicationChatBubbleOutline},
 	{"Keyboard shortcuts", "Keyboard shortcuts", "keys hotkeys bindings", icons.HardwareKeyboard},
 	{"Voice", "Voice", "microphone dictation audio parakeet speech", icons.AVMic},
 	{"Connection", "Providers", "connection model api key", icons.ActionSettingsEthernet},
@@ -71,7 +72,7 @@ func (s *screen) settingsRail(g C) D {
 	}
 	q := strings.ToLower(strings.TrimSpace(state.search.Text()))
 	var rows []W
-	for i, p := range preferencePages {
+	for _, p := range preferencePages {
 		if q != "" && !strings.Contains(strings.ToLower(p.title+" "+p.keywords), q) {
 			continue
 		}
@@ -79,7 +80,7 @@ func (s *screen) settingsRail(g C) D {
 			s.after = func() { s.selectPreferences(p.panel) }
 			enter = false
 		}
-		if i == 4 && q == "" {
+		if p.panel == "Connection" && q == "" {
 			rows = append(rows, pad(9, 9, s.label("Agent", 12, s.muted, false)))
 		}
 		rows = append(rows, wide(s.click("prefs-"+p.panel, s.idle(func() { s.selectPreferences(p.panel) }), func(bg, fg ink) W {
@@ -159,10 +160,13 @@ func (s *screen) setting(title, desc string, end W) W {
 }
 
 func (s *screen) usageSetting(g C) D {
-	return wide(s.click("settings-usage", func() { s.chrome.hideUsage = !s.chrome.hideUsage }, func(bg, fg ink) W {
-		return surface(bg, ink{}, 9, s.setting("Token usage", "Show context and token counts below the composer in this window.", func(g C) D {
+	return s.toggleRow("settings-usage", "Token usage", "Show context and token counts below the composer in this window.", !s.chrome.hideUsage, func() { s.chrome.hideUsage = !s.chrome.hideUsage })(g)
+}
+func (s *screen) toggleRow(id, title, desc string, on bool, fn func()) W {
+	return wide(s.click(id, fn, func(bg, fg ink) W {
+		return surface(bg, ink{}, 9, s.setting(title, desc, func(g C) D {
 			track, thumb, x := s.border, s.muted, 2
-			if !s.chrome.hideUsage {
+			if on {
 				track, thumb, x = s.accent, s.onAccent, 14
 			}
 			size := image.Pt(g.Dp(32), g.Dp(20))
@@ -170,7 +174,7 @@ func (s *screen) usageSetting(g C) D {
 			paint.FillShape(g.Ops, thumb, clip.Ellipse(image.Rect(g.Dp(unit.Dp(x)), g.Dp(2), g.Dp(unit.Dp(x+16)), g.Dp(18))).Op(g.Ops))
 			return D{Size: size}
 		}))
-	}, false))(g)
+	}, false))
 }
 
 func (s *screen) settingsRows() []W {
@@ -209,6 +213,7 @@ func (s *screen) settingsRows() []W {
 		rigid(s.button("zoom-in", "", icons.ContentAdd, false, func() { s.zoom = min(100, s.zoom+10) }))))
 	return []W{
 		s.group("Chat",
+			nav("Chat", "Chat preferences", "Composer, follow-ups and navigation.", "Configure"),
 			nav("Connection", "Provider and model", "Choose a model and manage its connection.", status),
 			nav("Effort", "Reasoning effort", "Adjust how much reasoning the model uses.", effort),
 			nav("Permissions", "Permissions", "Review tool rules and test approvals for this thread.", s.policy())),

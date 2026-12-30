@@ -145,7 +145,9 @@ func (w *workspace) history(b *bridge, older bool) {
 		var role string
 		switch m.Role {
 		case llm.RoleUser:
-			if strings.HasPrefix(m.Text, "[SYSTEM:") {
+			if question, ok := strings.CutPrefix(m.Text, "[SYSTEM: USER INTERRUPTED WITH NEW MESSAGE]\n"); ok {
+				m.Text = question
+			} else if strings.HasPrefix(m.Text, "[SYSTEM:") {
 				continue
 			}
 			role = "You"

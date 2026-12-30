@@ -238,6 +238,9 @@ func (s *screen) composer(g C) D {
 	if s.busy() {
 		if s.current.action == "query" && !s.stopping {
 			hint = "Queue a follow-up…"
+			if s.chatOptions.Steer {
+				hint = "Steer this turn…"
+			}
 		} else {
 			hint = "Draft a message…"
 		}
@@ -297,7 +300,7 @@ func (s *screen) composer(g C) D {
 	if v := &s.speech; !s.dialogOpen() && (v.task != nil || v.problem != "") {
 		parts = append(parts, rigid(s.voiceStatus), gap(4))
 	}
-	parts = append(parts, rigid(box), gap(8), rigid(s.composerFooter))
+	parts = append(parts, rigid(s.previewMarkdown), rigid(box), gap(8), rigid(s.composerFooter))
 	return col(parts...)(g)
 }
 

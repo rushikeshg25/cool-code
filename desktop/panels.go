@@ -96,6 +96,8 @@ func (s *screen) panelView(g C) D {
 		add(s.option(id, name, description, nil, selected, s.idle(func() { s.startForm(request{action: action, value: value}) })))
 	}
 	switch s.panel {
+	case "Chat":
+		rows = s.chatRows()
 	case "Settings":
 		rows = s.settingsRows()
 	case "Connection":
