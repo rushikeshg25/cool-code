@@ -199,7 +199,7 @@ Zoom is per window and works in menus, previews and the startup project picker. 
 | Apply or save a theme in the picker | Ctrl+S |
 | Switch between Dark and Light | **Settings → General → Use Light** or **Use Dark** |
 
-Find counts matching messages or lines. Load earlier messages to include them. With files, changes or a browser snapshot open, Find searches that panel. Beside other tools, it searches chat. Press **Ctrl+L** first if the terminal has focus. **Esc** closes Find first.
+Find counts matching messages or lines. Load earlier messages to include them. With files, changes or a browser snapshot open, Find searches that panel. Beside other tools, it searches chat. Press **Ctrl+L** first if the terminal has focus. In short windows, Find temporarily hides the idle composer so you can read the results. **Esc** or **Ctrl+L** returns to your draft after a chat search.
 
 During a turn, you can still zoom, check activity, find text, steer the turn or queue a message. Thread switching and configuration shortcuts are disabled until the turn finishes. A pending approval takes priority. Ctrl+Enter cannot grant permission. Escape declines the request and Ctrl+. stops the turn.
 
