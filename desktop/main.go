@@ -130,6 +130,7 @@ type screen struct {
 	focus                                  *widget.Editor
 	history, threads, panelList            widget.List
 	historyViewport                        image.Point
+	progress                               chatProgress
 	panel, selectedProvider                string
 	parents                                []panelLocation
 	pageError, formAction, rulesText       string
@@ -356,6 +357,7 @@ func (s *screen) receive(e event) {
 			s.branch = e.text
 		}
 	case "older":
+		s.progress = chatProgress{}
 		s.crew.restore(e, true)
 		s.find.scanned = 0
 		// Prepend without resetting the draft, live tool rows or follow state.
@@ -377,6 +379,7 @@ func (s *screen) receive(e event) {
 		s.filePattern = ""
 		s.more = e.more
 		s.messages = e.messages
+		s.progress = chatProgress{}
 		s.copied = ""
 		s.expanded = map[int]bool{}
 		s.streamRow = 0
@@ -483,6 +486,7 @@ func (s *screen) receive(e event) {
 			s.streamRow = 0
 			if e.kind == "discard" {
 				s.messages = slices.Delete(s.messages, i, i+1)
+				s.progress = chatProgress{}
 				s.expanded = map[int]bool{}
 			} else {
 				s.messages[i].body = e.text

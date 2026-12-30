@@ -167,6 +167,7 @@ func (s *screen) conversation(g C) D {
 	if len(s.messages) == 0 && !s.more {
 		return s.welcome(g)
 	}
+	paneWidth := g.Constraints.Max.X
 	count := len(s.messages)
 	if s.more {
 		count++
@@ -194,8 +195,13 @@ func (s *screen) conversation(g C) D {
 			s.follow = false
 		}
 		s.historyViewport = viewport
-		// Use the scrollable list directly so chat has no scrollbar or empty gutter.
-		d := s.history.Layout(g, count, historyRow)
+		s.updateProgress(g, count)
+		d := s.history.Layout(g, count, func(g C, i int) D {
+			row := historyRow(g, i)
+			s.progress.heights[i] = row.Size.Y
+			return row
+		})
+		s.drawProgress(g, paneWidth, d.Size.Y)
 		if s.history.Position.BeforeEnd {
 			g.Constraints.Min = d.Size
 			jump := s.button("jump-latest", "Latest", icons.NavigationArrowDownward, false, func() {
