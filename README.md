@@ -92,6 +92,9 @@ in place of **Ctrl** on macOS.
 Click the folder name or press **Ctrl+O** to switch projects in the same
 window. Return to a folder to pick up its last chat, draft and terminal.
 
+Replies render Markdown as they stream. **Copy** keeps the original Markdown.
+Use **Copy code** to grab just the code, even while the block is growing.
+
 Click the model beside **Send** or press **Ctrl+M**. Search for a model,
 choose **Reasoning** for this chat or toggle **Fast mode** when available.
 Fast mode can cost more and turns off when you change models.

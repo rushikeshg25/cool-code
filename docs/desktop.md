@@ -87,6 +87,12 @@ Click a condition to cycle through **Outside terminal**, **Always**, **Right pan
 - Ctrl+[ and Ctrl+] move through visited threads. Ctrl+Shift+F searches project file contents using literal text and the current thread's grep permissions.
 - Ctrl+Alt+B toggles the pane. Ctrl+T chooses another tool and Ctrl+W hides an open pane. Ctrl+Alt+J opens side chat. Ctrl+Alt+O opens the project in the selected editor.
 
+## Reading replies
+
+Headings, emphasis, nested lists, quotes, tables and code appear as replies stream. Cool-Code checks complete lines for secrets before showing them, so the last line of a reply can appear when the stream ends. A table takes shape when its separator row arrives.
+
+**Copy** keeps the original Markdown. **Copy code** copies the code received so far without the surrounding fences. Links and images display as text. Use the file buttons below a reply to open project files. Code blocks never create file buttons.
+
 ## Chat preferences
 
 Open **Settings → Chat** to change how the composer and saved conversations work on this device. Cool-Code shows a live Markdown excerpt above your editable source for headings, lists, bold text and code. Use **Advanced** for a larger preview.
@@ -245,6 +251,6 @@ The [shared session code](../internal/app/session.go) saves messages, pinned fil
 
 Each window keeps at most two agent processors, each with its own permissions. Switching back checks the saved revision. A conflicting update detected before saving leaves the other client's copy untouched. Use `/fork` to save the local version separately. There is no lock between processes, so avoid simultaneous edits to a single thread. Forks inherit the conversation, any migrated denials and project roots. They start with fresh approval state. In-memory grants, drafts and edit checkpoints do not survive a restart.
 
-The desktop currently displays basic Markdown and fenced code. File discovery uses the [first glob page](glob-pages.md). Narrow the pattern for larger repositories. The UI supports tool-driven commands and test output. For an interactive shell, open **Terminal** in the right pane. See [Context and checks](context-and-checks.md) for compaction, recovery and verification limits.
+File discovery uses the [first glob page](glob-pages.md). Narrow the pattern for larger repositories. The UI supports tool-driven commands and test output. For an interactive shell, open **Terminal** in the right pane. See [Context and checks](context-and-checks.md) for compaction, recovery and verification limits.
 
 The quiet sidebar, inline tool rows and adjacent diff draw on [T3 Code’s diff workflow](https://t3.codes/docs/diffs) and [Linear’s approach to visual hierarchy](https://linear.app/now/behind-the-latest-design-refresh). On narrow windows the sidebar collapses and inspectors occupy the conversation area.
