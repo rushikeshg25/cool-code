@@ -48,6 +48,8 @@ The desktop reads the CLI’s `~/.coolcode/settings.json`, `~/.coolcode/credenti
 
 ## Settings and navigation
 
+A new thread starts with the current folder beside the Cool-Code terminal mark. Click the folder name to switch projects. On wider windows, **Files**, **Terminal** and **Changes** sit above the composer. During a conversation, use the toolbar or the right pane to open these tools. The sidebar groups the current folder’s threads under one project switcher. It shows draft and activity labels when relevant.
+
 Open **Settings** with **Ctrl+,** or the gear at the bottom of the sidebar. In **General**, use **Chat** to adjust the provider, model, reasoning effort and permissions. **Appearance** includes theme selection, a light or dark shortcut and zoom. **Desktop** lets you hide token usage for this window and browse shortcuts. On larger screens, filter the navigation list and press Enter to open the first result. Use the Settings breadcrumb to return to General, Escape to go back, or × to close. Escape from a model list returns to the form. Escape from a file preview returns to Files with the previous filter.
 
 - **Provider and model** keeps the form open if setup fails. Leave the API key blank to reuse existing credentials. **Save key and apply** replaces the stored key for that provider across threads. For an active custom connection, manage credentials through its environment. Switching providers or leaving the form discards an unsaved key.

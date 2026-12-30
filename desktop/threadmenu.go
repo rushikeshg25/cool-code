@@ -172,6 +172,8 @@ func (s *screen) drawThreadMenu(g C) {
 	op.Defer(g.Ops, rec.Stop())
 }
 
+const threadHeight, threadInset = 34, 2
+
 func (s *screen) threadRow(g C, t thread, index int, shortWindow bool) D {
 	id, more := "thread"+t.id, "more-"+t.id
 	selected := t.id == s.active.id
@@ -182,11 +184,11 @@ func (s *screen) threadRow(g C, t thread, index int, shortWindow bool) D {
 		selected = s.menu.item.id == t.id
 	}
 	openMenu := s.idle(func() {
-		top := g.Dp(166)
+		top := g.Dp(127)
 		if shortWindow {
-			top = g.Dp(82)
+			top = g.Dp(45)
 		}
-		y := top + (index-s.threads.Position.First)*g.Dp(70) - s.threads.Position.Offset
+		y := top + (1+index-s.threads.Position.First)*(g.Dp(threadHeight)+2*g.Dp(threadInset)) - s.threads.Position.Offset
 		s.openThreadMenu(t, y)
 	})
 	over := false
@@ -212,7 +214,7 @@ func (s *screen) threadRow(g C, t thread, index int, shortWindow bool) D {
 		fg = s.fg
 	}
 	name := wide(s.click(id, main, func(_, _ ink) W {
-		return pad(8, 6, s.threadDetails(t, fg))
+		return pad(10, 0, center(s.threadDetails(t, fg)))
 	}, selected))
 	dots := s.click(more, openMenu, func(b, c ink) W {
 		return func(g C) D {
@@ -221,12 +223,11 @@ func (s *screen) threadRow(g C, t thread, index int, shortWindow bool) D {
 			if over || selected || s.buttons[more].Hovered() {
 				label = s.icon(icons.NavigationMoreHoriz, c, 17)
 			}
-			g.Constraints.Min.Y = g.Dp(30)
 			return surface(b, ink{}, 6, center(label))(g)
 		}
 	}, false)
-	return pad(0, 2, wide(surface(bg, ink{}, 9, func(g C) D {
-		g.Constraints.Min.Y, g.Constraints.Max.Y = g.Dp(66), g.Dp(66)
-		return (layout.Flex{Alignment: layout.Start}).Layout(g, flex(name), rigid(width(40, dots)))
+	return pad(0, threadInset, wide(surface(bg, ink{}, 7, func(g C) D {
+		g.Constraints.Min.Y, g.Constraints.Max.Y = g.Dp(threadHeight), g.Dp(threadHeight)
+		return row(flex(name), rigid(width(44, dots)))(g)
 	})))(g)
 }

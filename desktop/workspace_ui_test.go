@@ -143,3 +143,27 @@ func TestBrowserMenuAndFindStayLocal(t *testing.T) {
 		t.Fatal("stale search, lost draft or dispatched a tool")
 	}
 }
+
+func TestProjectShortcutsKeepUnsentText(t *testing.T) {
+	for _, tc := range []struct{ id, panel, action string }{
+		{"current-project", "Open project", ""},
+		{"switch-project", "Open project", ""},
+		{"browse-project", "", "glob"},
+		{"project-changes", "", "git_diff"},
+	} {
+		t.Run(tc.id, func(t *testing.T) {
+			s, press := keyboard(t)
+			s.editor.SetText("still working")
+			s.root = filepath.Join(t.TempDir(), "a-long-project-name-that-would-overlap-the-actions-if-unconstrained")
+			press(key.NameF10, 0)
+			if s.buttons[tc.id] == nil {
+				t.Fatal("missing project shortcut")
+			}
+			s.buttons[tc.id].Click()
+			press(key.NameF10, 0)
+			if s.panel != tc.panel || s.current.action != tc.action || s.editor.Text() != "still working" {
+				t.Fatalf("unexpected navigation %q %q or draft %q", s.panel, s.current.action, s.editor.Text())
+			}
+		})
+	}
+}

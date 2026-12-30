@@ -24,8 +24,15 @@ type palette struct{ bg, rail, card, hover, border, fg, muted, accent, onAccent,
 
 func rgb(v int) ink { return ink{R: byte(v >> 16), G: byte(v >> 8), B: byte(v), A: 255} }
 
-var dark = palette{rgb(0x030304), rgb(0x080809), rgb(0x101012), rgb(0x19191c), rgb(0x252528), rgb(0xededee), rgb(0xa3a3a9), rgb(0xececef), rgb(0x101012), rgb(0x1a1a1e), rgb(0xf59a90)}
-var light = palette{rgb(0xfcfcfa), rgb(0xf4f4f1), rgb(0xffffff), rgb(0xe7e7e5), rgb(0xddddda), rgb(0x242426), rgb(0x64646a), rgb(0x27272a), rgb(0xffffff), rgb(0xe8e8e6), rgb(0xb03630)}
+// The terminal prompt and mint accent come from the Cool-Code wordmark.
+var dark = palette{
+	bg: rgb(0x0c0f12), rail: rgb(0x101418), card: rgb(0x161b20), hover: rgb(0x1e252a), border: rgb(0x293138),
+	fg: rgb(0xeaf0f3), muted: rgb(0xa1adb6), accent: rgb(0x81e5d1), onAccent: rgb(0x0b292b), tint: rgb(0x192e2e), warn: rgb(0xff9e92),
+}
+var light = palette{
+	bg: rgb(0xfcfcfb), rail: rgb(0xf1f5f4), card: rgb(0xffffff), hover: rgb(0xe8eeec), border: rgb(0xd4dddc),
+	fg: rgb(0x182327), muted: rgb(0x53636b), accent: rgb(0x086a61), onAccent: rgb(0xffffff), tint: rgb(0xdbeee9), warn: rgb(0xb03630),
+}
 var rigid = layout.Rigid
 
 func flex(w W) layout.FlexChild { return layout.Flexed(1, w) }

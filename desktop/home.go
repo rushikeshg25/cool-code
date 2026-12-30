@@ -14,7 +14,6 @@ import (
 	"gioui.org/op"
 	"gioui.org/op/clip"
 	"gioui.org/op/paint"
-	"gioui.org/unit"
 	"gioui.org/widget"
 	"golang.org/x/exp/shiny/materialdesign/icons"
 )
@@ -152,7 +151,15 @@ func (s *screen) sidebarFrame(g C, threads W, shortWindow bool) D {
 		rigid(s.toolButton("help", "Commands", icons.NavigationApps, s.goTo("Commands"))), gap(4),
 		rigid(s.toolButton("keys", "Keyboard shortcuts", icons.HardwareKeyboard, s.goTo("Keyboard shortcuts"))), space(),
 		rigid(s.toolButton("reload", "Refresh threads", icons.NavigationRefresh, s.action("refresh", ""))))
-	body := []layout.FlexChild{rigid(head), gap(10), rigid(s.threadBar), gap(9), flex(threads)}
+	// History is already scoped to this folder. Keep the switcher accessible
+	// even after scrolling through a long list of threads.
+	project := wide(s.click("switch-project", s.goTo("Open project"), func(bg, fg ink) W {
+		return surface(bg, ink{}, 7, pad(9, 7, row(
+			rigid(s.icon(icons.FileFolderOpen, s.accentText, 16)), gap(8),
+			flex(s.label(s.projectName(), 13, s.fg, true)),
+			rigid(s.icon(icons.NavigationExpandMore, fg, 15)))))
+	}, false))
+	body := []layout.FlexChild{rigid(head), gap(10), rigid(s.threadBar), gap(12), rigid(project), gap(4), flex(threads)}
 	if shortWindow {
 		body = []layout.FlexChild{rigid(row(flex(s.threadBar), rigid(s.toolButton("menu", "Toggle sidebar", nil, s.toggleSidebar)))), gap(6), flex(threads)}
 	} else {
@@ -192,30 +199,27 @@ func (s *screen) projectIcon(name string) W {
 }
 
 func (s *screen) threadDetails(t thread, fg ink) W {
-	project := s.projectName()
-	meta := []layout.FlexChild{rigid(s.projectIcon(project)), gap(6)}
+	var parts []layout.FlexChild
 	if t.prefs.Pinned {
-		meta = append(meta, rigid(s.icon(icons.ActionBookmark, s.muted, 12)), gap(4))
+		parts = append(parts, rigid(s.icon(icons.ActionBookmark, s.accentText, 13)), gap(5))
 	}
-	meta = append(meta, flex(s.label(project, 12, s.muted, false)))
-	detail, icon := "Local", icons.HardwareComputer
-	if t.parent != "" {
-		detail, icon = "Fork", icons.EditorMergeType
-	}
+	parts = append(parts, flex(s.label(t.title, 13, fg, t.id == s.active.id)))
+	status := ""
 	if t.id == s.active.id {
-		if s.branch != "" {
-			detail, icon = s.branch, icons.CommunicationCallSplit
-		}
 		if s.pending != nil {
-			detail, icon = "Needs input", icons.ActionHelpOutline
+			status = "Needs input"
 		} else if s.busy() && s.current.action == "query" {
-			detail, icon = "Working…", icons.ActionHourglassEmpty
+			status = "Working"
 		}
 	} else if _, ok := s.drafts[t.id]; ok {
-		detail, icon = "Draft", icons.EditorModeEdit
+		status = "Draft"
 	}
-	return col(rigid(row(meta...)), gap(2), rigid(s.label(t.title, 14, fg, t.id == s.active.id)), gap(2),
-		rigid(row(rigid(s.icon(icon, s.muted, 13)), gap(6), flex(s.label(detail, 12, s.muted, false)))))
+	if status != "" {
+		parts = append(parts, gap(5), rigid(s.label(status, 11, s.accentText, true)))
+	} else if t.parent != "" {
+		parts = append(parts, gap(5), rigid(s.icon(icons.EditorMergeType, s.muted, 14)))
+	}
+	return row(parts...)
 }
 
 func (s *screen) header(g C) D {
@@ -229,7 +233,7 @@ func (s *screen) header(g C) D {
 	if s.compact || s.collapsed {
 		tools = append(tools, rigid(s.toolButton("show-sidebar", "Show sidebar", nil, s.toggleSidebar)))
 	}
-	if g.Constraints.Max.X >= g.Dp(560) {
+	if g.Constraints.Max.X >= g.Dp(560) && (len(s.messages) > 0 || s.more || s.pending != nil) {
 		title := s.button("project", s.projectName(), icons.FileFolderOpen, false, s.goTo("Open project"))
 		tools = append(tools, rigid(func(g C) D { g.Constraints.Max.X = min(g.Dp(220), g.Constraints.Max.X/4); return title(g) }), rigid(s.label("/", 14, s.muted, false)), gap(6))
 	}
@@ -259,48 +263,45 @@ func (s *screen) header(g C) D {
 }
 
 func (s *screen) welcome(g C) D {
-	title := "What should we work on?"
-	if s.active.parent != "" {
-		title = "Continue in this fork"
-	}
-	size := unit.Sp(30)
-	if g.Constraints.Max.X < g.Dp(530) {
-		size = 22
-	}
-	project := s.button("current-project", s.projectName(), icons.NavigationExpandMore, false, s.goTo("Open project"))
 	parts := []layout.FlexChild{rigid(s.composer)}
 	if g.Constraints.Max.Y >= g.Dp(312) && len(s.queue) == 0 {
-		parts = append([]layout.FlexChild{rigid(center(s.label(title, size, s.fg, false))), gap(7), rigid(center(project)), gap(10)}, parts...)
-	}
-	if s.showProjectTools(g) && len(s.queue) == 0 {
-		layout.NE.Layout(g, pad(14, 10, width(260, s.projectTools)))
+		parts = append([]layout.FlexChild{rigid(s.projectHeading), gap(14)}, parts...)
 	}
 	return center(width(804, pad(22, 8, col(parts...))))(g)
 }
 
-func (s *screen) showProjectTools(g C) bool {
-	return g.Constraints.Max.Y > g.Dp(640) && g.Constraints.Max.X > g.Dp(985)
-}
-func (s *screen) projectTools(g C) D {
-	return surface(s.card, s.border, 15, pad(10, 8, col(
-		rigid(wide(s.button("switch-project", s.projectName(), icons.HardwareComputer, false, s.goTo("Open project")))),
-		rigid(wide(s.button("browse-project", "Browse files", icons.FileFolderOpen, false, s.action("glob", "")))),
-		rigid(wide(s.terminalButton("project-terminal", "Open terminal", false, func() { s.toggleTool("Terminal") }))),
-		rigid(pad(0, 5, s.lineRule)), rigid(wide(s.button("project-changes", "View changes", icons.CommunicationCallSplit, false, s.action("git_diff", "")))),
-	)))(g)
+// Put the checkout and its shortcuts on the same baseline as the prompt.
+// The header still provides the tools when a split leaves little room.
+func (s *screen) projectHeading(g C) D {
+	project := s.click("current-project", s.goTo("Open project"), func(bg, fg ink) W {
+		return func(g C) D {
+			semantic.LabelOp("Switch project").Add(g.Ops)
+			// Reserve room for the chevron when the folder name is long.
+			name := func(g C) D {
+				g.Constraints.Max.X = max(0, g.Constraints.Max.X-g.Dp(26))
+				return s.label(s.projectName(), 23, s.fg, true)(g)
+			}
+			return surface(bg, ink{}, 8, pad(7, 4, row(rigid(name), gap(6), rigid(s.icon(icons.NavigationExpandMore, fg, 18)))))(g)
+		}
+	}, false)
+	mark := surface(s.accent, ink{}, 9, pad(8, 8, terminalIcon(s.onAccent)))
+	parts := []layout.FlexChild{rigid(mark), gap(4), flex(func(g C) D { return layout.W.Layout(g, project) })}
+	if s.active.parent != "" {
+		parts = append(parts, rigid(s.label("Fork", 13, s.muted, false)))
+	} else if g.Constraints.Max.X >= g.Dp(590) && !s.split {
+		parts = append(parts,
+			rigid(s.button("browse-project", "Files", icons.FileFolderOpen, false, s.action("glob", ""))), gap(4),
+			rigid(s.terminalButton("project-terminal", "Terminal", false, func() { s.toggleTool("Terminal") })), gap(4),
+			rigid(s.button("project-changes", "Changes", icons.CommunicationCallSplit, false, s.action("git_diff", ""))))
+	}
+	return row(parts...)(g)
 }
 
 func (s *screen) sendButton(icon []byte, fn func()) W {
 	return s.click("submit", fn, func(bg, fg ink) W {
 		fill, text := s.accent, s.onAccent
 		if fn == nil {
-			fill, text = s.hover, s.muted
-		}
-		if s.palette == dark {
-			fill, text = rgb(0x6366db), rgb(0xffffff)
-			if fn == nil {
-				fill, text = rgb(0x1b1d40), rgb(0x9399dc)
-			}
+			fill, text = s.tint, mix(s.muted, s.accentText, 45)
 		}
 		if s.busy() {
 			fill, text = rgb(0xd83b43), rgb(0xffffff)

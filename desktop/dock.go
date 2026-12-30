@@ -30,7 +30,7 @@ type splitGrip struct {
 	grab            int
 }
 
-const launcher = "Open a surface"
+const launcher = "Project tools"
 
 func dockPage(name string) bool {
 	switch name {
@@ -229,10 +229,10 @@ func (s *screen) toolTabs(canSplit bool) W {
 			}
 		}
 		if s.panel != launcher {
-			tabs = append(tabs, rigid(s.toolButton("dock-add", "Open a surface", icons.ContentAdd, open(launcher))))
+			tabs = append(tabs, rigid(s.toolButton("dock-add", "Choose a tool", icons.ContentAdd, open(launcher))))
 		}
 		if s.panel == launcher {
-			tabs = append(tabs, rigid(s.icon(icons.NavigationApps, s.muted, 17)), gap(8), rigid(s.label("Tools", 13, s.muted, false)))
+			tabs = append(tabs, rigid(s.icon(icons.NavigationApps, s.muted, 17)), gap(8), rigid(s.label(launcher, 13, s.muted, false)))
 		}
 		tabs = append(tabs, space())
 		if canSplit {
@@ -264,7 +264,7 @@ func (s *screen) launcherView(g C) D {
 	}
 	d := &s.dock
 	d.choices.Axis = layout.Vertical
-	rows := []W{pad(0, 10, center(s.label(launcher, 15, s.fg, true)))}
+	rows := []W{pad(10, 10, row(rigid(s.projectIcon(s.projectName())), gap(9), flex(s.label(s.projectName(), 14, s.fg, true)))), pad(10, 6, s.lineRule)}
 	for _, item := range choices {
 		id := "surface-" + item.name
 		rows = append(rows, wide(s.click(id, item.open, func(bg, fg ink) W {
