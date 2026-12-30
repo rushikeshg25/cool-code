@@ -13,6 +13,7 @@ import (
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/op/clip"
+	"gioui.org/unit"
 	"gioui.org/widget"
 	"gioui.org/widget/material"
 	"github.com/rushikeshg25/cool-code/internal/llm"
@@ -276,6 +277,11 @@ func (s *screen) modelButton(g C) D {
 func (s *screen) modelPopup(g C) D {
 	m := s.modelMenu
 	options := s.modelOptions()
+	short := g.Constraints.Max.Y < g.Dp(280)
+	inset := unit.Dp(8)
+	if short || m.reasoning {
+		inset = 5
+	}
 	var rows []layout.FlexChild
 	if m.reasoning {
 		rows = append(rows, rigid(row(rigid(s.button("models-back", "", icons.NavigationArrowBack, false, func() { s.menuPage(false) })), gap(6), flex(s.label("Reasoning", 14, s.fg, true)))))
@@ -284,8 +290,18 @@ func (s *screen) modelPopup(g C) D {
 		if s.formAction == "catalog" {
 			title += "  ·  Loading…"
 		}
-		rows = append(rows, rigid(row(flex(pad(9, 0, s.label(title, 13, s.muted, true))), rigid(s.toolButton("refresh-models", "Refresh models", icons.NavigationRefresh, s.idle(s.refreshModels))))),
-			gap(4), rigid(s.edit(&m.search, "Search or enter a model ID")))
+		refresh := s.toolButton("refresh-models", "Refresh models", icons.NavigationRefresh, s.idle(s.refreshModels))
+		// Reserve room for two wrapped IDs even with both chat options visible.
+		if short {
+			hint := "Search " + title + " or enter ID"
+			if s.formAction == "catalog" {
+				hint = title
+			}
+			rows = append(rows, rigid(row(flex(s.edit(&m.search, hint)), gap(4), rigid(refresh))))
+		} else {
+			rows = append(rows, rigid(row(flex(pad(9, 0, s.label(title, 13, s.muted, true))), rigid(refresh))),
+				gap(4), rigid(s.edit(&m.search, "Search or enter a model ID")))
+		}
 	}
 	list := s.list(&m.list, len(options), func(g C, i int) D {
 		value := options[i]
@@ -306,7 +322,7 @@ func (s *screen) modelPopup(g C) D {
 			if selected {
 				text.Font.Weight = font.SemiBold
 			}
-			return surface(bg, ink{}, 6, pad(10, 8, row(flex(text.Layout), gap(6), rigid(mark))))
+			return surface(bg, ink{}, 6, pad(10, inset, row(flex(text.Layout), gap(6), rigid(mark))))
 		}, i == m.index))(g)
 	})
 	rows = append(rows, gap(6), flex(func(g C) D {
