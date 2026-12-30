@@ -1,10 +1,20 @@
 package main
 
 import (
-	"gioui.org/io/key"
+	"image"
 	"path/filepath"
 	"slices"
 	"testing"
+	"time"
+
+	"gioui.org/f32"
+	"gioui.org/io/input"
+	"gioui.org/io/key"
+	"gioui.org/io/pointer"
+	"gioui.org/layout"
+	"gioui.org/op"
+	"gioui.org/unit"
+	"gioui.org/widget"
 )
 
 func TestLocalRefsAndPreviewPreservePane(t *testing.T) {
@@ -66,5 +76,44 @@ func TestSideQuestionsAndAgentPlacement(t *testing.T) {
 	s.openAside()
 	if !s.dock.full {
 		t.Fatal("alternate open did not override placement")
+	}
+}
+
+func TestSideChatPointerPlacement(t *testing.T) {
+	for _, tc := range []struct {
+		button pointer.Buttons
+		mods   key.Modifiers
+		full   bool
+	}{
+		{pointer.ButtonPrimary, 0, false},
+		{pointer.ButtonPrimary, key.ModShortcut, true},
+		{pointer.ButtonTertiary, 0, true},
+	} {
+		var ops op.Ops
+		var r input.Router
+		s := &screen{buttons: map[string]*widget.Clickable{}}
+		count := 0
+		target := s.click("surface-"+asidePanel, func() { count++; s.openAside() }, func(bg, fg ink) W { return func(g C) D { return D{Size: g.Constraints.Max} } }, false)
+		frame := func() {
+			ops.Reset()
+			target(C{Ops: &ops, Source: r.Source(), Now: time.Now(), Constraints: layout.Exact(image.Pt(80, 40)), Metric: unit.Metric{PxPerDp: 1, PxPerSp: 1}})
+			r.Frame(&ops)
+			if fn := s.after; fn != nil {
+				s.after = nil
+				fn()
+			}
+		}
+		frame()
+		for _, kind := range []pointer.Kind{pointer.Press, pointer.Release} {
+			buttons := tc.button
+			if kind == pointer.Release {
+				buttons = 0
+			}
+			r.Queue(pointer.Event{Kind: kind, Source: pointer.Mouse, Position: f32.Pt(20, 15), Buttons: buttons, Modifiers: tc.mods})
+			frame()
+		}
+		if count != 1 || s.dock.full != tc.full || s.alternateOpen {
+			t.Errorf("click %+v opened %d times with full=%v", tc, count, s.dock.full)
+		}
 	}
 }

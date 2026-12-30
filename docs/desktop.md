@@ -62,7 +62,7 @@ Open **Settings → Projects** or type `/projects`. Add the full path to an exis
 
 ## Keybindings
 
-Press **F1** or choose **Settings → Keybindings**. Filter by command, key or focus condition. Choose **All projects** or **This project**, click a command and press a shortcut. Use Ctrl on Linux and Windows or Cmd on macOS, with a letter and optional Shift or Alt. **Add** records a second shortcut. **Reset** restores the inherited binding. The JSON button shows saved overrides in `~/.coolcode/desktop-keybindings.json`. Reserved editing keys and collisions are rejected.
+Press **F1** or choose **Settings → Keybindings**. Filter by command, key or focus condition. Choose **All projects** or **This project**, click a command and press a shortcut. Use Ctrl on Linux and Windows or Cmd on macOS, with a letter and optional Shift or Alt. **Add shortcut** records a second shortcut. **Reset** appears for overrides and restores the inherited binding. The JSON button shows saved overrides in `~/.coolcode/desktop-keybindings.json`. Reserved editing keys and collisions are rejected.
 
 Click a condition to cycle through **Outside terminal**, **Always**, **Right pane open** and **Composer focused**. Choose Zed, VS Code or Cursor as the local editor. Its launcher must be on PATH.
 
@@ -137,7 +137,7 @@ Both checks use local test pages. The desktop check uses a scripted model and te
 
 ## Controls
 
-Press **F1** or **Ctrl+/** to open the in-app shortcut guide. On macOS use **Cmd** in place of **Ctrl**, except for **Ctrl+Tab** and **Ctrl+Shift+Tab**. Zoom is per window, relative to the display scale. Click the percentage in the header to return to 100%.
+Press **F1** or **Ctrl+/** to see your current bindings. The table lists the defaults. On macOS use **Cmd** in place of **Ctrl**, except for **Ctrl+Tab** and **Ctrl+Shift+Tab**. Zoom is per window, relative to the display scale. Click the percentage in the header to return to 100%.
 
 | Action | Shortcut or command |
 | --- | --- |
@@ -146,7 +146,7 @@ Press **F1** or **Ctrl+/** to open the in-app shortcut guide. On macOS use **Cmd
 | Show or hide the sidebar | Ctrl+B |
 | Rename the open thread or highlighted search result | F2 |
 | Return to the composer | Ctrl+L |
-| Send or queue a follow-up during a turn | Enter or Ctrl+Enter |
+| Queue a follow-up or steer the active turn | Enter to queue, Ctrl+Enter to steer. Change these under **Settings → Chat** |
 | Insert a newline | Shift+Enter |
 | Decline a prompt, close search or a panel, or stop the turn | Esc |
 | Stop the current turn directly | Ctrl+. |
@@ -156,6 +156,8 @@ Press **F1** or **Ctrl+/** to open the in-app shortcut guide. On macOS use **Cmd
 | Next or previous saved thread | Ctrl+Tab or Ctrl+Shift+Tab |
 | Start a thread or fork the current one | Ctrl+N or `/fork` |
 | Open another project in its own window | Ctrl+O |
+| Manage local folders and actions | **Settings → Projects** or `/projects` |
+| Run a configured project action | Ctrl+Alt+1 through Ctrl+Alt+9 |
 | Open Settings | Ctrl+, or `/settings` |
 | Start or finish dictation | Ctrl+Shift+Space or the microphone beside Send |
 | Provider and model | Ctrl+M, Ctrl+Shift+M, `/model` or `/connect` |
@@ -178,7 +180,7 @@ Press **F1** or **Ctrl+/** to open the in-app shortcut guide. On macOS use **Cmd
 
 Find counts matching messages or lines. Load earlier messages to include them. With a file or diff open, Find searches that panel. Escape closes Find first.
 
-During a turn, you can still zoom, check activity, find text and queue a message. Thread switching and configuration shortcuts are disabled until the turn finishes. A pending approval takes priority. Ctrl+Enter cannot grant permission. Escape declines the request and Ctrl+. stops the turn.
+During a turn, you can still zoom, check activity, find text, steer the turn or queue a message. Thread switching and configuration shortcuts are disabled until the turn finishes. A pending approval takes priority. Ctrl+Enter cannot grant permission. Escape declines the request and Ctrl+. stops the turn.
 
 ## Voice dictation
 
@@ -211,7 +213,7 @@ Search, the filter icon and the pencil share one row at the top of the sidebar. 
 - Right-click a saved thread or click **…** to **Pin**, **Rename** or **Archive** it. **F2** renames the open thread or the highlighted search result. Clear the name and save to restore its automatic title. Pins stay above other threads.
 - Archiving hides a thread from the regular desktop list and search. Choose **Archived** in the filter menu, select the thread and choose **Restore** to bring it back. Names, pins and archive state live in `~/.coolcode/desktop-threads.json`. The CLI can still resume the original conversation. Refresh the project list to see changes made in another window.
 - **Drafts** stay in this window. Switch back to a saved chat to restore the text and selection. The pencil button or **Ctrl+N** starts a new thread. A dot on the pencil means it will resume your unsent draft. There is one unsent new-thread draft per window.
-- **Follow-ups** entered during a reply run in order after it succeeds. Stop or a failed turn pauses the queue. Return to the same thread and select **Resume** to continue, **Remove** to discard the first queued prompt, or **Edit** to move it into an empty composer. Editing pauses the remaining prompts. Check the mode and model before resuming.
+- **Queued follow-ups** run in order after a successful reply. Stop or a failed turn pauses the queue. Return to the same thread and select **Resume** to continue, **Remove** to discard the first queued prompt, or **Edit** to move it into an empty composer. Editing pauses the remaining prompts. Check the model and permissions before resuming.
 - **Load earlier messages** appears above the oldest visible message when more history is available. The initial page usually contains up to 75 messages. Earlier pages are included when you fork, even if you haven’t loaded them.
 - Click **Fork** beside a finished assistant reply to open a new chat through that reply. The sidebar marks the new chat with **Fork ·**. Later messages and unsent drafts stay in the original chat. The header fork button and `/fork` copy the entire thread. Choose **Open parent** in the fork’s menu to return to its source if it is in the active list. Forks never change project files or rerun tools.
 - **Edit** beside a text prompt opens a separate fork just before that prompt and puts the text in the composer. Revise it and press **Enter** to send. One-time images and slash commands cannot be replayed this way.
@@ -224,6 +226,6 @@ The [shared session code](../internal/app/session.go) saves messages, pinned fil
 
 Each window keeps at most two agent processors, each with its own permissions. Switching back checks the saved revision. A conflicting update detected before saving leaves the other client's copy untouched. Use `/fork` to save the local version separately. There is no lock between processes, so avoid simultaneous edits to a single thread. Forks inherit the conversation, any migrated denials and project roots. They start with fresh approval state. In-memory grants, drafts and edit checkpoints do not survive a restart.
 
-The desktop currently displays basic Markdown and fenced code. File discovery uses the [first glob page](glob-pages.md). Narrow the pattern for larger repositories. The UI supports tool-driven commands and test output. For an interactive shell, keep a terminal open alongside it. See [Context and checks](context-and-checks.md) for compaction, recovery and verification limits.
+The desktop currently displays basic Markdown and fenced code. File discovery uses the [first glob page](glob-pages.md). Narrow the pattern for larger repositories. The UI supports tool-driven commands and test output. For an interactive shell, open **Terminal** in the right pane. See [Context and checks](context-and-checks.md) for compaction, recovery and verification limits.
 
 The quiet sidebar, inline tool rows and adjacent diff draw on [T3 Code’s diff workflow](https://t3.codes/docs/diffs) and [Linear’s approach to visual hierarchy](https://linear.app/now/behind-the-latest-design-refresh). On narrow windows the sidebar collapses and inspectors occupy the conversation area.
