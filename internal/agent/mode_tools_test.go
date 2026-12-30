@@ -31,6 +31,29 @@ func TestModeChangesNextToolCatalog(t *testing.T) {
 	}
 }
 
+func TestAskToolGuidance(t *testing.T) {
+	provider := &fakeProvider{}
+	p := newTestProcessor(t, t.TempDir(), provider, types.ModeAgent)
+	p.SetMode(types.ModeAsk)
+	for _, catalog := range []string{"compact", "all"} {
+		p.ToolMenu(catalog)
+		if _, err := p.ProcessQuery(context.Background(), "Which tests cover this package?", nil); err != nil {
+			t.Fatal(err)
+		}
+		req := provider.lastReq
+		offered := map[string]bool{}
+		for _, d := range req.Tools {
+			offered[d.Name] = true
+		}
+		if offered["tool_search"] != (catalog == "compact") || offered["dependency_graph"] != (catalog == "all") {
+			t.Fatalf("unexpected Ask catalog for %s: %v", catalog, offered)
+		}
+		if !strings.Contains(req.System, "tool_search") || strings.Contains(req.System, "(read_file, grep, glob)") {
+			t.Errorf("%s: Ask instructions omit discovery or restrict the advertised read-only tools", catalog)
+		}
+	}
+}
+
 func TestDeclineIsReturnedToModel(t *testing.T) {
 	provider := &fakeProvider{responses: []llm.Message{{Role: llm.RoleAssistant, ToolCalls: []llm.ToolCall{toolCall("test-1", "shell_command", map[string]any{"command": "echo hello"})}}}}
 	p := newTestProcessor(t, t.TempDir(), provider, types.ModeAgent)

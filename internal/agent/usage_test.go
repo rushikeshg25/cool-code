@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -73,6 +74,42 @@ func TestUsageLedgerToolAttribution(t *testing.T) {
 	}
 	if !strings.Contains(p.UsageReport(), "220 input · 15 output") {
 		t.Fatal(p.UsageReport())
+	}
+}
+
+func TestUsageToolSearch(t *testing.T) {
+	for _, tc := range []struct{ query, status string }{
+		{"dependency_graph", "completed"},
+		{"", "failed"},
+		{"dependency_graph", "blocked"},
+	} {
+		t.Run(tc.status, func(t *testing.T) {
+			call := toolCall("lookup", "tool_search", map[string]any{"query": tc.query})
+			provider := &fakeProvider{responses: []llm.Message{{Role: llm.RoleAssistant, ToolCalls: []llm.ToolCall{call}}}}
+			p := newTestProcessor(t, t.TempDir(), provider, types.ModeAsk)
+			p.ToolMenu("compact")
+			if tc.status == "blocked" {
+				p.Permissions([]string{"deny", "tool_search"})
+			}
+			if _, err := p.ProcessQuery(context.Background(), "lookup", nil); err != nil {
+				t.Fatal(err)
+			}
+			events := usageEvents(t, p)
+			if len(events) != 3 || events[1].Type != "tool" || events[1].RequestID != events[0].ID ||
+				events[1].Tool != "tool_search" || events[1].Status != tc.status {
+				t.Errorf("expected one %s tool_search event: %+v", tc.status, events)
+			}
+			if len(events) < 2 || !slices.Equal(events[0].Tools, []string{"tool_search"}) ||
+				!slices.Equal(events[len(events)-1].InputTools, []string{"tool_search"}) {
+				t.Error("lost tool_search attribution between requests")
+			}
+			if report := p.UsageReport(); strings.Contains(report, "unknown_tool") || !strings.Contains(report, "tools: tool_search") {
+				t.Error("incorrect name in /usage")
+			}
+		})
+	}
+	if meterToolName("untrusted-tool-name") != "unknown_tool" {
+		t.Error("unrecognized tool names must stay out of metadata")
 	}
 }
 

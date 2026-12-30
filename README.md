@@ -28,7 +28,7 @@ or run a single prompt from a script.
 ## Quickstart
 
 This is the **dev branch**. It adds [CLI proxy support](#cli-proxy) and
-[usage logs](#dev-token-metering) to Cool-Code 2.10.0. The
+[usage logs](#dev-token-metering) to Cool-Code 2.10.1. The
 [stable downloads](https://github.com/rushikeshg25/cool-code/releases/latest)
 use separate provider settings.
 
@@ -222,6 +222,7 @@ cool-code-dev task "Add regression tests for the request size limit" --json
 ## Dev token metering
 
 Use `/usage` to see usage, recent tool timings and the log path.
+Tool discovery appears as `tool_search` with its own status and duration.
 Dev defaults to metadata only. `/usage off` stops disk logging. `/usage full`
 enables detailed redacted payloads for up to 100 events. They can contain
 private source or conversations. Use `/usage metadata` to stop detailed
@@ -283,6 +284,12 @@ and [verification](docs/harness-reliability.md) for tool behavior and examples.
 See the [previous README](README-v1.md) for [earlier releases](README-v1.md#changelog).
 
 <!-- The release workflow extracts notes under a heading of the form ### X.Y.Z: Title. -->
+
+### 2.10.1-dev.1: Read-only tool discovery in Ask mode
+
+- Ask mode can now use the full set of permitted read-only tools. With `/tools compact`, it can find tools such as `dependency_graph` using `tool_search`. With `/tools all`, it can call them directly.
+- File edits and shell commands remain blocked in Ask mode. Discovery respects `/permissions` rules.
+- See `tool_search` by name in `/usage`, including its status and duration. Dev retains CLI proxy support and separate credentials.
 
 ### 2.10.0-dev.1: Better test evidence and code navigation
 

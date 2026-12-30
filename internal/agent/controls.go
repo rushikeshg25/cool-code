@@ -73,7 +73,7 @@ func (p *Processor) Permissions(args []string) string {
 			return "Usage: /permissions ask|deny|reset TOOL"
 		}
 		action, name := args[0], args[1]
-		if _, ok := tools.Lookup(name); !ok && name != "view_image" && name != "tool_search" && name != spawnAgentTool {
+		if _, ok := tools.Lookup(name); !ok && name != "view_image" && name != discoveryDef.Name && name != spawnAgentTool {
 			return "Unknown tool. Use /permissions to see active rules."
 		}
 		switch action {

@@ -328,7 +328,7 @@ func (p *Processor) processQuery(ctx context.Context, query string, reporter Rep
 		for i, call := range resp.ToolCalls {
 			p.traceToolStart("main", requestID, i, call)
 			switch {
-			case call.Name == "tool_search":
+			case call.Name == discoveryDef.Name:
 				if p.discovered == nil {
 					results[i] = &types.ToolResult{Failed: true, LLMResult: "Discovery is off."}
 					continue
@@ -337,10 +337,12 @@ func (p *Processor) processQuery(ctx context.Context, query string, reporter Rep
 					results[i] = &types.ToolResult{Failed: true, LLMResult: msg}
 					continue
 				}
+				start := time.Now()
 				result := p.discover(call.Arguments)
+				result.Display = "Tool search"
+				p.recordTool("main", requestID, i, call, &result, start, meterToolStatus(ctx, result))
 				results[i] = &result
 				executed[i] = true
-				result.Display = "Tool search"
 			case call.Name == updateTaskListTool:
 				results[i] = &types.ToolResult{LLMResult: p.handleTaskList(call, reporter)}
 			case call.Name == spawnAgentTool:

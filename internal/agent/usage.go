@@ -96,7 +96,7 @@ func (p *Processor) payload(value any) json.RawMessage {
 }
 
 func meterToolName(name string) string {
-	if _, ok := tools.Lookup(name); ok || name == spawnAgentTool || name == updateTaskListTool {
+	if _, ok := tools.Lookup(name); ok || name == discoveryDef.Name || name == spawnAgentTool || name == updateTaskListTool {
 		return name
 	}
 	return "unknown_tool"
@@ -237,15 +237,18 @@ func (p *Processor) runMeteredTool(toolCtx tools.Context, kind, requestID string
 	} else {
 		result = tools.Run(toolCtx, call.Name, call.Arguments)
 	}
-	status := "completed"
-	if result.Failed {
-		status = "failed"
-	}
-	if toolCtx.Ctx != nil && toolCtx.Ctx.Err() != nil {
-		status = "cancelled"
-	}
-	p.recordTool(kind, requestID, index, call, &result, start, status)
+	p.recordTool(kind, requestID, index, call, &result, start, meterToolStatus(toolCtx.Ctx, result))
 	return result
+}
+
+func meterToolStatus(ctx context.Context, result types.ToolResult) string {
+	if ctx != nil && ctx.Err() != nil {
+		return "cancelled"
+	}
+	if result.Failed {
+		return "failed"
+	}
+	return "completed"
 }
 
 func (p *Processor) recordTool(kind, requestID string, index int, call llm.ToolCall, result *types.ToolResult, start time.Time, status string) {

@@ -33,7 +33,7 @@ func (p *Processor) availableTools() []llm.ToolDef {
 	all := p.permittedTools()
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	if p.discovered == nil || p.Rule("tool_search") == "deny" {
+	if p.discovered == nil || p.Rule(discoveryDef.Name) == "deny" {
 		return all
 	}
 	defs := []llm.ToolDef{discoveryDef}
