@@ -99,6 +99,7 @@ func openWindow(path string) error {
 type screen struct {
 	library                    projectLibrary
 	projectForm                projectForm
+	paste                      *projectPaste
 	keys                       keyState
 	aside                      asideState
 	fileOverlay                *fileOverlay
@@ -171,6 +172,7 @@ func run(w *app.Window, root, resume string) error {
 		l.Axis = layout.Vertical
 	}
 	s.loadThemes()
+	s.invalidate = w.Invalidate
 	s.loadLibrary()
 	s.chatOptions, _ = readLocal[chatOptions](chatFile)
 	if root == "" {
@@ -183,7 +185,6 @@ func run(w *app.Window, root, resume string) error {
 	}
 	s.loadKeys()
 	w.Option(app.Title(title + " · " + filepath.Base(root)))
-	s.invalidate = w.Invalidate
 	defer s.terminal.close()
 	defer s.speech.shutdown()
 	s.editor.Submit = true
@@ -262,6 +263,7 @@ func (s *screen) stop() {
 	}
 }
 func (s *screen) show(panel string) {
+	s.cancelProjectPaste()
 	s.modelMenu = nil
 	s.speech.stopDictation()
 	if panel == "Voice" {

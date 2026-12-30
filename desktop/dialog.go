@@ -124,8 +124,10 @@ func (s *screen) pickProject(i int) {
 
 func (s *screen) updateProjects(g C) {
 	before := s.path.Text()
+	s.updateProjectPaste(g)
 	step, enter := searchKeys(g, &s.path)
 	if before != s.path.Text() {
+		s.cancelProjectPaste()
 		s.pageIndex = 0
 		s.pageError = ""
 		s.panelList.ScrollTo(0)
@@ -136,7 +138,7 @@ func (s *screen) updateProjects(g C) {
 	if step != 0 && (s.pageIndex <= pos.First || s.pageIndex >= pos.First+pos.Count-1) {
 		s.panelList.ScrollTo(max(0, s.pageIndex-1))
 	}
-	if !enter || s.busy() {
+	if !enter || s.busy() || s.paste != nil {
 		return
 	}
 	if n == 0 {
@@ -193,12 +195,16 @@ func (s *screen) searchDialog(g C) D {
 	if s.root == "" && s.panel == "Open project" {
 		leading = pad(7, 7, s.icon(icons.ActionSearch, s.muted, 17))
 	}
-	bar := row(rigid(leading), gap(4), flex(input))
+	bar := []layout.FlexChild{rigid(leading), gap(4), flex(input)}
+	if s.panel == "Open project" {
+		paste := s.toolButton("paste-project", "Paste folder path", icons.ContentContentPaste, func() { s.requestProjectPaste(g) })
+		bar = append(bar, gap(6), rigid(paste))
+	}
 	keys := []layout.FlexChild{rigid(s.keycap("↑")), gap(3), rigid(s.keycap("↓")), gap(5), rigid(s.label("Navigate", 13, s.muted, false)), gap(14), rigid(s.keycap("Enter")), gap(5), rigid(s.label("Select", 13, s.muted, false))}
 	if g.Constraints.Max.X >= g.Dp(350) {
 		keys = append(keys, gap(14), rigid(s.keycap("Esc")), gap(5), rigid(s.label("Back", 13, s.muted, false)))
 	}
-	parts := []layout.FlexChild{rigid(pad(10, 10, bar)), rigid(pad(8, 1, s.section(title))), flex(pad(8, 0, list))}
+	parts := []layout.FlexChild{rigid(pad(10, 10, row(bar...))), rigid(pad(8, 1, s.section(title))), flex(pad(8, 0, list))}
 	if s.pageError != "" {
 		parts = append(parts, rigid(pad(16, 6, s.caption(s.pageError, s.warn))))
 	}
