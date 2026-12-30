@@ -320,6 +320,62 @@ func TestFindInSplitChat(t *testing.T) {
 	}
 }
 
+func TestCompactFindLeavesRoomForMatchesAndRestoresDraft(t *testing.T) {
+	for _, tc := range []struct {
+		name, panel string
+		size        image.Point
+	}{
+		{"chat", "", image.Pt(600, 520)},
+		{"split", launcher, image.Pt(1500, 520)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var router input.Router
+			s, press := keyboardRouter(t, tc.size, 2, &router)
+			s.zoom = 100
+			s.show(tc.panel)
+			s.editor.SetText("a draft\nwith a second line")
+			s.editor.SetCaret(4, 1)
+			for range 8 {
+				s.add(entry{role: "Cool-Code", body: "Press Ctrl+B to toggle the sidebar."})
+			}
+			press(key.NameF10, 0)
+			press("F", key.ModShortcut)
+			router.Queue(key.EditEvent{Text: "sidebar"})
+			press(key.NameF10, 0)
+			if !s.find.selected(0) || s.historyViewport.Y < 120 {
+				t.Errorf("first match visible=%t with only %d dp to read", s.find.selected(0), s.historyViewport.Y)
+			}
+			press(key.NameReturn, 0)
+			if !s.find.selected(1) {
+				t.Error("could not move to next reply")
+			}
+			press("L", key.ModShortcut)
+			if a, b := s.editor.Selection(); s.find.open || s.panel != tc.panel || s.editor.Text() != "a draft\nwith a second line" || a != 4 || b != 1 {
+				t.Error("returning to the draft lost the selection or changed the pane")
+			}
+			router.Queue(key.EditEvent{Range: key.Range{Start: 1, End: 4}, Text: "!"})
+			press(key.NameF10, 0)
+			if s.editor.Text() != "a!aft\nwith a second line" {
+				t.Errorf("focus did not return to composer: %q", s.editor.Text())
+			}
+		})
+	}
+}
+
+func TestCompactFindKeepsStopAvailable(t *testing.T) {
+	s, press := keyboardAtSize(t, image.Pt(600, 520))
+	s.zoom = 100
+	s.add(entry{role: "You", body: "Test the project"})
+	s.start(request{action: "query"})
+	run := <-s.jobs
+	press("F", key.ModShortcut)
+	s.buttons["submit"].Click()
+	press(key.NameF10, 0)
+	if !s.find.open || !s.stopping || run.ctx.Err() == nil {
+		t.Fatal("compact search hid the running turn's stop button")
+	}
+}
+
 func TestFindIgnoresHiddenAssistantLabel(t *testing.T) {
 	s, press := keyboard(t)
 	s.messages = []entry{

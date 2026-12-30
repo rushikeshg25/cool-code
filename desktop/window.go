@@ -207,6 +207,11 @@ func (s *screen) conversation(g C) D {
 		}
 		return d
 	}
+	// A short pane can otherwise show just one line of the matching reply.
+	// Keep Stop, recording controls and the anchored model menu reachable.
+	if s.find.chat && s.find.open && g.Constraints.Max.Y < g.Dp(220) && !s.busy() && s.speech.task == nil && s.modelMenu == nil {
+		return layout.N.Layout(g, width(796, scrollable))
+	}
 	inset := pad(22, 12, s.composer)
 	if g.Constraints.Max.Y < g.Dp(320) {
 		inset = pad(12, 4, s.composer)

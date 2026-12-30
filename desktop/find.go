@@ -145,12 +145,19 @@ func (s *screen) findBar(g C) D {
 		}
 	}
 	n := len(s.find.matches)
-	count := "0"
+	var prev, next func()
+	count := ""
 	if n > 0 {
 		count = fmt.Sprintf("%d/%d", s.find.index+1, n)
+		prev, next = func() { s.moveFind(-1) }, func() { s.moveFind(1) }
+	} else if s.find.query != "" {
+		count = "0"
+		if g.Constraints.Max.X >= g.Dp(420) {
+			count = "No matches"
+		}
 	}
 	return pad(12, 4, row(flex(s.edit(&s.find.input, hint)), gap(8), rigid(s.label(count, 12, s.muted, false)),
-		rigid(s.button("find-previous", "", icons.NavigationExpandLess, false, func() { s.moveFind(-1) })),
-		rigid(s.button("find-next", "", icons.NavigationExpandMore, false, func() { s.moveFind(1) })),
-		rigid(s.button("find-close", "", icons.NavigationClose, false, s.closeFind))))(g)
+		rigid(s.toolButton("find-previous", "Previous match", icons.NavigationExpandLess, prev)),
+		rigid(s.toolButton("find-next", "Next match", icons.NavigationExpandMore, next)),
+		rigid(s.toolButton("find-close", "Close Find", icons.NavigationClose, s.closeFind))))(g)
 }

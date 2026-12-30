@@ -631,6 +631,9 @@ func (s *screen) respond(d decision) {
 }
 func (s *screen) focusChat() {
 	if s.split && dockPage(s.panel) {
+		if s.find.open && s.find.chat {
+			s.closeFind()
+		}
 		s.focus = &s.editor
 		return
 	}
