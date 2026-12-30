@@ -25,7 +25,7 @@ make desktop-test desktop
 ./cool-code-desktop -resume 1234abcd /path/to/project
 ```
 
-Omit the path to use the current directory. Replace the example ID with a full session ID or its unique eight-character prefix. The [desktop module](../desktop/go.mod) depends on the local checkout. Ordinary CLI builds and tests work without Gio or a display server. Building the desktop produces a separate executable and leaves the installed CLI alone.
+From a terminal, omit the path to use the current directory. When you launch from an app menu, enter the full path of a trusted project before the agent starts. Replace the example ID with a full session ID or its unique eight-character prefix. The [desktop module](../desktop/go.mod) depends on the local checkout. Ordinary CLI builds and tests work without Gio or a display server. Building the desktop produces a separate executable and leaves the installed CLI alone.
 
 ## First conversation
 

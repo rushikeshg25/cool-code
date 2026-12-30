@@ -19,28 +19,36 @@ import (
 	"gioui.org/widget"
 	"gioui.org/widget/material"
 	"github.com/rushikeshg25/cool-code/internal/llm"
+	"golang.org/x/term"
 )
 
 const title = "Cool-Code Desktop"
 
+var version = "dev"
+
 func main() {
+	showVersion := flag.Bool("version", false, "Print the desktop version")
 	resume := flag.String("resume", "", "Resume a saved thread in this directory")
 	flag.Usage = func() {
 		fmt.Fprintf(os.Stderr, "Usage: %s [-resume ID] [directory]\n", filepath.Base(os.Args[0]))
 		flag.PrintDefaults()
 	}
 	flag.Parse()
+	if *showVersion {
+		fmt.Println(title, version)
+		return
+	}
 	if flag.NArg() > 1 {
 		flag.Usage()
 		os.Exit(2)
 	}
-	root, err := projectRoot(flag.Arg(0))
+	root, err := startupRoot(flag.Arg(0), *resume, term.IsTerminal(int(os.Stdin.Fd())))
 	if err != nil {
 		log.Fatal(err)
 	}
 	go func() {
 		w := new(app.Window)
-		w.Option(app.Title(title+" · "+filepath.Base(root)), app.Size(1140, 760), app.MinSize(600, 520))
+		w.Option(app.Title(title), app.Size(1140, 760), app.MinSize(600, 520))
 		if err := run(w, root, *resume); err != nil {
 			log.Fatal(err)
 		}
@@ -137,6 +145,15 @@ func run(w *app.Window, root, resume string) error {
 		l.Axis = layout.Vertical
 	}
 	s.applied = openThemes().preview
+	if root == "" {
+		selected, err := s.chooseProject(w)
+		if err != nil || selected == "" {
+			shutdown()
+			return err
+		}
+		root, s.root = selected, selected
+	}
+	w.Option(app.Title(title + " · " + filepath.Base(root)))
 	s.editor.Submit = true
 	s.focus = &s.editor
 	for _, e := range []*widget.Editor{&s.search, &s.find.input, &s.modelID, &s.secret, &s.answer, &s.path} {

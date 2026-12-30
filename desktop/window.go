@@ -23,7 +23,7 @@ func (s *screen) divider(g C) D {
 	return D{Size: sz}
 }
 
-func (s *screen) layout(g C) D {
+func (s *screen) applyPalette() {
 	current := s.applied
 	if s.themes != nil && s.pending == nil {
 		current = s.themes.preview
@@ -43,6 +43,10 @@ func (s *screen) layout(g C) D {
 	s.theme.Bg = s.bg
 	s.theme.ContrastBg = s.accent
 	s.theme.ContrastFg = s.onAccent
+}
+
+func (s *screen) layout(g C) D {
+	s.applyPalette()
 	paint.Fill(g.Ops, s.bg)
 	if s.compact && s.drawer && s.pending == nil {
 		return s.sidebar(g)
