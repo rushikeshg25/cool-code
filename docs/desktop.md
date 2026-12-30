@@ -242,7 +242,8 @@ Search, the filter icon and the pencil share one row at the top of the sidebar. 
 - **Load earlier messages** appears above the oldest visible message when more history is available. The initial page usually contains up to 75 messages. Earlier pages are included when you fork, even if you haven’t loaded them.
 - Click **Fork** beside a finished assistant reply to open a new chat through that reply. The sidebar marks the new chat with **Fork ·**. Later messages and unsent drafts stay in the original chat. The header fork button and `/fork` copy the entire thread. Choose **Open parent** in the fork’s menu to return to its source if it is in the active list. Forks never change project files or rerun tools.
 - **Edit** beside a text prompt opens a separate fork just before that prompt and puts the text in the composer. Revise it and press **Enter** to send. One-time images and slash commands cannot be replayed this way.
-- Click **Copy code** to copy only a code block. A check mark confirms the copy. When you scroll up, **Latest** jumps to the newest response.
+- Click **Copy code** to copy only a code block. A check mark confirms the copy.
+- The chat hides its scrollbar. Scroll with the mouse wheel or trackpad, then click **Latest** to return to the newest response.
 - Closing the window discards unsent text, queued prompts and per-thread model choices. The desktop keeps these in memory and never adds pending prompts to the saved transcript.
 
 ## What persists

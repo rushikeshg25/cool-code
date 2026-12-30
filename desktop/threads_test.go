@@ -7,7 +7,10 @@ import (
 	"strings"
 	"testing"
 
+	"gioui.org/f32"
+	"gioui.org/io/input"
 	"gioui.org/io/key"
+	"gioui.org/io/pointer"
 	"github.com/rushikeshg25/cool-code/internal/llm"
 	"github.com/rushikeshg25/cool-code/internal/session"
 )
@@ -154,6 +157,29 @@ func TestEditPromptKeepsDraftAndOpenParent(t *testing.T) {
 	run("organize")
 	if s.active.title != "Roadmap" || s.editor.Text() != "unsent" || len(s.jobs) > 0 {
 		t.Fatal("renaming consumed draft")
+	}
+}
+
+func TestChatScrollsWithoutScrollbar(t *testing.T) {
+	var router input.Router
+	size := image.Pt(720, 640)
+	s, press := keyboardRouter(t, size, 2, &router)
+	s.collapsed = true
+	for range 40 {
+		s.add(entry{role: "Cool-Code", body: "A reply"})
+	}
+	press(key.NameF10, 0)
+	// The former scrollbar strip should scroll just like the rest of the chat.
+	edge := f32.Pt(float32(size.X-5), 130)
+	router.Queue(pointer.Event{Kind: pointer.Move, Source: pointer.Mouse, Position: edge})
+	press(key.NameF10, 0)
+	if s.history.TrackHovered() || s.history.IndicatorHovered() {
+		t.Fatal("chat scrollbar still captures pointer events")
+	}
+	router.Queue(pointer.Event{Kind: pointer.Scroll, Source: pointer.Mouse, Position: edge, Scroll: f32.Pt(0, -190)})
+	press(key.NameF10, 0)
+	if !s.history.Position.BeforeEnd || s.buttons["jump-latest"] == nil {
+		t.Fatal("scrolling up at the right edge did not reveal older messages and Latest")
 	}
 }
 

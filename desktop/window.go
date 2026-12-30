@@ -171,7 +171,7 @@ func (s *screen) conversation(g C) D {
 	if s.more {
 		count++
 	}
-	timeline := s.list(&s.history, count, func(g C, i int) D {
+	historyRow := func(g C, i int) D {
 		if s.more {
 			if i == 0 {
 				return pad(24, 8, center(s.button("older", "Load earlier messages", icons.NavigationExpandLess, false, s.action("older", ""))))(g)
@@ -182,7 +182,7 @@ func (s *screen) conversation(g C) D {
 			return wide(surface(s.tint, s.border, 6, func(g C) D { return s.message(g, i) }))(g)
 		}
 		return s.message(g, i)
-	})
+	}
 	// Float above the history so appearing or disappearing does not change
 	// the viewport height or pull someone away from what they are reading.
 	scrollable := func(g C) D {
@@ -194,7 +194,8 @@ func (s *screen) conversation(g C) D {
 			s.follow = false
 		}
 		s.historyViewport = viewport
-		d := timeline(g)
+		// Use the scrollable list directly so chat has no scrollbar or empty gutter.
+		d := s.history.Layout(g, count, historyRow)
 		if s.history.Position.BeforeEnd {
 			g.Constraints.Min = d.Size
 			jump := s.button("jump-latest", "Latest", icons.NavigationArrowDownward, false, func() {
