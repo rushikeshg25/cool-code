@@ -7,36 +7,79 @@ on:
 
 permissions:
   contents: write
-  id-token: write
 
 jobs:
-  release:
-    runs-on: ubuntu-latest
-    strategy:
-      matrix:
-        include:
-          - goos: linux
-            goarch: amd64
-          - goos: linux
-            goarch: arm64
-          - goos: darwin
-            goarch: amd64
-          - goos: darwin
-            goarch: arm64
-          - goos: windows
-            goarch: amd64
+  prepare:
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Verify the source and prepare one draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$(git rev-parse HEAD)"
+          grep -Fx "var Version = \"$version\"" cmd/root.go
+          awk -v version="$version" '
+            /^### / {
+              if (found) exit
+              if ($2 == version ":") found = 1
+              next
+            }
+            found { print }
+          ' README.md > release-notes.md
+          grep -q '[^[:space:]]' release-notes.md
+          if gh release view "$GITHUB_REF_NAME" --json isDraft > draft.json 2>/dev/null; then
+            jq -e .isDraft draft.json
+          else
+            gh release create "$GITHUB_REF_NAME" --verify-tag --target "$(git rev-parse HEAD)" \
+              --draft --title "$GITHUB_REF_NAME" --notes-file release-notes.md
+          fi
 
-      - name: Set up Go
-        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+  release:
+    needs: prepare
+    permissions:
+      contents: write
+      id-token: write
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {product: cli, goos: linux, goarch: amd64, runner: ubuntu-24.04}
+          - {product: cli, goos: linux, goarch: arm64, runner: ubuntu-24.04}
+          - {product: cli, goos: darwin, goarch: amd64, runner: ubuntu-24.04}
+          - {product: cli, goos: darwin, goarch: arm64, runner: ubuntu-24.04}
+          - {product: cli, goos: windows, goarch: amd64, runner: ubuntu-24.04}
+          - {product: desktop, goos: linux, goarch: amd64, runner: ubuntu-24.04}
+          - {product: desktop, goos: linux, goarch: arm64, runner: ubuntu-24.04-arm}
+          - {product: desktop, goos: darwin, goarch: amd64, runner: macos-latest}
+          - {product: desktop, goos: darwin, goarch: arm64, runner: macos-latest}
+          - {product: desktop, goos: windows, goarch: amd64, runner: ubuntu-24.04}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
+          cache-dependency-path: |
+            go.sum
+            desktop/go.sum
 
-      - name: Build
+      - name: Install Gio build dependencies
+        if: matrix.product == 'desktop' && matrix.goos == 'linux'
+        run: .github/scripts/install-gio.sh
+
+      - name: Package desktop
+        if: matrix.product == 'desktop'
+        run: .github/scripts/package-desktop.sh "${{ matrix.goos }}" "${{ matrix.goarch }}" "${GITHUB_REF_NAME#v}"
+
+      - name: Package CLI
+        if: matrix.product == 'cli'
         env:
           GOOS: ${{ matrix.goos }}
           GOARCH: ${{ matrix.goarch }}
+          CGO_ENABLED: 0
         run: |
           VERSION=${GITHUB_REF_NAME#v}
           EXT=""
@@ -45,7 +88,6 @@ jobs:
           ARCHIVE="cool-code_${GOOS}_${GOARCH}.tar.gz"
           go build -trimpath -ldflags "-s -w -X github.com/rushikeshg25/cool-code/cmd.Version=${VERSION}" -o "$OUT" .
           tar -czf "$ARCHIVE" "$OUT"
-          sha256sum "$ARCHIVE" > "$ARCHIVE.sha256"
           echo "BINARY=$OUT" >> "$GITHUB_ENV"
           echo "ARCHIVE=$ARCHIVE" >> "$GITHUB_ENV"
 
@@ -61,38 +103,32 @@ jobs:
       - name: Install Cosign
         uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
 
-      - name: Sign archive
-        run: cosign sign-blob --yes --bundle "$ARCHIVE.sigstore.json" "$ARCHIVE"
-
-      - name: Upload to release
-        uses: softprops/action-gh-release@b8fc24e13ab96efed5a0dd7ec0e96411a26065e3 # v3.1.0
-        with:
-          draft: true
-          files: |
-            ${{ env.ARCHIVE }}
-            ${{ env.ARCHIVE }}.sha256
-            ${{ env.ARCHIVE }}.spdx.json
-            ${{ env.ARCHIVE }}.sigstore.json
+      - name: Sign and upload to the draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          (cd "$(dirname "$ARCHIVE")" && shasum -a 256 "$(basename "$ARCHIVE")") > "$ARCHIVE.sha256"
+          cosign sign-blob --yes --bundle "$ARCHIVE.sigstore.json" "$ARCHIVE"
+          test "$(gh release view "$GITHUB_REF_NAME" --json isDraft --jq .isDraft)" = true
+          gh release upload "$GITHUB_REF_NAME" --clobber \
+            "$ARCHIVE" "$ARCHIVE.sha256" "$ARCHIVE.spdx.json" "$ARCHIVE.sigstore.json"
 
   publish:
     needs: release
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Publish complete release with changelog
+      - name: Require all packages and verification files before publishing
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          RELEASE_VERSION="${GITHUB_REF_NAME#v}"
-          awk -v version="$RELEASE_VERSION" '
-            /^### / {
-              if (found) exit
-              if ($2 == version ":") found = 1
-              next
-            }
-            found { print }
-          ' README.md > release-notes.md
-          test -s release-notes.md
-          gh release edit "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --notes-file release-notes.md --draft=false --latest
+          test "$(gh api "repos/$GH_REPO/commits/$GITHUB_REF_NAME" --jq .sha)" = "$GITHUB_SHA"
+          gh release view "$GITHUB_REF_NAME" --json assets,isDraft > draft.json
+          jq -e '.isDraft and all(.assets[]; .size > 0 and .state == "uploaded")' draft.json
+          for file in cool-code_{linux,darwin}_{amd64,arm64}.tar.gz cool-code_windows_amd64.tar.gz \
+            cool-code-desktop_ubuntu_{amd64,arm64}.deb cool-code-desktop_macos_{amd64,arm64}.zip \
+            cool-code-desktop_windows_amd64.zip; do
+            printf '%s\n' "$file" "$file.sha256" "$file.spdx.json" "$file.sigstore.json"
+          done | sort > expected
+          jq -r '.assets[].name' draft.json | sort | diff -u expected -
+          gh release edit "$GITHUB_REF_NAME" --draft=false --latest
