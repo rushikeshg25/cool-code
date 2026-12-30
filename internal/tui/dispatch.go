@@ -43,7 +43,11 @@ func (m *model) dispatchCommand(raw string) (tea.Model, tea.Cmd) {
 			break
 		}
 		m.followOutput = true
+		before := m.proc.ReadOnly()
 		rules := m.proc.Permissions(parts[1:])
+		if before != m.proc.ReadOnly() {
+			m.syncAccess()
+		}
 		details := m.permissionDetails() + "\n" + rules
 		// Keep successive policy edits in one live status block.
 		if n := len(m.history); n > 0 && m.history[n-1].kind == entrySystem && strings.HasPrefix(m.history[n-1].raw, "Agent permissions\n") {
@@ -119,14 +123,14 @@ func (m *model) dispatchCommand(raw string) (tea.Model, tea.Cmd) {
 	case "/connect":
 		m.connectMenu = true
 		m.connectIdx = 0
-	case "/plan", "/ask", "/impl":
-		mode := types.AgentMode(strings.TrimPrefix(name, "/"))
-		if name == "/impl" {
-			mode = types.ModeAgent
+	case "/plan", "/ask", "/agent":
+		m.proc.SetMode(types.AgentMode(strings.TrimPrefix(name, "/")))
+		m.syncAccess()
+		label := strings.ToUpper(string(m.mode.Workflow()))
+		if m.proc.ReadOnly() {
+			label += " · Read only · /permissions read-only off to unlock"
 		}
-		m.proc.SetMode(mode)
-		m.mode = mode
-		m.appendSystem("Mode switched to " + strings.ToUpper(string(mode)))
+		m.appendSystem("Mode switched to " + label)
 	case "/effort":
 		if arg == "" {
 			return m.openEffortPicker()
@@ -300,7 +304,7 @@ func (m *model) helpText() string {
 	for _, c := range commands {
 		b.WriteString("\n  " + c.name + "  -  " + c.desc)
 	}
-	b.WriteString("\n  Shift+Tab cycles mode (plan → agent → ask)")
+	b.WriteString("\n  Shift+Tab switches Agent ↔ Plan · /permissions read-only on|off")
 	b.WriteString("\nKeys:")
 	b.WriteString("\n  Enter sends · Ctrl/Shift+Enter inserts a newline in enhanced terminals (Ghostty/Kitty)\n  Alt+Enter or Ctrl+J inserts a newline in legacy terminals")
 	b.WriteString("\n  Ctrl+Space / Ctrl+Backspace / Ctrl+W deletes the previous word · Ctrl+Delete / Alt+D deletes the next word")

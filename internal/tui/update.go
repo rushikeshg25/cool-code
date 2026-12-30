@@ -2,7 +2,6 @@ package tui
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -12,9 +11,9 @@ import (
 	"github.com/charmbracelet/bubbles/spinner"
 	tea "github.com/charmbracelet/bubbletea"
 
+	"github.com/rushikeshg25/cool-code/internal/app"
 	"github.com/rushikeshg25/cool-code/internal/config"
 	"github.com/rushikeshg25/cool-code/internal/creds"
-	"github.com/rushikeshg25/cool-code/internal/llm"
 	"github.com/rushikeshg25/cool-code/internal/security"
 	"github.com/rushikeshg25/cool-code/internal/session"
 	"github.com/rushikeshg25/cool-code/internal/types"
@@ -203,7 +202,7 @@ func (m *model) handleDone(msg doneMsg) (tea.Model, tea.Cmd) {
 			m.appendSystem("Copied to clipboard.")
 		}
 	}
-	if m.proc.Mode() == "plan" && msg.final != "" {
+	if m.proc.Mode() == types.ModePlan && !m.proc.ReadOnly() && msg.final != "" {
 		m.planMenu = true
 		m.planIdx = 0
 	}
@@ -320,9 +319,8 @@ func (m *model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			m.appendError("Mode unchanged. Wait for this turn to finish or press Esc to cancel it.")
 			return m, nil
 		}
-		next := nextMode(m.proc.Mode())
-		m.proc.SetMode(next)
-		m.mode = next
+		m.proc.SetMode(nextMode(m.proc.Mode()))
+		m.syncAccess()
 		return m, nil
 	case tea.KeyTab:
 		if m.showStart() && m.proc.Connected() {
@@ -445,10 +443,22 @@ func (m *model) handlePlanMenu(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
+// Save changes to existing conversations even if the user sends no new turn.
+func (m *model) syncAccess() {
+	m.mode = m.proc.Mode()
+	if m.proc.GetStatus().MessageCount > 0 {
+		m.persist()
+	}
+}
+
 func (m *model) startImplementation() (tea.Model, tea.Cmd) {
 	m.planMenu = false
-	m.proc.SetMode("agent")
-	m.mode = "agent"
+	if m.proc.ReadOnly() {
+		m.appendError("Turn off Read only in Permissions before starting implementation.")
+		return m, nil
+	}
+	m.proc.SetMode(types.ModeAgent)
+	m.syncAccess()
 	return m.runQuery("The plan above is approved. Proceed with implementing it now.")
 }
 
@@ -484,12 +494,7 @@ func (m *model) resumeSession(id string) (tea.Model, tea.Cmd) {
 		m.appendError("Cannot switch chats: " + err.Error())
 		return m, nil
 	}
-	var messages []llm.Message
-	if err := json.Unmarshal(data.Messages, &messages); err != nil {
-		m.appendError("Saved chat is invalid: " + err.Error())
-		return m, nil
-	}
-	if err := m.proc.RestoreConversation(messages, data.Summary, data.PinnedFiles, types.AgentMode(data.Mode), data.History); err != nil {
+	if err := app.Restore(m.proc, data); err != nil {
 		m.appendError(err.Error())
 		return m, nil
 	}

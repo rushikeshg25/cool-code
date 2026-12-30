@@ -53,7 +53,7 @@ type Tool struct {
 	Description string
 	// Schema is a JSON-schema object ({"type":"object","properties":{…},"required":[…]}).
 	Schema map[string]any
-	// Mutating marks tools blocked in ask mode.
+	// Mutating marks tools blocked in Plan and read-only Agent.
 	Mutating bool
 	// ReadOnly marks side-effect-free tools that may run concurrently and are
 	// available to explore subagents.

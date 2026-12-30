@@ -108,6 +108,46 @@ func TestStreamAndResume(t *testing.T) {
 	}
 }
 
+func TestReadOnlyPersistsIndependentlyOfMode(t *testing.T) {
+	w, b := testWorkspace(t)
+	if s := w.info().status; s.Mode != types.ModeAgent || s.ReadOnly {
+		t.Fatalf("unexpected new thread: %+v", s)
+	}
+	if err := w.save(); err != nil {
+		t.Fatal(err)
+	}
+	id := w.active.id
+	for _, r := range []request{{action: "mode", value: "plan"}, {action: "permissions", value: "read-only on"}} {
+		if err := w.run(t.Context(), r, b); err != nil {
+			t.Fatal(err)
+		}
+	}
+	other := &workspace{root: w.root}
+	defer other.close()
+	if err := other.open(id); err != nil {
+		t.Fatal(err)
+	}
+	if s := other.info().status; s.Mode != types.ModePlan || !s.ReadOnly {
+		t.Fatal("locked Plan was not restored")
+	}
+	if err := other.run(t.Context(), request{action: "mode", value: "agent"}, b); err != nil {
+		t.Fatal(err)
+	}
+	if s := other.info().status; s.Mode != types.ModeAgent || !s.ReadOnly {
+		t.Fatal("workflow change silently unlocked the thread")
+	}
+	d, err := session.Resolve(w.root, id)
+	if err != nil || d.Mode != "ask" || !d.ReadOnly {
+		t.Fatalf("older clients must also resume read-only: %+v, %v", d, err)
+	}
+	if err := other.run(t.Context(), request{action: "permissions", value: "read-only off"}, b); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.open(id); err != nil || w.active.proc.Mode() != types.ModeAgent || w.active.proc.ReadOnly() {
+		t.Fatalf("explicit unlock was not saved: %v", err)
+	}
+}
+
 func TestSwitchForkAndExternalUpdate(t *testing.T) {
 	w, b := testWorkspace(t)
 	original := w.active

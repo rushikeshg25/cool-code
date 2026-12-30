@@ -59,7 +59,7 @@ func TestModeAndEffortStayLocalDuringTurn(t *testing.T) {
 	if m.proc.Mode() != types.ModePlan {
 		t.Fatal("enabled edits during read-only turn")
 	}
-	for _, cmd := range []string{"/impl", "/ask", "/effort high", "/model", "/connect"} {
+	for _, cmd := range []string{"/impl", "/agent", "/ask", "/permissions read-only off", "/effort high", "/model", "/connect"} {
 		m = typeLine(t, m, cmd)
 		if m.proc.PendingMessageCount() != 0 || m.proc.Mode() != types.ModePlan || !strings.Contains(m.history[len(m.history)-1].raw, "turn") {
 			t.Fatalf("local setting mishandled: %s", cmd)
@@ -76,10 +76,31 @@ func TestModeAndEffortStayLocalDuringTurn(t *testing.T) {
 	}
 }
 
+func TestShiftTabPreservesReadOnlyAndSuppressesImplementation(t *testing.T) {
+	m := typeLine(t, newTestModel(t), "/permissions read-only on")
+	m.Update(tea.KeyMsg{Type: tea.KeyShiftTab})
+	if m.mode != types.ModePlan || !m.proc.ReadOnly() {
+		t.Fatal("Shift+Tab did not enter Plan with read-only permission")
+	}
+	m.handleDone(doneMsg{final: "Proposed steps"})
+	if m.planMenu {
+		t.Fatal("implementation offered while locked")
+	}
+	m.startImplementation()
+	if m.processing || m.proc.Mode() != types.ModePlan {
+		t.Fatal("started implementation despite permission")
+	}
+	m.Update(tea.KeyMsg{Type: tea.KeyShiftTab})
+	status := ansi.Strip(m.renderStatusBar(m.layout))
+	if m.proc.Mode() != types.ModeAsk || !strings.Contains(status, "agent") || !strings.Contains(status, "Read only") {
+		t.Fatalf("returning to Agent lost the lock or its label: %q", status)
+	}
+}
+
 func TestPermissionsReflectGates(t *testing.T) {
 	m := newTestModel(t)
 	for _, tc := range []struct{ cmd, want string }{
-		{"/impl", "Ask each time"}, {"/yolo on", "YOLO is on"}, {"/plan", "Read only"}, {"/ask", "Read only"}, {"/impl", "YOLO is on"}, {"/yolo off", "Ask each time"},
+		{"/impl", "Ask each time"}, {"/yolo on", "YOLO is on"}, {"/plan", "Read only"}, {"/ask", "Read only"}, {"/impl", "Read only"}, {"/permissions read-only off", "YOLO is on"}, {"/yolo off", "Ask each time"},
 	} {
 		m = typeLine(t, m, tc.cmd)
 		m = typeLine(t, m, "/permissions")

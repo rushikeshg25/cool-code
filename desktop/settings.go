@@ -28,7 +28,7 @@ func (s *screen) openPanel(name string) {
 		return
 	}
 	var parents []panelLocation
-	if s.panel == "Settings" || s.panel == "Commands" || s.panel == "Activity" || (s.panel == "Browser" && name == "Mode") || (s.panel == "Subagents" && name == "Connection") {
+	if s.panel == "Settings" || s.panel == "Commands" || s.panel == "Activity" || (s.panel == "Browser" && (name == "Mode" || name == "Permissions")) || (s.panel == "Subagents" && name == "Connection") {
 		parents = append(s.parents, panelLocation{s.panel, s.pageSearch.Text(), s.pageIndex, s.panelList.Position})
 	}
 	s.show(name)
@@ -219,7 +219,7 @@ func (s *screen) settingsRows() []W {
 		nav("Connection", "Provider and model", status, icons.ActionSettingsEthernet),
 		nav("Mode", "Mode", strings.ToUpper(mode[:1])+mode[1:], icons.EditorModeEdit),
 		nav("Effort", "Reasoning effort", effort, icons.ImageTune),
-		nav("Permissions", "Permissions", "Agent mode  ·  "+s.policy(), icons.ActionVerifiedUser),
+		nav("Permissions", "Permissions", s.accessLabel(), icons.ActionVerifiedUser),
 		s.section("Desktop"),
 		nav("Themes", "Themes", "Colors and appearance", icons.ImagePalette),
 		nav("Keyboard shortcuts", "Keyboard shortcuts", "Navigation, tools and editing", icons.HardwareKeyboard),
@@ -331,7 +331,7 @@ func (s *screen) modelList() W {
 func (s *screen) permissionAction(action string) func() {
 	return s.idle(func() {
 		value := action
-		if action != "" && action != "clear-tests" {
+		if action == "ask" || action == "deny" || action == "reset" {
 			tool := strings.TrimSpace(s.pageSearch.Text())
 			if len(strings.Fields(tool)) != 1 {
 				s.pageError = "Enter one tool name, such as edit_file."

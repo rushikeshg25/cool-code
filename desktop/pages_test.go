@@ -116,6 +116,33 @@ func TestPermissionChangesStayInPage(t *testing.T) {
 	}
 }
 
+func TestReadOnlySettingInPermissions(t *testing.T) {
+	w, b := testWorkspace(t)
+	s, press := keyboard(t)
+	s.info = w.info()
+	b.emit = s.receive
+	s.editor.SetText("unsent")
+	press("A", key.ModShortcut|key.ModShift)
+	s.pageSearch.SetText("edit_file")
+	for _, on := range []bool{true, false} {
+		s.buttons["read-only"].Click()
+		press(key.NameF10, 0)
+		if !s.busy() {
+			t.Fatal("no permission request")
+		}
+		j := <-s.jobs
+		if err := w.run(j.ctx, j.req, b); err != nil {
+			t.Fatal(err)
+		}
+		state := w.info()
+		s.receive(event{kind: "done", state: &state})
+		if s.statusMode() != "agent" || (s.accessLabel() == "Read only") != on || s.info.status.ReadOnly != on ||
+			s.panel != "Permissions" || s.editor.Text() != "unsent" || s.pageSearch.Text() != "edit_file" {
+			t.Fatalf("read only=%v lost state or changed the workflow", on)
+		}
+	}
+}
+
 func TestFindModelsForSelectedProvider(t *testing.T) {
 	w, b := testWorkspace(t)
 	var calls atomic.Int32

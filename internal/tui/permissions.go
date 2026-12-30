@@ -58,8 +58,11 @@ func (m *model) permissionBadge() string {
 }
 
 func (m *model) permissionDetails() string {
-	if m.mode != types.ModeAgent {
-		return "Read only · " + strings.ToUpper(string(m.mode)) + "\nCommand execution and edits are blocked. Use /impl to switch to Agent."
+	if m.proc.ReadOnly() {
+		return "Read only · Edits and commands are blocked across modes. Use /permissions read-only off to unlock Agent."
+	}
+	if m.mode == types.ModePlan {
+		return "Read only · Plan blocks commands and edits. Use /agent to switch back."
 	}
 	commands, edits := m.policies()
 	describe := map[string]string{"review": "Ask each time", "auto": "Automatic", "blocked": "Blocked", "mixed": "Mixed · see tool rules", "scoped": fmt.Sprintf("Scoped · %d approved test commands", m.proc.TestGrantCount())}

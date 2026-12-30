@@ -30,7 +30,7 @@ func starterPrompt(mode types.AgentMode) string {
 // The start screen is transient. It never becomes part of the transcript.
 func (m *model) renderStart(l layout) string {
 	heading := map[types.AgentMode]string{
-		types.ModeAgent: "Agent can edit files and run commands",
+		types.ModeAgent: "Ask a question or describe a change",
 		types.ModeAsk:   "Ask questions about your code in read-only mode",
 		types.ModePlan:  "Plan changes in read-only mode",
 	}[m.mode]

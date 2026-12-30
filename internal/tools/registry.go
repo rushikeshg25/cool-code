@@ -209,7 +209,7 @@ func EditPreview(name string, args json.RawMessage) string {
 	return ""
 }
 
-// IsMutating reports whether a tool mutates state (blocked in ask mode).
+// IsMutating reports whether a tool mutates state (blocked in Plan and read-only Agent).
 func IsMutating(name string) bool {
 	t, ok := byName[name]
 	return ok && t.Mutating

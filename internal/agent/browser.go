@@ -25,7 +25,7 @@ func (p *Processor) Browse(ctx context.Context, action tools.BrowserAction) (str
 		return "", b.Close()
 	}
 	if p.Mode() != types.ModeAgent {
-		return "", errors.New("switch to Agent mode to use the browser")
+		return "", errors.New("Browser unavailable. " + p.writeHint())
 	}
 	if err := ctx.Err(); err != nil {
 		return "", err

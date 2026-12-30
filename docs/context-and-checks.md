@@ -23,7 +23,7 @@ Large projects receive a bounded directory overview, ranked path matches from re
 
 ## Control tools and verify edits
 
-- `/permissions deny git_commit` blocks Git commits through that tool. Use `/permissions ask edit_file` for individual previews and `/permissions reset edit_file` to restore the original policy. An explicit deny wins over YOLO. Tool rules govern named tools only. A shell can perform similar operations, so use Ask or Plan for read-only work.
+- `/permissions deny git_commit` blocks Git commits through that tool. Use `/permissions ask edit_file` for individual previews and `/permissions reset edit_file` to restore the original policy. An explicit deny wins over YOLO. Tool rules govern named tools only. A shell can perform similar operations, so use `/permissions read-only on` or Plan for read-only work.
 - `/checks test go test ./...` explicitly authorizes this exact command in the project root after each successful structured edit batch. Use a narrower command when possible. Project tests can run arbitrary code. Only enable this in trusted projects.
 - `/checks gopls /absolute/path/to/gopls` enables Go navigation and diagnostics on touched Go files via an installed, trusted Go language server. It runs without a shell. The CLI never installs a language server. A zero exit with diagnostics still reports issues.
 - `/checks` shows the active checks. `/checks off` clears them. Failed automatic checks show the command, directory and up to three lines of redacted output. Review the failure and any side effects before retrying. Checks begin disabled, require Agent mode and reset when permissions, working scope, mode or session changes. Configuration from a cloned project cannot enable them.

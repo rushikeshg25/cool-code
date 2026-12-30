@@ -77,14 +77,18 @@ func TestPickersFitAndScroll(t *testing.T) {
 }
 func TestDirectModeCommands(t *testing.T) {
 	m := newTestModel(t)
-	for command, want := range map[string]string{"/plan": "plan", "/ask": "ask", "/impl": "agent"} {
-		m.dispatchCommand(command)
-		if string(m.proc.Mode()) != want {
-			t.Fatalf("%s did not select %s", command, want)
+	for _, tc := range []struct{ command, want string }{
+		{"/plan", "plan"}, {"/impl", "agent"}, {"/ask", "ask"},
+		{"/plan", "plan"}, {"/agent", "ask"}, {"/impl", "ask"},
+		{"/permissions read-only off", "agent"},
+	} {
+		m.dispatchCommand(tc.command)
+		if string(m.proc.Mode()) != tc.want || m.mode != m.proc.Mode() {
+			t.Fatalf("%s did not select %s", tc.command, tc.want)
 		}
 	}
 	for _, c := range commands {
-		if c.name == "/mode" {
+		if c.name == "/mode" || c.name == "/ask" || c.name == "/impl" {
 			t.Fatal("obsolete mode command remains")
 		}
 	}

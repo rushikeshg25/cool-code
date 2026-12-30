@@ -46,7 +46,7 @@ func TestTestGrantScope(t *testing.T) {
 }
 
 func TestGrantInvalidation(t *testing.T) {
-	for _, name := range []string{"mode", "fork", "resume", "rules", "scope", "yolo"} {
+	for _, name := range []string{"mode", "read-only", "fork", "resume", "rules", "scope", "yolo"} {
 		t.Run(name, func(t *testing.T) {
 			p := newTestProcessor(t, t.TempDir(), nil, types.ModeAgent)
 			p.allowDangerous = false
@@ -59,6 +59,8 @@ func TestGrantInvalidation(t *testing.T) {
 			switch name {
 			case "mode":
 				p.SetMode(types.ModeAsk)
+			case "read-only":
+				p.Permissions([]string{"read-only", "on"})
 			case "fork":
 				p.ResetSessionControls()
 			case "resume":

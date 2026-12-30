@@ -29,7 +29,7 @@ make build
 # In the UI, use /connect to select a provider and enter its API key.
 
 # After configuring a provider, run a read-only scripted query:
-./cool-code --mode ask --print "Explain the agent loop"
+./cool-code --read-only --print "Explain the agent loop"
 
 # Development checks:
 make test

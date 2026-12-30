@@ -174,7 +174,7 @@ func TestKeyboardPickers(t *testing.T) {
 		count         int
 		action, value string
 	}{
-		{"D", 2, "mode", "agent"}, {"E", 4, "effort", "high"},
+		{"D", 0, "mode", "agent"}, {"D", 1, "mode", "plan"}, {"E", 4, "effort", "high"},
 	} {
 		s, press := keyboard(t)
 		press(tc.key, key.ModShift|key.ModShortcut)

@@ -27,7 +27,7 @@ const (
 var commands = []slashCommand{
 	{"/send", "Send queued follow-ups now, cancelling the active turn first"},
 	{"/tasks", "Show full task titles, status, and details"},
-	{"/permissions", "Show rules · ask|deny|reset TOOL · clear-tests to revoke remembered tests"},
+	{"/permissions", "read-only on|off · ask|deny|reset TOOL · clear-tests"},
 	{"/checkpoint", "Review the last edit batch · restore or forget"},
 	{"/review", "Read-only review · working, staged, commit REF or base REF"},
 	{"/tools", "Show tools and schema size · compact for discovery, all for full list"},
@@ -36,9 +36,8 @@ var commands = []slashCommand{
 	{"/help", "Show available commands"},
 	{"/connect", "Connect a model provider (API key)"},
 	{"/plan", "Plan changes without editing files"},
-	{"/ask", "Ask read-only questions"},
+	{"/agent", "Answer questions or implement changes under your permissions"},
 	{"/yolo", "Toggle action/edit approval bypass for this run: /yolo [on|off]"},
-	{"/impl", "Implement changes using tools"},
 	{"/effort", "Choose reasoning effort"},
 	{"/add-dir", "Grant access to an additional directory (e.g. /add-dir ../other)"},
 	{"/pin", "Pin a file into context (e.g. /pin src/main.go)"},
@@ -59,8 +58,11 @@ var commands = []slashCommand{
 // Only names in commands appear in help and completion.
 func commandName(token string) string {
 	name := strings.ToLower(token)
-	if name == "/quit" {
+	switch name {
+	case "/quit":
 		return "/exit"
+	case "/impl":
+		return "/agent"
 	}
 	return name
 }
@@ -69,6 +71,9 @@ func localCommand(input string) string {
 	fields := strings.Fields(input)
 	if len(fields) > 0 && strings.HasPrefix(fields[0], "/") {
 		name := commandName(fields[0])
+		if name == "/ask" {
+			return name
+		}
 		for _, c := range commands {
 			if strings.EqualFold(name, c.name) {
 				return c.name
@@ -78,14 +83,9 @@ func localCommand(input string) string {
 	return ""
 }
 
-var modeCycle = []types.AgentMode{types.ModePlan, types.ModeAgent, types.ModeAsk}
-
-// nextMode returns the next mode in the plan → agent → ask cycle.
 func nextMode(mode types.AgentMode) types.AgentMode {
-	for i, m := range modeCycle {
-		if m == mode {
-			return modeCycle[(i+1)%len(modeCycle)]
-		}
+	if mode.Workflow() == types.ModeAgent {
+		return types.ModePlan
 	}
 	return types.ModeAgent
 }

@@ -10,6 +10,14 @@ const (
 	ModeAsk   AgentMode = "ask"
 )
 
+// Workflow maps the legacy read-only Agent setting to its visible mode.
+func (m AgentMode) Workflow() AgentMode {
+	if m == ModeAsk {
+		return ModeAgent
+	}
+	return m
+}
+
 // Valid reports whether m is a known mode.
 func (m AgentMode) Valid() bool {
 	return m == ModePlan || m == ModeAgent || m == ModeAsk

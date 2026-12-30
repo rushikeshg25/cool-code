@@ -119,7 +119,7 @@ func (w *workspace) open(id string) error {
 		selected.ReasoningEffort = choice.effort
 		cfg.LLM = selected
 	}
-	p, err := agent.New(w.root, cfg, agent.Options{Mode: types.ModeAsk, AllowMissingKey: true})
+	p, err := agent.New(w.root, cfg, agent.Options{Mode: types.ModeAgent, AllowMissingKey: true})
 	if err != nil {
 		return err
 	}
@@ -363,7 +363,7 @@ func (w *workspace) run(ctx context.Context, r request, b *bridge) error {
 	case "mode":
 		mode := types.AgentMode(r.value)
 		if !mode.Valid() {
-			return errors.New("choose Ask, Plan or Agent")
+			return errors.New("choose Agent or Plan")
 		}
 		p.SetMode(mode)
 		if w.active.updated != "" {
@@ -444,7 +444,9 @@ func (w *workspace) run(ctx context.Context, r request, b *bridge) error {
 	case "checks":
 		b.note(p.Checks(r.value))
 	case "permissions":
+		before := p.ReadOnly()
 		b.note(p.Permissions(strings.Fields(r.value)))
+		persist = w.active.updated != "" && before != p.ReadOnly()
 	case "checkpoint":
 		b.note(p.EditCheckpoint(r.value))
 	case "compact":
