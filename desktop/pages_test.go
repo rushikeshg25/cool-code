@@ -20,7 +20,7 @@ func TestSettingsNavigation(t *testing.T) {
 	if s.panel != "Settings" {
 		t.Fatalf("Settings opened %q", s.panel)
 	}
-	for _, name := range []string{"Connection", "Mode", "Effort", "Permissions", "Themes", "Keyboard shortcuts"} {
+	for _, name := range []string{"Connection", "Effort", "Permissions", "Themes", "Keyboard shortcuts"} {
 		btn := s.buttons["settings-"+name]
 		if btn == nil {
 			t.Fatalf("missing %q in Settings", name)
@@ -116,30 +116,15 @@ func TestPermissionChangesStayInPage(t *testing.T) {
 	}
 }
 
-func TestReadOnlySettingInPermissions(t *testing.T) {
-	w, b := testWorkspace(t)
+func TestRemovedModeControls(t *testing.T) {
 	s, press := keyboard(t)
-	s.info = w.info()
-	b.emit = s.receive
-	s.editor.SetText("unsent")
+	press("D", key.ModShortcut|key.ModShift)
+	if s.panel != "" {
+		t.Fatal("obsolete shortcut opened a panel")
+	}
 	press("A", key.ModShortcut|key.ModShift)
-	s.pageSearch.SetText("edit_file")
-	for _, on := range []bool{true, false} {
-		s.buttons["read-only"].Click()
-		press(key.NameF10, 0)
-		if !s.busy() {
-			t.Fatal("no permission request")
-		}
-		j := <-s.jobs
-		if err := w.run(j.ctx, j.req, b); err != nil {
-			t.Fatal(err)
-		}
-		state := w.info()
-		s.receive(event{kind: "done", state: &state})
-		if s.statusMode() != "agent" || (s.accessLabel() == "Read only") != on || s.info.status.ReadOnly != on ||
-			s.panel != "Permissions" || s.editor.Text() != "unsent" || s.pageSearch.Text() != "edit_file" {
-			t.Fatalf("read only=%v lost state or changed the workflow", on)
-		}
+	if s.panel != "Permissions" || s.buttons["read-only"] != nil || s.buttons["mode"] != nil {
+		t.Fatal("retired access controls remain")
 	}
 }
 

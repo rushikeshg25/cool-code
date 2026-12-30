@@ -39,11 +39,17 @@ type liveReporter interface {
 	ToolFinished(index int, failed bool)
 }
 
-// Each stop handle belongs to one child. A delayed stop cannot affect
-// another task reusing the same position in the next tool batch.
+// SubagentProgress carries one child's activity independently of its siblings.
+// Index identifies the slot in this batch. Stop belongs only to this run.
+type SubagentProgress struct {
+	Index                   int
+	ID, Task, State, Report string
+	Stop                    context.CancelFunc
+}
+
 type subagentReporter interface {
-	SubagentControl(index int, stop context.CancelFunc)
-	SubagentResult(task, report string, failed bool)
+	SubagentProgress(SubagentProgress)
+	SubagentResult(index int, task, report string, failed bool)
 }
 
 // Report blocked requests separately so they never count as executed tools.
@@ -53,7 +59,6 @@ type blockedReporter interface {
 
 // Options configure a Processor.
 type Options struct {
-	Mode           types.AgentMode
 	Quiet          bool
 	AllowDangerous bool
 	// YOLO skips action and edit approvals for this process only.
@@ -70,25 +75,24 @@ type Options struct {
 
 // Processor drives the agentic loop.
 type Processor struct {
-	readSlots      chan struct{}
-	agentSlots     chan struct{}
-	rules          map[string]string
-	checks         checkOptions
-	edits          *tools.EditBatch
-	rootDir        string
-	cfg            config.Config
-	provider       llm.Provider
-	setupError     error
-	ctxMgr         *contextManager
-	toolDefs       []llm.ToolDef
-	discovered     map[string]bool
-	toolCtx        tools.Context
-	allowDangerous bool
-	confirmEdits   bool
+	readSlots        chan struct{}
+	inheritedDenials []string
+	agentSlots       chan struct{}
+	rules            map[string]string
+	checks           checkOptions
+	edits            *tools.EditBatch
+	rootDir          string
+	cfg              config.Config
+	provider         llm.Provider
+	setupError       error
+	ctxMgr           *contextManager
+	toolDefs         []llm.ToolDef
+	discovered       map[string]bool
+	toolCtx          tools.Context
+	allowDangerous   bool
+	confirmEdits     bool
 
 	mu         sync.Mutex
-	mode       types.AgentMode
-	readOnly   bool
 	yolo       bool
 	taskList   *types.TaskList
 	queue      []string
@@ -120,11 +124,6 @@ func New(rootDir string, cfg config.Config, opts Options) (*Processor, error) {
 	}
 	checker := project.NewGitIgnoreChecker(rootDir)
 	cm := newContextManager(rootDir, cfg, checker)
-	mode := opts.Mode
-	if !mode.Valid() {
-		mode = types.ModeAgent
-	}
-	cm.mode = mode
 
 	p := &Processor{
 		rootDir:        rootDir,
@@ -136,8 +135,6 @@ func New(rootDir string, cfg config.Config, opts Options) (*Processor, error) {
 		allowDangerous: opts.AllowDangerous || cfg.AllowDangerous(),
 		confirmEdits:   cfg.ConfirmEdits(),
 		yolo:           opts.YOLO,
-		mode:           mode.Workflow(),
-		readOnly:       mode == types.ModeAsk,
 		confirm:        opts.Confirm,
 		confirmEdit:    opts.ConfirmEdit,
 	}
@@ -183,23 +180,23 @@ func (p *Processor) buildToolDefs() {
 	p.toolDefs = defs
 }
 
-// Keep disallowed actions out of read-only requests. Dispatch still checks
+// Keep denied tools out of provider requests. Dispatch still checks
 // each call because a provider can return tools outside the advertised set.
 func (p *Processor) permittedTools() []llm.ToolDef {
-	agentMode := p.Mode() == types.ModeAgent
-	if agentMode && len(p.rules) == 0 {
-		return p.toolDefs
-	}
 	defs := make([]llm.ToolDef, 0, len(p.toolDefs))
 	for _, d := range p.toolDefs {
-		if p.Rule(d.Name) != "deny" && (agentMode || !tools.IsMutating(d.Name)) {
-			defs = append(defs, d)
+		if p.Rule(d.Name) == "deny" {
+			continue
 		}
+		if d.Name == "browser" && !p.BrowserActive() {
+			d = openBrowserDef
+		}
+		defs = append(defs, d)
 	}
 	return defs
 }
 
-// ApprovalChecks reports the effective gates for actions in Agent mode.
+// ApprovalChecks reports the effective gates for actions.
 func (p *Processor) ApprovalChecks() (actions, edits bool) {
 	if p.YOLO() {
 		return false, false
@@ -330,8 +327,8 @@ func (p *Processor) processQuery(ctx context.Context, query string, reporter Rep
 		toolCtx.Edits = batch
 		treeDirty := false
 
-		// Sequential pre-pass in call order: resolve the task list, read-only
-		// blocks, and confirmation prompts (only one overlay can exist), and
+		// Sequential pre-pass in call order: resolve the task list and
+		// confirmation prompts (only one overlay can exist), and
 		// partition the surviving calls into read-only and mutating sets.
 		n := len(resp.ToolCalls)
 		results := make([]*types.ToolResult, n)
@@ -360,12 +357,6 @@ func (p *Processor) processQuery(ctx context.Context, query string, reporter Rep
 					continue
 				}
 				spawnIdx = append(spawnIdx, i)
-			case p.Mode() != types.ModeAgent && tools.IsMutating(call.Name):
-				reason := "Read-only mode blocked " + security.Redact(call.Name) + ". " + p.writeHint()
-				if report, ok := reporter.(blockedReporter); ok {
-					report.ToolBlocked(reason)
-				}
-				results[i] = &types.ToolResult{Failed: true, LLMResult: "[READ-ONLY MODE] " + reason}
 			default:
 				prepared, err := tools.PrepareCommand(toolCtx, call.Name, call.Arguments)
 				if err != nil {
@@ -378,6 +369,9 @@ func (p *Processor) processQuery(ctx context.Context, query string, reporter Rep
 				call.Arguments = prepared
 				resp.ToolCalls[i] = call
 				if declined, msg := p.gate(call); declined {
+					if report, ok := reporter.(blockedReporter); ok && p.Rule(call.Name) == "deny" {
+						report.ToolBlocked(msg)
+					}
 					results[i] = &types.ToolResult{Failed: true, LLMResult: msg}
 				} else if tools.IsReadOnly(call.Name) && call.Name != "check_format" && !(call.Name == "find_symbol" && toolCtx.Gopls != "") {
 					readIdx = append(readIdx, i)
@@ -407,7 +401,11 @@ func (p *Processor) processQuery(ctx context.Context, query string, reporter Rep
 			if reporter != nil {
 				switch {
 				case len(spawnIdx) > 0:
-					reporter.Status("Running " + strconv.Itoa(len(spawnIdx)) + " subagent(s)…")
+					if len(spawnIdx) == 1 {
+						reporter.Status("Running 1 agent…")
+					} else {
+						reporter.Status("Running " + strconv.Itoa(len(spawnIdx)) + " agents…")
+					}
 				case len(readIdx) == 1:
 					reporter.Status(toolStatus(resp.ToolCalls[readIdx[0]].Name))
 				default:
@@ -430,17 +428,7 @@ func (p *Processor) processQuery(ctx context.Context, query string, reporter Rep
 			if len(spawnIdx) > 0 {
 				lines := make([]string, len(spawnIdx))
 				var linesMu sync.Mutex
-				// Serialize publication with each snapshot so a slower worker
-				// cannot publish stale state after a newer update.
-				setLine := func(k int, label, state string) {
-					if reporter == nil {
-						return
-					}
-					linesMu.Lock()
-					defer linesMu.Unlock()
-					lines[k] = label + " - " + state
-					reporter.Subagents(append([]string(nil), lines...))
-				}
+				detailed, _ := reporter.(subagentReporter)
 				for k, i := range spawnIdx {
 					task, ok := parseSpawnTask(resp.ToolCalls[i].Arguments)
 					if !ok {
@@ -448,25 +436,36 @@ func (p *Processor) processQuery(ctx context.Context, query string, reporter Rep
 						continue
 					}
 					label := "agent " + strconv.Itoa(k+1) + ": " + truncateTask(task)
-					setLine(k, label, "queued")
+					id := resp.ToolCalls[i].ID
+					safeTask := security.Redact(task)
+					// Publish each transition with its own identity. A fast child
+					// can finish and be inspected before a slower sibling returns.
+					publish := func(state, report string, cancel context.CancelFunc) {
+						if reporter == nil {
+							return
+						}
+						linesMu.Lock()
+						defer linesMu.Unlock()
+						if detailed != nil {
+							detailed.SubagentProgress(SubagentProgress{Index: i, ID: id, Task: safeTask, State: state, Report: report, Stop: cancel})
+							return
+						}
+						lines[k] = label + " - " + state
+						reporter.Subagents(append([]string(nil), lines...))
+					}
+					publish("queued", "", nil)
 					if !acquire(ctx, p.agentSlots) {
+						publish("cancelled", "", nil)
 						break
 					}
 					child, stop := context.WithCancel(ctx)
-					controls, _ := reporter.(subagentReporter)
-					if controls != nil {
-						controls.SubagentControl(k, stop)
-					}
-					setLine(k, label, "starting")
+					publish("starting", "", stop)
 					wg.Add(1)
-					go func(k, i int, task string) {
+					go func() {
 						defer wg.Done()
 						defer func() { <-p.agentSlots }()
 						defer stop()
-						if controls != nil {
-							defer controls.SubagentControl(k, nil)
-						}
-						text, err := p.runSubagent(child, task, func(state string) { setLine(k, label, state) })
+						text, err := p.runSubagent(child, task, func(state string) { publish(state, "", nil) })
 						status := "completed"
 						if err != nil {
 							status = "failed"
@@ -476,8 +475,8 @@ func (p *Processor) processQuery(ctx context.Context, query string, reporter Rep
 							text = strings.TrimSpace("[subagent " + status + "] " + security.Redact(err.Error()) + "\n" + text)
 						}
 						results[i] = &types.ToolResult{Display: "Subagent: " + truncateTask(task), LLMResult: text, Failed: err != nil}
-						setLine(k, label, status)
-					}(k, i, task)
+						publish(status, text, nil)
+					}()
 				}
 			}
 			wg.Wait()
@@ -519,6 +518,7 @@ func (p *Processor) processQuery(ctx context.Context, query string, reporter Rep
 				p.runChecks(toolCtx, resp.ToolCalls, results, reporter, &checks)
 			}
 		}
+		browserUpdated := false
 		// Append results in original call order so tool_call/result pairing
 		// stays deterministic. Calls skipped by cancellation stay nil and are
 		// closed by the deferred closeOpenToolCalls.
@@ -530,12 +530,19 @@ func (p *Processor) processQuery(ctx context.Context, query string, reporter Rep
 			p.ctxMgr.addToolResult(call, results[i].LLMResult, results[i].Failed || !executed[i])
 			if detailed, ok := reporter.(subagentReporter); ok && call.Name == spawnAgentTool {
 				task, _ := parseSpawnTask(call.Arguments)
-				detailed.SubagentResult(security.Redact(task), results[i].LLMResult, results[i].Failed || !executed[i])
+				detailed.SubagentResult(i, security.Redact(task), results[i].LLMResult, results[i].Failed || !executed[i])
 			} else if executed[i] && reporter != nil {
+				if call.Name == "browser" && !results[i].Failed {
+					browserUpdated = true
+				}
 				reporter.Tool(call.Name, security.Redact(results[i].Display), results[i].Failed)
 			}
 		}
 
+		// The view can only show the final frame of a completed batch.
+		if observer, ok := reporter.(interface{ BrowserUpdated(*Processor) }); ok && browserUpdated {
+			observer.BrowserUpdated(p)
+		}
 		if treeDirty {
 			p.ctxMgr.refreshTree()
 		}
@@ -668,8 +675,6 @@ func redactMessage(message llm.Message) llm.Message {
 type Status struct {
 	Model        string
 	Effort       string
-	Mode         types.AgentMode
-	ReadOnly     bool // explicit thread permission, independent of Plan
 	MessageCount int
 	// TotalTokens is the context size: the last request's real input tokens
 	// when the provider reported usage, otherwise a len/4 estimate.
@@ -695,7 +700,6 @@ func (p *Processor) GetStatus() Status {
 	p.mu.Lock()
 	usage := p.lastUsage
 	total := p.totalUsage
-	mode, readOnly := p.mode, p.readOnly
 	p.mu.Unlock()
 	model := p.cfg.LLM.Model + " (not connected)"
 	if p.provider != nil {
@@ -704,8 +708,6 @@ func (p *Processor) GetStatus() Status {
 	s := Status{
 		Model:        model,
 		Effort:       p.cfg.LLM.ReasoningEffort,
-		Mode:         mode,
-		ReadOnly:     readOnly,
 		MessageCount: count,
 		TotalTokens:  tokens,
 		MaxTokens:    p.contextWindow(),
@@ -743,47 +745,6 @@ func (p *Processor) contextWindow() int {
 		return window
 	}
 	return 0
-}
-
-// Mode returns the effective tool policy. Keep "ask" for read-only Agent
-// sessions so older clients also enforce the restriction on resume.
-func (p *Processor) Mode() types.AgentMode {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	if p.readOnly && p.mode == types.ModeAgent {
-		return types.ModeAsk
-	}
-	return p.mode
-}
-
-// ReadOnly reports the explicit permission. Plan also blocks writes on its own.
-func (p *Processor) ReadOnly() bool {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	return p.readOnly
-}
-
-// SetMode changes the workflow between turns. Only an explicit permission
-// change can remove a thread's read-only restriction.
-func (p *Processor) SetMode(mode types.AgentMode) {
-	if mode.Valid() {
-		p.setAccess(mode, p.ReadOnly() || mode == types.ModeAsk)
-	}
-}
-
-func (p *Processor) SetReadOnly(on bool) {
-	p.setAccess(p.Mode().Workflow(), on)
-}
-
-func (p *Processor) setAccess(mode types.AgentMode, readOnly bool) {
-	p.mu.Lock()
-	if p.mode != mode.Workflow() || p.readOnly != readOnly {
-		p.testGrants = nil
-		p.checks = checkOptions{}
-	}
-	p.mode, p.readOnly = mode.Workflow(), readOnly
-	p.mu.Unlock()
-	p.ctxMgr.setMode(p.Mode())
 }
 
 // ConfigureLLM rebuilds the provider from new LLM settings (after /connect).
@@ -939,17 +900,18 @@ func (p *Processor) ExtraDirs() []string { return p.ctxMgr.extraDirList() }
 func (p *Processor) Connected() bool { return p.provider != nil }
 
 // Snapshot returns copies of the serializable session state.
-func (p *Processor) Snapshot() (messages []llm.Message, summary string, pinned []string, mode types.AgentMode, count int) {
+func (p *Processor) Snapshot() (messages []llm.Message, summary string, pinned []string, count int) {
 	messages, summary, pinned = p.ctxMgr.sessionState()
-	return messages, summary, pinned, p.Mode(), len(messages)
+	return messages, summary, pinned, len(messages)
 }
 
 // Restore loads persisted session state.
-func (p *Processor) Restore(messages []llm.Message, summary string, pinned []string, mode types.AgentMode) {
+func (p *Processor) Restore(messages []llm.Message, summary string, pinned []string) {
 	p.toolCtx.Outputs.Clear()
 	p.mu.Lock()
 	p.discovered = nil
 	p.rules = nil
+	p.inheritedDenials = nil
 	p.testGrants = nil
 	p.checks = checkOptions{}
 	p.edits = nil
@@ -963,9 +925,6 @@ func (p *Processor) Restore(messages []llm.Message, summary string, pinned []str
 	p.ctxMgr.restore(messages, summary, pinned)
 	// Guard against sessions persisted mid-turn with unanswered tool calls.
 	p.ctxMgr.closeOpenToolCalls("[Session restored before this tool ran]")
-	if mode.Valid() {
-		p.setAccess(mode, mode == types.ModeAsk)
-	}
 }
 
 // streamSink turns provider deltas into whole redacted lines.
@@ -1020,10 +979,7 @@ func (p *Processor) SetupError() error { return p.setupError }
 func (p *Processor) Close() error {
 	p.toolCtx.Outputs.Clear()
 	p.toolCtx.Processes.Close()
-	if p.toolCtx.Browser != nil {
-		return p.toolCtx.Browser.Close()
-	}
-	return nil
+	return p.CloseBrowser()
 }
 
 // SetQuestionHandler connects interactive user input before a turn starts.
@@ -1032,7 +988,7 @@ func (p *Processor) SetQuestionHandler(handler tools.QuestionHandler) {
 }
 
 // SetYOLO changes approval bypass for this process only. Turning it off restores
-// the original approval policy; read-only modes and path guardrails still apply.
+// the original approval policy; tool rules and path guardrails still apply.
 func (p *Processor) SetYOLO(enabled bool) {
 	p.mu.Lock()
 	if p.yolo != enabled {

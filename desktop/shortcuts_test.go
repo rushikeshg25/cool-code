@@ -22,6 +22,11 @@ func keyboard(t *testing.T) (*screen, func(key.Name, key.Modifiers)) {
 
 func keyboardAtSize(t *testing.T, size image.Point) (*screen, func(key.Name, key.Modifiers)) {
 	t.Helper()
+	return keyboardFrames(t, size, 2)
+}
+
+func keyboardFrames(t *testing.T, size image.Point, frames int) (*screen, func(key.Name, key.Modifiers)) {
+	t.Helper()
 	s := &screen{lifetime: t.Context(), jobs: make(chan job, 4), theme: material.NewTheme(),
 		buttons: map[string]*widget.Clickable{}, glyphs: map[*byte]*widget.Icon{}, expanded: map[int]bool{}}
 	s.editor.Submit = true
@@ -47,8 +52,9 @@ func keyboardAtSize(t *testing.T, size image.Point) (*screen, func(key.Name, key
 	frame()
 	return s, func(name key.Name, mods key.Modifiers) {
 		router.Queue(key.Event{Name: name, Modifiers: mods, State: key.Press}, key.Event{Name: name, Modifiers: mods, State: key.Release})
-		frame()
-		frame()
+		for range frames {
+			frame()
+		}
 	}
 }
 
@@ -65,7 +71,6 @@ func TestPanelShortcuts(t *testing.T) {
 		{"P", key.ModShortcut | key.ModShift, "Commands"},
 		{"M", key.ModShortcut, "Connection"},
 		{"M", key.ModShortcut | key.ModShift, "Connection"},
-		{"D", key.ModShortcut | key.ModShift, "Mode"},
 		{"E", key.ModShortcut | key.ModShift, "Effort"},
 		{"A", key.ModShortcut | key.ModShift, "Permissions"},
 		{"U", key.ModShortcut | key.ModShift, "Activity"},
@@ -174,7 +179,7 @@ func TestKeyboardPickers(t *testing.T) {
 		count         int
 		action, value string
 	}{
-		{"D", 0, "mode", "agent"}, {"D", 1, "mode", "plan"}, {"E", 4, "effort", "high"},
+		{"E", 4, "effort", "high"},
 	} {
 		s, press := keyboard(t)
 		press(tc.key, key.ModShift|key.ModShortcut)

@@ -4,6 +4,7 @@ import (
 	"image"
 	"image/color"
 
+	"gioui.org/f32"
 	"gioui.org/font"
 	"gioui.org/io/pointer"
 	"gioui.org/layout"
@@ -118,6 +119,33 @@ func (s *screen) icon(data []byte, c ink, n unit.Dp) W {
 		return i.Layout(g, c)
 	}
 }
+
+func sidebarIcon(c ink) W {
+	return surface(ink{}, c, 3, func(g C) D {
+		sz := image.Pt(g.Dp(16), g.Dp(14))
+		divider := image.Rect(g.Dp(5), 0, g.Dp(5)+g.Dp(1), sz.Y)
+		paint.FillShape(g.Ops, c, clip.Rect(divider).Op())
+		return D{Size: sz}
+	})
+}
+
+// The terminal prompt identifies the desktop app and the command palette.
+func terminalIcon(c ink) W {
+	return func(g C) D {
+		n := g.Dp(16)
+		scale := float32(n) / 16
+		var path clip.Path
+		path.Begin(g.Ops)
+		path.MoveTo(f32.Pt(2, 4).Mul(scale))
+		path.LineTo(f32.Pt(6, 8).Mul(scale))
+		path.LineTo(f32.Pt(2, 12).Mul(scale))
+		path.MoveTo(f32.Pt(8, 12).Mul(scale))
+		path.LineTo(f32.Pt(14, 12).Mul(scale))
+		paint.FillShape(g.Ops, c, clip.Stroke{Path: path.End(), Width: 1.6 * scale}.Op())
+		return D{Size: image.Pt(n, n)}
+	}
+}
+
 func (s *screen) click(id string, fn func(), draw func(bg, fg ink) W, selected bool) W {
 	return func(g C) D {
 		btn := s.buttons[id]
@@ -172,7 +200,7 @@ func (s *screen) primary(id, t string, ic []byte, fn func()) W {
 			c, text = s.fg, s.bg
 		}
 		if fn == nil {
-			c = s.border
+			c, text = s.border, s.muted
 		}
 		var children []layout.FlexChild
 		if ic != nil {
@@ -185,7 +213,7 @@ func (s *screen) primary(id, t string, ic []byte, fn func()) W {
 			children = append(children, rigid(s.label(t, 14, text, true)))
 		}
 		if t == "" {
-			return surface(c, ink{}, 18, pad(6, 6, center(row(children...))))
+			return surface(c, ink{}, 16, pad(7, 7, center(row(children...))))
 		}
 		return surface(c, ink{}, 7, pad(12, 7, center(row(children...))))
 	}, false)

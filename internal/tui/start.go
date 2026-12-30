@@ -8,7 +8,6 @@ import (
 
 	"github.com/rushikeshg25/cool-code/internal/llm"
 	"github.com/rushikeshg25/cool-code/internal/security"
-	"github.com/rushikeshg25/cool-code/internal/types"
 )
 
 func (m *model) showStart() bool {
@@ -16,25 +15,12 @@ func (m *model) showStart() bool {
 		m.ti.Value() == "" && m.proc.GetStatus().MessageCount == 0
 }
 
-func starterPrompt(mode types.AgentMode) string {
-	switch mode {
-	case types.ModeAsk:
-		return "Where does this project start? Show the entry point and its tests."
-	case types.ModePlan:
-		return "Find a gap in test coverage and plan a regression test."
-	default:
-		return "Find the test command and run the smallest relevant suite."
-	}
-}
+const starterPrompt = "Find the test command and run the smallest relevant suite."
 
 // The start screen is transient. It never becomes part of the transcript.
 func (m *model) renderStart(l layout) string {
-	heading := map[types.AgentMode]string{
-		types.ModeAgent: "Ask a question or describe a change",
-		types.ModeAsk:   "Ask questions about your code in read-only mode",
-		types.ModePlan:  "Plan changes in read-only mode",
-	}[m.mode]
-	detail := starterPrompt(m.mode)
+	heading := "Ask a question or describe a change"
+	detail := starterPrompt
 	action := "Tab            Insert this prompt"
 	if !m.proc.Connected() {
 		heading = "Connect a provider"
@@ -53,7 +39,7 @@ func (m *model) renderStart(l layout) string {
 	}
 	lines = append(lines, promptGlyph.Render(action))
 	if l.transcriptHeight >= 8 {
-		lines = append(lines, "", subtleStyle.Render("Shift+Tab      Switch mode"), subtleStyle.Render("/sessions      Resume a chat"))
+		lines = append(lines, "", subtleStyle.Render("/sessions      Resume a chat"))
 	}
 	if l.transcriptHeight >= 10 && m.proc.Connected() {
 		lines = append(lines, subtleStyle.Render("/permissions   Check approvals"))

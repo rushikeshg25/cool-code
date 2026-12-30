@@ -12,7 +12,6 @@ import (
 	"github.com/rushikeshg25/cool-code/internal/llm"
 	"github.com/rushikeshg25/cool-code/internal/security"
 	"github.com/rushikeshg25/cool-code/internal/session"
-	"github.com/rushikeshg25/cool-code/internal/types"
 )
 
 func (m *model) openSessionPicker(query string) {
@@ -31,13 +30,6 @@ func (m *model) openSessionPicker(query string) {
 		details := fmt.Sprintf("%d messages", s.MessageCount)
 		if s.MessageCount == 1 {
 			details = "1 message"
-		}
-		if types.AgentMode(s.Mode).Valid() {
-			label := string(types.AgentMode(s.Mode).Workflow())
-			if s.ReadOnly || types.AgentMode(s.Mode) == types.ModeAsk {
-				label += " · read only"
-			}
-			details = label + " · " + details
 		}
 		if updated, err := time.Parse(time.RFC3339Nano, s.UpdatedAt); err == nil {
 			details += " · " + updated.Local().Format("2006-01-02 15:04")

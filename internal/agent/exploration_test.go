@@ -8,7 +8,6 @@ import (
 	"unicode/utf8"
 
 	"github.com/rushikeshg25/cool-code/internal/llm"
-	"github.com/rushikeshg25/cool-code/internal/types"
 )
 
 type brokenExplorer struct{ fakeProvider }
@@ -21,7 +20,7 @@ func (f *brokenExplorer) Complete(ctx context.Context, req llm.Request) (llm.Mes
 }
 func TestFailedExploration(t *testing.T) {
 	for _, task := range []string{"locate tests", "   "} {
-		p := newTestProcessor(t, t.TempDir(), &brokenExplorer{fakeProvider{responses: []llm.Message{{Role: llm.RoleAssistant, ToolCalls: []llm.ToolCall{toolCall("one", spawnAgentTool, map[string]any{"task": task})}}}}}, types.ModeAgent)
+		p := newTestProcessor(t, t.TempDir(), &brokenExplorer{fakeProvider{responses: []llm.Message{{Role: llm.RoleAssistant, ToolCalls: []llm.ToolCall{toolCall("one", spawnAgentTool, map[string]any{"task": task})}}}}})
 		rep := &captureReporter{}
 		if _, err := p.ProcessQuery(t.Context(), "inspect", rep); err != nil {
 			t.Fatal(err)
@@ -49,17 +48,17 @@ type stopFirstReporter struct {
 	reports []bool
 }
 
-func (r *stopFirstReporter) SubagentControl(index int, stop context.CancelFunc) {
-	if index == 0 && stop != nil {
-		stop()
+func (r *stopFirstReporter) SubagentProgress(update SubagentProgress) {
+	if update.Index == 0 && update.Stop != nil {
+		update.Stop()
 	}
 }
-func (r *stopFirstReporter) SubagentResult(_, _ string, failed bool) {
+func (r *stopFirstReporter) SubagentResult(_ int, _, _ string, failed bool) {
 	r.reports = append(r.reports, failed)
 }
 
 func TestStopOneExplorer(t *testing.T) {
-	p := newTestProcessor(t, t.TempDir(), &subagentAwareProvider{}, types.ModeAgent)
+	p := newTestProcessor(t, t.TempDir(), &subagentAwareProvider{})
 	rep := &stopFirstReporter{}
 	answer, err := p.ProcessQuery(t.Context(), "explore", rep)
 	if err != nil || answer != "combined report" || len(rep.reports) != 2 || !rep.reports[0] || rep.reports[1] {
@@ -72,7 +71,7 @@ func TestStopOneExplorer(t *testing.T) {
 
 func TestManualExplorerPermissions(t *testing.T) {
 	provider := &fakeProvider{}
-	p := newTestProcessor(t, t.TempDir(), provider, types.ModeAsk)
+	p := newTestProcessor(t, t.TempDir(), provider)
 	for _, rule := range []string{"deny", "ask"} {
 		p.Permissions([]string{rule, "spawn_agent"})
 		if _, err := p.Explore(t.Context(), "inspect", nil); err == nil || provider.calls != 0 {

@@ -12,12 +12,12 @@ import (
 
 // PrepareAside captures an independent, bounded view of the conversation on
 // the UI goroutine. The returned function can run alongside ProcessQuery. It
-// cannot execute tools or modify the main conversation, mode, or task list.
+// cannot execute tools or modify the main conversation or task list.
 func (p *Processor) PrepareAside() func(context.Context, string) (string, error) {
 	limit, _ := p.limits(2048)
 	provider := p.provider
 	temperature := p.cfg.LLM.Temperature
-	messages, summary, _, _, _ := p.Snapshot()
+	messages, summary, _, _ := p.Snapshot()
 	var excerpts []string
 	budget := 16000
 	for i := len(messages) - 1; i >= 0 && len(excerpts) < 12 && budget > 0; i-- {

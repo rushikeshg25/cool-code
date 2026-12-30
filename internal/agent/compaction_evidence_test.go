@@ -7,7 +7,6 @@ import (
 	"testing"
 
 	"github.com/rushikeshg25/cool-code/internal/llm"
-	"github.com/rushikeshg25/cool-code/internal/types"
 )
 
 func TestCompactionIncludesDiscardedToolBoundary(t *testing.T) {
@@ -48,13 +47,13 @@ func TestCompactionOversizedResultDoesNotHideRequest(t *testing.T) {
 
 func TestCompactionHandoffSurvivesRestoreAndSecondCompaction(t *testing.T) {
 	provider := &fakeProvider{responses: []llm.Message{{Text: "User requirements: five commits pending; npm required"}, {Text: "User requirements: five commits pending; npm required; tests failed"}}}
-	p := newTestProcessor(t, t.TempDir(), provider, types.ModeAgent)
+	p := newTestProcessor(t, t.TempDir(), provider)
 	for i := 0; i < 25; i++ {
 		p.ctxMgr.addUser("five commits; npm")
 	}
 	p.Compact(context.Background())
 	messages, summary, pinned := p.ctxMgr.sessionState()
-	restored := newTestProcessor(t, t.TempDir(), provider, types.ModeAgent)
+	restored := newTestProcessor(t, t.TempDir(), provider)
 	restored.ctxMgr.restore(messages, summary, pinned)
 	for i := 0; i < 10; i++ {
 		restored.ctxMgr.addUser("tests failed")

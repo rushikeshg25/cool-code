@@ -21,7 +21,7 @@ const subagentMaxIterations = 15
 var spawnAgentDef = llm.ToolDef{
 	Name: spawnAgentTool,
 	Description: "Spawns a read-only explore subagent that investigates the codebase and reports back. " +
-		"Use for broad searches or multi-file understanding; issue several spawn_agent calls in one turn " +
+		"Use when the user asks for a subagent or delegated investigation. Issue several spawn_agent calls in one turn " +
 		"to explore independent areas in parallel. The subagent cannot edit files or run shell commands.",
 	Parameters: map[string]any{
 		"type": "object",
@@ -180,7 +180,9 @@ func (p *Processor) Explore(ctx context.Context, task string, reporter Reporter)
 	}
 	defer func() { <-p.agentSlots }()
 	report := func(state string) {
-		if reporter != nil {
+		if detailed, ok := reporter.(subagentReporter); ok {
+			detailed.SubagentProgress(SubagentProgress{Index: -1, Task: security.Redact(task), State: state})
+		} else if reporter != nil {
 			reporter.Subagents([]string{truncateTask(task) + " · " + state})
 		}
 	}

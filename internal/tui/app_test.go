@@ -1,16 +1,16 @@
 package tui
 
 import (
-	"github.com/rushikeshg25/cool-code/internal/session"
 	"os"
 	"strings"
 	"testing"
+
+	"github.com/rushikeshg25/cool-code/internal/session"
 
 	tea "github.com/charmbracelet/bubbletea"
 
 	"github.com/rushikeshg25/cool-code/internal/agent"
 	"github.com/rushikeshg25/cool-code/internal/config"
-	"github.com/rushikeshg25/cool-code/internal/types"
 )
 
 // newTestModel builds a model backed by a real processor. A fake API key lets
@@ -20,7 +20,7 @@ func newTestModel(t *testing.T) *model {
 	t.Setenv("HOME", t.TempDir())
 	t.Setenv("GOOGLE_GENERATIVE_AI_API_KEY", "fake-key")
 	root := t.TempDir()
-	proc, err := agent.New(root, config.Default(), agent.Options{Mode: types.ModeAgent})
+	proc, err := agent.New(root, config.Default(), agent.Options{})
 	if err != nil {
 		t.Fatalf("agent.New: %v", err)
 	}
@@ -49,14 +49,13 @@ func TestTypingUpdatesInput(t *testing.T) {
 	}
 }
 
-func TestSlashModeSwitch(t *testing.T) {
+func TestRetiredCommandsStayLocal(t *testing.T) {
 	m := newTestModel(t)
-	m = typeLine(t, m, "/plan")
-	if m.mode != types.ModePlan {
-		t.Fatalf("mode = %q, want plan", m.mode)
-	}
-	if m.proc.Mode() != types.ModePlan {
-		t.Fatalf("processor mode = %q, want plan", m.proc.Mode())
+	for _, command := range []string{"/ask", "/model", "/agent", "/impl", "/mode"} {
+		m = typeLine(t, m, command)
+		if m.processing || !strings.Contains(m.history[len(m.history)-1].raw, "Unknown command") {
+			t.Fatal(command)
+		}
 	}
 }
 
@@ -85,15 +84,11 @@ func TestSlashPin(t *testing.T) {
 	}
 }
 
-func TestShiftTabCyclesMode(t *testing.T) {
-	m := newTestModel(t)
-	if m.mode != types.ModeAgent {
-		t.Fatalf("start mode = %q", m.mode)
-	}
-	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyShiftTab})
-	m = updated.(*model)
-	if m.mode != nextMode(types.ModeAgent) {
-		t.Fatalf("after shift-tab mode = %q, want %q", m.mode, nextMode(types.ModeAgent))
+func TestShiftTabDoesNotChangePermissions(t *testing.T) {
+	m := typeLine(t, newTestModel(t), "/permissions deny edit_file")
+	m.Update(tea.KeyMsg{Type: tea.KeyShiftTab})
+	if m.proc.Rule("edit_file") != "deny" || m.processing {
+		t.Fatal("Shift+Tab affected the session")
 	}
 }
 
@@ -156,18 +151,18 @@ func TestExitAliasStaysLocalDuringTurn(t *testing.T) {
 
 func TestCommandSuggestions(t *testing.T) {
 	m := newTestModel(t)
-	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("/pl")})
+	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("/mo")})
 	m = updated.(*model)
 	if len(m.suggestions) == 0 {
 		t.Fatal("expected suggestions for /mo")
 	}
 	found := false
 	for _, s := range m.suggestions {
-		if s.name == "/plan" {
+		if s.name == "/model" {
 			found = true
 		}
 	}
 	if !found {
-		t.Fatalf("expected /plan in suggestions, got %v", m.suggestions)
+		t.Fatalf("expected /model in suggestions, got %v", m.suggestions)
 	}
 }

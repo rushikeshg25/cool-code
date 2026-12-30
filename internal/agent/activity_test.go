@@ -8,7 +8,6 @@ import (
 	"testing"
 
 	"github.com/rushikeshg25/cool-code/internal/llm"
-	"github.com/rushikeshg25/cool-code/internal/types"
 )
 
 type progressReporter struct {
@@ -39,7 +38,7 @@ func TestLiveToolsReportOnlyApprovedCallsAndKeepResultOrder(t *testing.T) {
 		toolCall("c", "shell_command", map[string]any{"command": "echo private"}),
 		toolCall("d", "glob", map[string]any{"pattern": "*.go"}),
 	}}}}
-	p := newTestProcessor(t, root, provider, types.ModeAgent)
+	p := newTestProcessor(t, root, provider)
 	p.allowDangerous = false
 	p.confirm = func(string) bool { return false }
 	rep := &progressReporter{labels: map[int]string{}, failed: map[int]bool{}}

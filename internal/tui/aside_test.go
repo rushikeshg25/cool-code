@@ -17,7 +17,7 @@ func TestBTWDuringTurnDoesNotQueueOrChangeHistory(t *testing.T) {
 	if m.aside == nil || !m.processing || len(m.history) != 0 {
 		t.Fatal("did not open independent window")
 	}
-	_, _, _, _, count := m.proc.Snapshot()
+	_, _, _, count := m.proc.Snapshot()
 	if count != 0 {
 		t.Fatal("polluted main history")
 	}

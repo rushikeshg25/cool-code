@@ -6,12 +6,11 @@ import (
 	"testing"
 
 	"github.com/rushikeshg25/cool-code/internal/llm"
-	"github.com/rushikeshg25/cool-code/internal/types"
 )
 
 func TestTinyHistoryDoesNotSpendSummaryCall(t *testing.T) {
 	f := &fakeProvider{}
-	p := newTestProcessor(t, t.TempDir(), f, types.ModeAgent)
+	p := newTestProcessor(t, t.TempDir(), f)
 	for i := 0; i < 38; i++ {
 		p.ctxMgr.addUser("go")
 	}
@@ -26,7 +25,7 @@ func TestTinyHistoryDoesNotSpendSummaryCall(t *testing.T) {
 func TestLargeReadsPreserveFirstInstruction(t *testing.T) {
 	for _, single := range []bool{false, true} {
 		f := &fakeProvider{}
-		p := newTestProcessor(t, t.TempDir(), f, types.ModeAgent)
+		p := newTestProcessor(t, t.TempDir(), f)
 		c := p.ctxMgr
 		c.addUser("Use npm. Do not push.")
 		for i := 0; i < 12; i++ {

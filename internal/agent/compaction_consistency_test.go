@@ -9,13 +9,12 @@ import (
 	"unicode/utf8"
 
 	"github.com/rushikeshg25/cool-code/internal/llm"
-	"github.com/rushikeshg25/cool-code/internal/types"
 )
 
 func TestCompactionRejectsContradictorySummary(t *testing.T) {
 	const bad = "## User requirements and constraints\n- Use **npm**.\n- Create **five separate commits**.\n## Active and blocked work\n- Original requirements and the two pending requirements are unspecified, blocking a reliable continuation.\n## Verification\n- A shell command returned exit code 7."
 	provider := &fakeProvider{responses: []llm.Message{{Text: bad}, {Text: bad}}}
-	p := newTestProcessor(t, t.TempDir(), provider, types.ModeAgent)
+	p := newTestProcessor(t, t.TempDir(), provider)
 	p.ctxMgr.addUser("Use npm. Create five separate commits. Both requirements remain pending.")
 	p.ctxMgr.addAssistant(llm.Message{Role: llm.RoleAssistant, ToolCalls: []llm.ToolCall{toolCall("test", "shell_command", map[string]any{"command": "exit 7"})}})
 	p.ctxMgr.addToolResult(llm.ToolCall{ID: "test", Name: "shell_command"}, `{"success":false,"exit_code":7}`)
@@ -51,7 +50,7 @@ func TestCompactionCorrection(t *testing.T) {
 				{Text: "Use npm. Create five commits. " + claim, Usage: llm.Usage{Input: 11, Output: 3}},
 				{Text: valid, Usage: llm.Usage{Input: 12, Output: 7}},
 			}}
-			p := newTestProcessor(t, t.TempDir(), provider, types.ModeAgent)
+			p := newTestProcessor(t, t.TempDir(), provider)
 			p.ctxMgr.addUser("Use npm and make five commits.")
 			for i := 0; i < 40; i++ {
 				// Give the retained tail enough tokens to exercise automatic compaction.
@@ -79,7 +78,7 @@ func TestCompactionCorrection(t *testing.T) {
 func TestCompactionAcceptsSpecificUnknowns(t *testing.T) {
 	const good = "Use pnpm. Both constraints remain pending. The deployment requirements are unspecified. No constraints are missing. No commits were made."
 	provider := &fakeProvider{responses: []llm.Message{{Text: good}}}
-	p := newTestProcessor(t, t.TempDir(), provider, types.ModeAgent)
+	p := newTestProcessor(t, t.TempDir(), provider)
 	for i := 0; i < 25; i++ {
 		p.ctxMgr.addUser("Use pnpm. Keep separate commits.")
 	}
@@ -132,7 +131,7 @@ func TestCompactionTruncatesValidJSON(t *testing.T) {
 
 func TestCompactionNoCompleteTurn(t *testing.T) {
 	provider := &fakeProvider{}
-	p := newTestProcessor(t, t.TempDir(), provider, types.ModeAgent)
+	p := newTestProcessor(t, t.TempDir(), provider)
 	p.ctxMgr.addUser("one long turn")
 	for i := 0; i < 40; i++ {
 		p.ctxMgr.addAssistant(llm.Message{Role: llm.RoleAssistant, Text: "working"})
@@ -146,7 +145,7 @@ func TestCompactionNoCompleteTurn(t *testing.T) {
 func TestCompactionInvalidResponse(t *testing.T) {
 	for _, reply := range []llm.Message{{Text: "   "}, {Text: "run this", ToolCalls: []llm.ToolCall{{Name: "shell_command"}}}} {
 		provider := &fakeProvider{responses: []llm.Message{reply}}
-		p := newTestProcessor(t, t.TempDir(), provider, types.ModeAgent)
+		p := newTestProcessor(t, t.TempDir(), provider)
 		for i := 0; i < 25; i++ {
 			p.ctxMgr.addUser("Keep these instructions.")
 		}
@@ -159,7 +158,7 @@ func TestCompactionInvalidResponse(t *testing.T) {
 
 func TestCompactionOversizeFirstTurn(t *testing.T) {
 	provider := &fakeProvider{}
-	p := newTestProcessor(t, t.TempDir(), provider, types.ModeAgent)
+	p := newTestProcessor(t, t.TempDir(), provider)
 	p.ctxMgr.addUser(strings.Repeat("a", summaryInputBudget*4+1))
 	for i := 0; i < keepRecentMessages; i++ {
 		p.ctxMgr.addUser("Continue.")
@@ -172,7 +171,7 @@ func TestCompactionOversizeFirstTurn(t *testing.T) {
 
 func TestCompactionCancelled(t *testing.T) {
 	provider := &fakeProvider{}
-	p := newTestProcessor(t, t.TempDir(), provider, types.ModeAgent)
+	p := newTestProcessor(t, t.TempDir(), provider)
 	for i := 0; i < 25; i++ {
 		p.ctxMgr.addUser("Use npm.")
 	}

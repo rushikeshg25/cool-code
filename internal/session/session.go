@@ -15,17 +15,20 @@ import (
 // Data is a persisted session snapshot. Messages is the opaque, agent-owned
 // serialized conversation.
 type Data struct {
-	History      json.RawMessage `json:"history,omitempty"`
-	ID           string          `json:"id"`
-	Cwd          string          `json:"cwd"`
-	UpdatedAt    string          `json:"updatedAt"`
-	Mode         string          `json:"mode"`
-	ReadOnly     bool            `json:"readOnly,omitempty"`
-	Messages     json.RawMessage `json:"messages"`
-	Summary      string          `json:"summary"`
-	PinnedFiles  []string        `json:"pinnedFiles"`
-	ExtraDirs    []string        `json:"extraDirs,omitempty"`
-	MessageCount int             `json:"messageCount"`
+	History    json.RawMessage `json:"history,omitempty"`
+	ID         string          `json:"id"`
+	ForkedFrom string          `json:"forkedFrom,omitempty"`
+	Cwd        string          `json:"cwd"`
+	UpdatedAt  string          `json:"updatedAt"`
+	// Legacy fields are read only to migrate saved restrictions into tool rules.
+	LegacyMode     string          `json:"mode,omitempty"`
+	LegacyReadOnly bool            `json:"readOnly,omitempty"`
+	DeniedTools    []string        `json:"deniedTools,omitempty"`
+	Messages       json.RawMessage `json:"messages"`
+	Summary        string          `json:"summary"`
+	PinnedFiles    []string        `json:"pinnedFiles"`
+	ExtraDirs      []string        `json:"extraDirs,omitempty"`
+	MessageCount   int             `json:"messageCount"`
 }
 
 func dir() string {

@@ -79,12 +79,11 @@ func (c *captureReporter) Subagents(lines []string) {
 	}
 }
 
-func newTestProcessor(t *testing.T, root string, provider llm.Provider, mode types.AgentMode) *Processor {
+func newTestProcessor(t *testing.T, root string, provider llm.Provider) *Processor {
 	t.Helper()
 	cfg := config.Default()
 	checker := project.NewGitIgnoreChecker(root)
 	cm := newContextManager(root, cfg, checker)
-	cm.mode = mode
 	p := &Processor{
 		rootDir:        root,
 		cfg:            cfg,
@@ -92,8 +91,6 @@ func newTestProcessor(t *testing.T, root string, provider llm.Provider, mode typ
 		ctxMgr:         cm,
 		toolCtx:        tools.Context{RootDir: root, Config: cfg, GitIgnore: checker},
 		allowDangerous: true,
-		mode:           mode.Workflow(),
-		readOnly:       mode == types.ModeAsk,
 	}
 	p.buildToolDefs()
 	return p
@@ -115,7 +112,7 @@ func TestProcessQueryToolLoop(t *testing.T) {
 		{Role: llm.RoleAssistant, ToolCalls: []llm.ToolCall{toolCall("1", "read_file", map[string]any{"absolutePath": file})}},
 		{Role: llm.RoleAssistant, Text: "The file says: secret contents"},
 	}}
-	p := newTestProcessor(t, root, provider, types.ModeAgent)
+	p := newTestProcessor(t, root, provider)
 	rep := &captureReporter{}
 
 	final, err := p.ProcessQuery(context.Background(), "what does hello.txt say?", rep)
@@ -154,7 +151,7 @@ func TestIntermediateAssistantTextIsKept(t *testing.T) {
 		{Role: llm.RoleAssistant, Text: "internal scratch narration", ToolCalls: []llm.ToolCall{toolCall("1", "read_file", map[string]any{"absolutePath": file})}},
 		{Role: llm.RoleAssistant, Text: "Final answer."},
 	}}
-	p := newTestProcessor(t, root, provider, types.ModeAgent)
+	p := newTestProcessor(t, root, provider)
 	reporter := &captureReporter{}
 	if _, err := p.ProcessQuery(context.Background(), "read it", reporter); err != nil {
 		t.Fatal(err)
@@ -183,7 +180,7 @@ func TestSilentToolTurnDiscardsStreamedText(t *testing.T) {
 		{Role: llm.RoleAssistant, ToolCalls: []llm.ToolCall{toolCall("1", "read_file", map[string]any{"absolutePath": file})}},
 		{Role: llm.RoleAssistant, Text: "Done."},
 	}}
-	p := newTestProcessor(t, root, provider, types.ModeAgent)
+	p := newTestProcessor(t, root, provider)
 	reporter := &captureReporter{}
 	if _, err := p.ProcessQuery(context.Background(), "read it", reporter); err != nil {
 		t.Fatal(err)
@@ -202,7 +199,7 @@ func TestSecretsAreRedactedBeforeEgressAndPersistence(t *testing.T) {
 		{Role: llm.RoleAssistant, ToolCalls: []llm.ToolCall{toolCall("1", "read_file", map[string]any{"absolutePath": file})}},
 		{Role: llm.RoleAssistant, Text: "The token is environment-secret-value"},
 	}}
-	p := newTestProcessor(t, root, provider, types.ModeAgent)
+	p := newTestProcessor(t, root, provider)
 	final, err := p.ProcessQuery(context.Background(), "inspect config", nil)
 	if err != nil {
 		t.Fatal(err)
@@ -222,7 +219,7 @@ func TestSecretsAreRedactedBeforeEgressAndPersistence(t *testing.T) {
 	}
 }
 
-func TestAskModeBlocksMutating(t *testing.T) {
+func TestDeniedWriteReachesModel(t *testing.T) {
 	root := t.TempDir()
 	target := filepath.Join(root, "x.txt")
 	_ = os.WriteFile(target, []byte("original"), 0o644)
@@ -231,41 +228,44 @@ func TestAskModeBlocksMutating(t *testing.T) {
 		{Role: llm.RoleAssistant, ToolCalls: []llm.ToolCall{
 			toolCall("1", "new_file", map[string]any{"filePath": target, "content": "overwritten"}),
 		}},
-		{Role: llm.RoleAssistant, Text: "I cannot edit in ask mode."},
+		{Role: llm.RoleAssistant, Text: "I cannot edit in this session."},
 	}}
-	p := newTestProcessor(t, root, provider, types.ModeAsk)
+	p := newTestProcessor(t, root, provider)
+	p.Permissions([]string{"deny", "new_file"})
 
 	if _, err := p.ProcessQuery(context.Background(), "please overwrite x.txt", nil); err != nil {
 		t.Fatal(err)
 	}
 	raw, _ := os.ReadFile(target)
 	if string(raw) != "original" {
-		t.Fatalf("ask mode should have blocked the write, file = %q", raw)
+		t.Fatalf("this session should have blocked the write, file = %q", raw)
 	}
 	var blocked bool
 	for _, m := range p.ctxMgr.messages {
-		if m.Role == llm.RoleTool && strings.Contains(m.Text, "READ-ONLY MODE") {
+		if m.Role == llm.RoleTool && strings.Contains(m.Text, "User denied new_file") {
 			blocked = true
 		}
 	}
 	if !blocked {
-		t.Fatal("expected an ASK MODE refusal in context")
+		t.Fatal("expected a permission refusal in context")
 	}
 }
 
-func TestPlanModeBlocksMutating(t *testing.T) {
+func TestUnapprovedWriteIsBlocked(t *testing.T) {
 	root := t.TempDir()
 	target := filepath.Join(root, "planned.txt")
 	provider := &fakeProvider{responses: []llm.Message{
 		{Role: llm.RoleAssistant, ToolCalls: []llm.ToolCall{toolCall("1", "new_file", map[string]any{"filePath": target, "content": "should not exist"})}},
 		{Role: llm.RoleAssistant, Text: "Plan only."},
 	}}
-	p := newTestProcessor(t, root, provider, types.ModePlan)
+	p := newTestProcessor(t, root, provider)
+	p.confirmEdits = true
+	p.confirmEdit = nil
 	if _, err := p.ProcessQuery(context.Background(), "plan a file", nil); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(target); !os.IsNotExist(err) {
-		t.Fatal("plan mode executed a mutating tool")
+		t.Fatal("missing approval executed a mutating tool")
 	}
 }
 
@@ -283,7 +283,7 @@ func (b *blockingProvider) Complete(ctx context.Context, _ llm.Request) (llm.Mes
 func TestProcessQueryCancellation(t *testing.T) {
 	root := t.TempDir()
 	provider := &blockingProvider{started: make(chan struct{})}
-	p := newTestProcessor(t, root, provider, types.ModeAgent)
+	p := newTestProcessor(t, root, provider)
 
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
@@ -305,7 +305,7 @@ func TestProcessQueryCancellation(t *testing.T) {
 
 func TestCloseOpenToolCalls(t *testing.T) {
 	root := t.TempDir()
-	p := newTestProcessor(t, root, &fakeProvider{}, types.ModeAgent)
+	p := newTestProcessor(t, root, &fakeProvider{})
 	cm := p.ctxMgr
 	cm.addUser("do things")
 	cm.addAssistant(llm.Message{Role: llm.RoleAssistant, ToolCalls: []llm.ToolCall{
@@ -338,7 +338,7 @@ func TestConfirmEditsIndependentOfAllowDangerous(t *testing.T) {
 		}},
 		{Role: llm.RoleAssistant, Text: "done"},
 	}}
-	p := newTestProcessor(t, root, provider, types.ModeAgent)
+	p := newTestProcessor(t, root, provider)
 	p.confirmEdits = true // allowDangerous is already true in newTestProcessor
 	confirmCalled := false
 	p.confirmEdit = func(_, _ string) bool {
@@ -375,7 +375,7 @@ func TestParallelToolResultsKeepCallOrder(t *testing.T) {
 		}},
 		{Role: llm.RoleAssistant, Text: "done"},
 	}}
-	p := newTestProcessor(t, root, provider, types.ModeAgent)
+	p := newTestProcessor(t, root, provider)
 	rep := &captureReporter{}
 
 	if _, err := p.ProcessQuery(context.Background(), "read and create", rep); err != nil {
@@ -438,7 +438,7 @@ func TestSpawnAgentFanOut(t *testing.T) {
 	root := t.TempDir()
 	_ = os.WriteFile(filepath.Join(root, "x.txt"), []byte("hi"), 0o644)
 	provider := &subagentAwareProvider{}
-	p := newTestProcessor(t, root, provider, types.ModeAgent)
+	p := newTestProcessor(t, root, provider)
 	rep := &captureReporter{}
 
 	final, err := p.ProcessQuery(context.Background(), "explore everything", rep)
@@ -478,7 +478,7 @@ func TestProcessQueryTaskList(t *testing.T) {
 		}},
 		{Role: llm.RoleAssistant, Text: "planned"},
 	}}
-	p := newTestProcessor(t, root, provider, types.ModeAgent)
+	p := newTestProcessor(t, root, provider)
 	rep := &captureReporter{}
 	if _, err := p.ProcessQuery(context.Background(), "plan it", rep); err != nil {
 		t.Fatal(err)
@@ -497,7 +497,7 @@ func TestSilentCommandFailureReachesModel(t *testing.T) {
 		{Role: llm.RoleAssistant, ToolCalls: []llm.ToolCall{toolCall("failure", "shell_command", map[string]any{"command": "exit 7"})}},
 		{Role: llm.RoleAssistant, Text: "Command failed."},
 	}}
-	p := newTestProcessor(t, t.TempDir(), provider, types.ModeAgent)
+	p := newTestProcessor(t, t.TempDir(), provider)
 	if _, err := p.ProcessQuery(context.Background(), "run the command", &captureReporter{}); err != nil {
 		t.Fatal(err)
 	}

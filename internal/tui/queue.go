@@ -53,6 +53,5 @@ func (m *model) sendQueuedNow() (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 	m.markQueuedSent(messages)
-	m.planMenu = false
 	return m.runQuery(strings.Join(messages, "\n"))
 }

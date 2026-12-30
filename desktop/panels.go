@@ -108,17 +108,6 @@ func (s *screen) panelView(g C) D {
 		} else {
 			rows, footer = s.connectionRows(g)
 		}
-	case "Mode":
-		for _, opt := range []struct{ value, label, detail string }{
-			{"agent", "Agent", "Ask questions, investigate or request changes within your permissions."},
-			{"plan", "Plan", "Investigate and propose steps for review. No edits or commands."},
-		} {
-			choice(opt.label, opt.value, opt.detail, "mode", s.statusMode() == opt.value)
-		}
-		if s.info.status.ReadOnly {
-			note("Read only is on in Permissions. Switching modes keeps it on.")
-		}
-		note("Changing mode clears test approvals and automatic checks for this thread.")
 	case "Effort":
 		title = "Reasoning effort"
 		if !supportsEffort(s.provider) {
@@ -143,16 +132,8 @@ func (s *screen) panelView(g C) D {
 		note("Open a trusted folder in a separate window. Relative paths start in " + s.root + ".")
 		footer = row(space(), rigid(s.primary("open-project", "Open window", icons.FileFolderOpen, s.idle(s.openProject))))
 	case "Permissions":
-		add(s.section("This thread"))
-		toggle, label := "read-only on", "Read only  ·  Off"
-		if s.info.status.ReadOnly {
-			toggle, label = "read-only off", "Read only  ·  On"
-		}
-		add(s.option("read-only", label, "Block edits, commands and browser actions in both modes.", icons.ActionLock, s.info.status.ReadOnly, s.permissionAction(toggle)))
-		if s.statusMode() == "plan" {
-			note("Plan always blocks edits and commands.")
-		}
-		note("Agent defaults · " + s.policy() + ". Changes to access clear test approvals and automatic checks.")
+		add(s.section("Default for this thread"))
+		add(pad(9, 2, s.label(s.policy(), 16, s.fg, true)))
 		if s.rulesText != "" {
 			add(pad(9, 3, s.caption(s.rulesText, s.fg)))
 		}
@@ -162,26 +143,21 @@ func (s *screen) panelView(g C) D {
 			clear = nil
 		}
 		add(s.option("clear-tests", "Clear test approvals", "", icons.ActionRestore, false, clear))
-		add(s.section("Tool name"))
-		add(s.formEdit(&s.pageSearch, "For example, edit_file"))
-		add(row(rigid(s.button("rule-ask", "Ask first", nil, false, s.permissionAction("ask"))),
-			rigid(s.button("rule-deny", "Deny", nil, false, s.permissionAction("deny"))),
-			rigid(s.button("rule-reset", "Reset", nil, false, s.permissionAction("reset")))))
-		note("Reset restores the default rule for this tool.")
-	case "Browser":
-		return s.browserView(g, parent)
-	case "Subagents":
-		return s.subagentView(g, parent)
+		add(pad(0, 4, s.section("Tool name")))
+		add(pad(9, 0, s.formEdit(&s.pageSearch, "For example, edit_file")))
+		rule := func(action, label string) layout.FlexChild {
+			return rigid(s.click("rule-"+action, s.permissionAction(action), func(bg, fg ink) W {
+				return surface(bg, s.border, 7, pad(12, 8, s.label(label, 13, fg, false)))
+			}, false))
+		}
+		add(pad(9, 5, row(rule("ask", "Ask first"), gap(8), rule("deny", "Deny"), gap(8), rule("reset", "Reset"))))
+		note("Reset restores the default for this tool. Changing a rule clears test approvals and automatic checks.")
 	case "Activity":
-		add(s.option("activity-Subagents", "Subagents", s.explorerSummary(), icons.SocialPeopleOutline, false, func() { s.openPanel("Subagents") }))
 		add(s.option("activity-Browser", "Browser", s.browserSummary(), icons.ActionLanguage, false, func() { s.openPanel("Browser") }))
 		add(s.section("Context"))
 		note(s.usage())
 		if s.busy() {
 			note(s.status)
-		}
-		if s.agents != "" {
-			note(s.agents)
 		}
 		if s.tasks != "" {
 			note(s.tasks)

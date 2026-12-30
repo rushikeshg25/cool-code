@@ -20,7 +20,7 @@ func shortcutLabel(keys string) string {
 // and the editor's clipboard/undo shortcuts must reach the focused widget.
 var shortcutFilters = func() []gioevent.Filter {
 	filters := []gioevent.Filter{
-		key.Filter{Name: key.NameEscape}, key.Filter{Name: key.NameF1},
+		key.Filter{Name: key.NameEscape}, key.Filter{Name: key.NameF1}, key.Filter{Name: key.NameF2},
 		key.Filter{Name: key.NameTab, Required: key.ModCtrl, Optional: key.ModShift},
 	}
 	add := func(required, optional key.Modifiers, names ...key.Name) {
@@ -30,8 +30,8 @@ var shortcutFilters = func() []gioevent.Filter {
 	}
 	add(key.ModShortcut, key.ModShift, "+", "=", "-", "_", "M", "P")
 	add(key.ModShortcut, 0, "0", "1", "2", "3", "4", "5", "6", "7", "8", "9",
-		"B", "K", "L", "N", "O", "F", ",", ".", "/", key.NameEnter, key.NameReturn)
-	add(key.ModShortcut|key.ModShift, 0, "A", "B", "J", "D", "E", "G", "T", "U")
+		"`", "B", "K", "L", "N", "O", "F", ",", ".", "/", key.NameEnter, key.NameReturn)
+	add(key.ModShortcut|key.ModShift, 0, "A", "B", "J", "E", "G", "T", "U")
 	return filters
 }()
 
@@ -42,6 +42,17 @@ func (s *screen) shortcuts(g C) C {
 			break
 		}
 		if k, ok := ev.(key.Event); ok && k.State == key.Press {
+			// While the terminal owns the keyboard, leave Escape and common
+			// readline shortcuts to the shell. Keep app zoom and pane controls.
+			if s.panel == "Terminal" && s.pending == nil && g.Focused(&s.terminal) {
+				t := s.terminal.session
+				if t != nil && t.running() && (k.Name == key.NameEscape || k.Modifiers == key.ModCtrl && slices.Contains([]key.Name{"B", "K", "N", "O", "P", "F"}, k.Name)) {
+					t.mu.Lock()
+					s.terminal.key(g, k)
+					t.mu.Unlock()
+					continue
+				}
+			}
 			s.shortcut(g, k)
 		}
 	}
@@ -61,6 +72,12 @@ func (s *screen) shortcuts(g C) C {
 }
 
 func (s *screen) shortcut(g C, k key.Event) {
+	if s.menu != nil {
+		if k.Name == key.NameEscape {
+			s.closeThreadMenu()
+		}
+		return
+	}
 	switch k.Name {
 	case "+", "=":
 		s.zoom = min(100, s.zoom+10)
@@ -77,6 +94,9 @@ func (s *screen) shortcut(g C, k key.Event) {
 			s.respond(decision{})
 		case s.find.open:
 			s.closeFind()
+		case s.bar.open:
+			s.bar.open = false
+			s.focus = &s.search
 		case s.searching:
 			s.closeSearch()
 		case s.drawer:
@@ -99,16 +119,18 @@ func (s *screen) shortcut(g C, k key.Event) {
 		return
 	}
 	switch k.Name {
+	case "`":
+		s.toggleTool("Terminal")
 	case "B":
 		if k.Modifiers.Contain(key.ModShift) {
-			s.openPanel("Browser")
+			s.toggleTool("Browser")
 		} else {
 			s.toggleSidebar()
 		}
 	case "J":
-		s.openPanel("Subagents")
+		s.inspectAgent(s.crew.current())
 	case "L":
-		s.show("")
+		s.focusChat()
 	case "F":
 		s.openFind()
 	case key.NameEnter, key.NameReturn:
@@ -128,6 +150,21 @@ func (s *screen) shortcut(g C, k key.Event) {
 
 func (s *screen) idleShortcut(k key.Event) {
 	switch k.Name {
+	case key.NameF2:
+		if s.panel == "" && !s.find.open {
+			t := s.active
+			if s.searching {
+				rows := s.filteredThreads()
+				if s.threadIndex >= len(rows) {
+					return
+				}
+				t = rows[s.threadIndex]
+			}
+			if t.updated != "" {
+				s.openThreadMenu(t, 0)
+				s.renameThread()
+			}
+		}
 	case "K":
 		s.openSearch()
 	case "N":
@@ -150,8 +187,6 @@ func (s *screen) idleShortcut(k key.Event) {
 		if s.panel != "Themes" {
 			s.openPanel("Themes")
 		}
-	case "D":
-		s.openPanel("Mode")
 	case "E":
 		s.openPanel("Effort")
 	case "A":
@@ -167,11 +202,11 @@ func (s *screen) idleShortcut(k key.Event) {
 			} else {
 				i = (i + 1) % n
 			}
-			s.action("open", rows[i].id)()
+			s.chooseThread(rows[i])
 		}
 	case "1", "2", "3", "4", "5", "6", "7", "8", "9":
 		if rows, i := s.filteredThreads(), int(k.Name[0]-'1'); i < len(rows) {
-			s.action("open", rows[i].id)()
+			s.chooseThread(rows[i])
 		}
 	}
 }
@@ -184,6 +219,9 @@ func (s *screen) toggleSidebar() {
 		}
 	} else {
 		s.collapsed = !s.collapsed
+	}
+	if s.menu != nil {
+		s.closeThreadMenu()
 	}
 	if s.searching {
 		s.closeSearch()
@@ -200,6 +238,7 @@ func (s *screen) openSearch() {
 
 func (s *screen) closeSearch() {
 	s.searching = false
+	s.bar = threadBarState{}
 	s.drawer = false
 	s.search.SetText("")
 	s.threadIndex = 0
@@ -244,10 +283,18 @@ func (s *screen) updateSearch(g C) {
 	before := s.search.Text()
 	step, submit := searchKeys(g, &s.search)
 	if before != s.search.Text() {
+		s.bar.open = false
 		s.threadIndex = 0
 		s.threads.ScrollTo(0)
 	}
 	if step == 0 && !submit {
+		return
+	}
+	if s.bar.open {
+		s.bar.choice = min(len(threadFilters)-1, max(0, s.bar.choice+step))
+		if submit {
+			s.setThreadFilter(s.bar.choice)
+		}
 		return
 	}
 	rows := s.filteredThreads()
@@ -260,7 +307,7 @@ func (s *screen) updateSearch(g C) {
 		s.threads.ScrollTo(max(0, s.threadIndex-1))
 	}
 	if submit && !s.busy() {
-		s.action("open", rows[s.threadIndex].id)()
+		s.chooseThread(rows[s.threadIndex])
 	}
 }
 
@@ -270,12 +317,12 @@ func shortcutGuide() [][2]string {
 		{"Zoom in", mod("+") + "  /  " + mod("=")}, {"Zoom out", mod("−")}, {"Reset zoom", mod("0")},
 		{"Toggle sidebar", mod("B")}, {"Focus composer", mod("L")}, {"Find in chat or file", mod("F")},
 		{"Next / previous match", "Enter / Shift+Enter"},
-		{"Search threads", mod("K")}, {"Pick thread, mode or effort", "↑  ↓  Enter"},
+		{"Search threads", mod("K")}, {"Rename thread", "F2"}, {"Pick thread or effort", "↑  ↓  Enter"},
 		{"New thread or resume draft", mod("N")}, {"Open project", mod("O")},
 		{"Select thread", mod("1–9")}, {"Next / previous thread", "Ctrl+Tab / Ctrl+Shift+Tab"},
-		{"Commands", mod("Shift+P")}, {"Mode", mod("Shift+D")}, {"Model", mod("M") + "  /  " + mod("Shift+M")},
+		{"Commands", mod("Shift+P")}, {"Model", mod("M") + "  /  " + mod("Shift+M")},
 		{"Themes", mod("Shift+T")}, {"Save in Themes", mod("S")}, {"Settings", mod(",")}, {"Effort", mod("Shift+E")}, {"Permissions", mod("Shift+A")},
-		{"Browser", mod("Shift+B")}, {"Subagents", mod("Shift+J")}, {"Files", mod("P")}, {"Changes", mod("Shift+G")}, {"Activity", mod("Shift+U")},
+		{"Browser", mod("Shift+B")}, {"Terminal", mod("`")}, {"Inspect agent", mod("Shift+J")}, {"Files", mod("P")}, {"Changes", mod("Shift+G")}, {"Activity", mod("Shift+U")},
 		{"Send or queue", "Enter / " + mod("Enter")}, {"New line", "Shift+Enter"},
 		{"Stop turn", mod(".")}, {"Decline, close or stop", "Esc"}, {"Keyboard shortcuts", "F1 / " + mod("/")},
 	}

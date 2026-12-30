@@ -28,7 +28,7 @@ func (s *screen) openPanel(name string) {
 		return
 	}
 	var parents []panelLocation
-	if s.panel == "Settings" || s.panel == "Commands" || s.panel == "Activity" || (s.panel == "Browser" && (name == "Mode" || name == "Permissions")) || (s.panel == "Subagents" && name == "Connection") {
+	if s.panel == "Settings" || s.panel == "Commands" || s.panel == "Activity" || (s.panel == "Browser" && name == "Permissions") {
 		parents = append(s.parents, panelLocation{s.panel, s.pageSearch.Text(), s.pageIndex, s.panelList.Position})
 	}
 	s.show(name)
@@ -210,23 +210,31 @@ func (s *screen) settingsRows() []W {
 	if !supportsEffort(s.provider) {
 		effort = "Managed by " + providerLabel(s.provider)
 	}
-	mode := s.statusMode()
 	nav := func(name, title, detail string, icon []byte) W {
 		return s.option("settings-"+name, title, detail, icon, false, s.idle(func() { s.openPanel(name) }))
+	}
+	next, icon := presets[1], icons.ImageWBSunny
+	if s.light {
+		next, icon = presets[0], icons.ImageBrightness3
+	}
+	quick := s.button("settings-toggle-theme", "Use "+next.Name, icon, false, s.idle(func() { s.usePreset(next) }))
+	name := s.themeName
+	if name == "" {
+		name = presets[0].Name
 	}
 	return []W{
 		s.section("This thread"),
 		nav("Connection", "Provider and model", status, icons.ActionSettingsEthernet),
-		nav("Mode", "Mode", strings.ToUpper(mode[:1])+mode[1:], icons.EditorModeEdit),
 		nav("Effort", "Reasoning effort", effort, icons.ImageTune),
-		nav("Permissions", "Permissions", s.accessLabel(), icons.ActionVerifiedUser),
-		s.section("Desktop"),
-		nav("Themes", "Themes", "Colors and appearance", icons.ImagePalette),
-		nav("Keyboard shortcuts", "Keyboard shortcuts", "Navigation, tools and editing", icons.HardwareKeyboard),
+		nav("Permissions", "Permissions", s.policy(), icons.ActionVerifiedUser),
+		row(flex(s.section("Appearance")), rigid(quick)),
+		nav("Themes", "Themes", name, icons.ImagePalette),
 		row(gap(10), rigid(s.icon(icons.ActionSearch, s.muted, 17)), gap(12), flex(s.label("Zoom", 14, s.fg, false)),
 			rigid(s.button("zoom-out", "", icons.ContentRemove, false, func() { s.zoom = max(-30, s.zoom-10) })),
 			rigid(s.button("zoom-reset", fmt.Sprintf("%d%%", 100+s.zoom), nil, false, func() { s.zoom = 0 })),
 			rigid(s.button("zoom-in", "", icons.ContentAdd, false, func() { s.zoom = min(100, s.zoom+10) }))),
+		s.section("Desktop"),
+		nav("Keyboard shortcuts", "Keyboard shortcuts", "Navigation, tools and editing", icons.HardwareKeyboard),
 	}
 }
 

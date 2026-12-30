@@ -77,7 +77,7 @@ func parseLocation(ctx Context, line string, action string) (finding, bool) {
 
 func goLocations(ctx Context, q goQuery) types.ToolResult {
 	if ctx.Gopls == "" {
-		return fail("Semantic search unavailable", "Enable a trusted gopls in Agent mode with /checks gopls ABSOLUTE_PATH.")
+		return fail("Semantic search unavailable", "Enable a trusted gopls with /checks gopls ABSOLUTE_PATH.")
 	}
 	path, err := sourcePath(ctx, q.FilePath)
 	if err != nil || filepath.Ext(path) != ".go" {

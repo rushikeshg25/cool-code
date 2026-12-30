@@ -60,7 +60,7 @@ func (m *model) View() string {
 
 // joinSidebar places the task and agent panel beside the transcript, with the
 // rule running the full height including the header row. Drawing the header
-// across both columns instead put the model and mode directly above the
+// across both columns instead put the model and effort directly above the
 // sidebar, where they read as its title.
 func (m *model) joinSidebar(body string, l layout) string {
 	left := strings.Split(body, "\n")
@@ -191,7 +191,7 @@ func (m *model) footer() string {
 }
 
 func (m *model) hasOverlay() bool {
-	return m.aside != nil || m.question != nil || m.picker != nil || m.confirmMsg != "" || m.connectFor >= 0 || m.connectMenu || m.planMenu
+	return m.aside != nil || m.question != nil || m.picker != nil || m.confirmMsg != "" || m.connectFor >= 0 || m.connectMenu
 }
 
 func (m *model) renderTasks() string {
@@ -229,7 +229,7 @@ func (m *model) renderTasks() string {
 }
 
 // renderStatusBar carries the session's state, next to the composer that acts
-// on it: mode, model, effort, size and spend.
+// on it: model, effort, size and spend.
 func (m *model) renderStatusBar(l layout) string {
 	status := m.proc.GetStatus()
 	project := filepath.Base(m.rootDir)
@@ -241,14 +241,8 @@ func (m *model) renderStatusBar(l layout) string {
 	}
 
 	sep := sepStyle.Render("  ·  ")
-	// Ordered by what a narrow terminal should keep. Mode governs what the
-	// agent may do, so it never sheds; the message count is the first to go.
-	mode := m.mode.Workflow()
-	parts := []string{modeStyle(mode).Render(string(mode))}
-	if status.ReadOnly {
-		parts = append(parts, subtleStyle.Render("Read only"))
-	}
-	if m.proc.YOLO() && m.mode == types.ModeAgent {
+	var parts []string
+	if m.proc.YOLO() {
 		parts = append(parts, confirmTitle.Render("YOLO"))
 	}
 	if count := m.proc.PendingMessageCount(); count > 0 {
@@ -304,8 +298,6 @@ func (m *model) renderInputRegion() string {
 		)
 	case m.connectMenu:
 		return m.renderConnectMenu()
-	case m.planMenu:
-		return m.renderPlanMenu()
 	default:
 		var sections []string
 		if len(m.suggestions) > 0 {
@@ -473,21 +465,6 @@ func (m *model) renderConnectMenu() string {
 		lines = append(lines, ansi.Truncate(line, maxInt(1, m.width), "…"))
 	}
 	lines = append(lines, m.truncateToWidth(faintStyle.Render("↑/↓ navigate  ·  Enter select  ·  Esc cancel")))
-	return strings.Join(lines, "\n")
-}
-
-func (m *model) renderPlanMenu() string {
-	lines := []string{m.truncateToWidth(menuTitle.Render("Plan ready. What next?"))}
-	for i, label := range planOptions {
-		line := fmt.Sprintf("  %d. %s", i+1, label)
-		if i == m.planIdx {
-			line = menuSel.Render(fmt.Sprintf("› %d. %s", i+1, label))
-		} else {
-			line = menuNorm.Render(line)
-		}
-		lines = append(lines, ansi.Truncate(line, maxInt(1, m.width), "…"))
-	}
-	lines = append(lines, m.truncateToWidth(faintStyle.Render("↑/↓ navigate  ·  Enter select  ·  Esc keep planning")))
 	return strings.Join(lines, "\n")
 }
 

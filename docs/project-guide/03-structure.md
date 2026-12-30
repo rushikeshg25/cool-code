@@ -19,7 +19,7 @@ internal/
   skills/            SKILL.md discovery and installation
   tools/             filesystem, process, Git, search, web capabilities
   tui/               Bubble Tea model, commands, rendering, persistence wiring
-  types/             mode, task, and tool-result contracts
+  types/             task and tool-result contracts
 .github/             CI, release, and dependency-update workflows
 Makefile, go.mod      build/check commands and dependency versions
 docs/project-guide/  this guide
@@ -43,15 +43,15 @@ Cobra handlers select the interactive TUI or one-turn print mode; administrative
 
 | File | Responsibility | Key exports or entry points | Called by |
 | --- | --- | --- | --- |
-| [`root.go`](../../cmd/root.go#L39) | Registers flags/subcommands; loads permitted `.env` keys; constructs processor; selects and restores sessions, checking the working directory. | `Execute`, `Version`; private `runInteractive`, `loadEnv`, `startingMode`, `restoreConversation` | `main`; other command handlers reuse startup helpers |
-| [`print.go`](../../cmd/print.go#L26) | Reads argument/stdin prompt, runs one query, prints text/JSON and optional stderr progress. | Package-private `runPrint`, `printReporter`, `parseMode`, `writePlainText` | Root command; startup mode parser; task output |
+| [`root.go`](../../cmd/root.go#L39) | Registers flags/subcommands; loads permitted `.env` keys; constructs processor; selects and restores sessions, checking the working directory. | `Execute`, `Version`; private `runInteractive`, `loadEnv` | `main`; other command handlers reuse startup helpers |
+| [`print.go`](../../cmd/print.go#L26) | Reads argument/stdin prompt, runs one query, prints text/JSON and optional stderr progress. | Package-private `runPrint`, `printReporter`, `writePlainText` | Root command; task output |
 | [`config.go`](../../cmd/config.go#L13) | Implements dotted-path configuration get/set. | Package-private `configCmd` | `Execute` |
 | [`scan.go`](../../cmd/scan.go#L17) | Scans project or uses cached JSON; safely replaces cache via `os.Root`. | Package-private `scanCmd`, `readScanCache`, `writeScanCache` | `Execute` |
 | [`skill.go`](../../cmd/skill.go#L14) | Installs local/Git skills into project or global skill directories. | Package-private `skillCmd` | `Execute` |
 | [`task.go`](../../cmd/task.go#L18) | Requests a standalone structured task plan and prints text/JSON. | Package-private `taskCmd`, `printTaskPlan` | `Execute` |
 | [`root_test.go`](../../cmd/root_test.go) | Checks selective environment import and same-directory symlink comparison. | `Test*` | `go test` |
-| [`print_test.go`](../../cmd/print_test.go) | Checks prompt source precedence, modes, and stdout/stderr separation. | `Test*` | `go test` |
-| [`mode_security_test.go`](../../cmd/mode_security_test.go) | Checks explicit startup/resume mode authority and invalid-mode rejection. | `Test*` | `go test` |
+| [`print_test.go`](../../cmd/print_test.go) | Checks prompt source precedence and stdout/stderr separation. | `Test*` | `go test` |
+| [`mode_security_test.go`](../../cmd/mode_security_test.go) | Checks the migration of protected chats into per-tool denials. | `Test*` | `go test` |
 | [`scan_security_test.go`](../../cmd/scan_security_test.go) | Checks normal cache round-trip and refusal to clobber linked targets. | `Test*` | `go test` |
 | [`terminal_security_test.go`](../../cmd/terminal_security_test.go) | Checks sanitization of plain command output. | `Test*` | `go test` |
 
@@ -64,11 +64,11 @@ The processor coordinates capabilities through provider and reporter interfaces.
 | [`processor.go`](../../internal/agent/processor.go#L23) | Builds provider/tool surface; loops over completions; gates and schedules tools; tracks usage/tasks; handles compaction, queued input, roots, snapshots, and line-buffered streaming. | `Reporter`, `Options`, `Processor`, `Status`, `New`; processor methods including `ProcessQuery`, `Compact`, `Snapshot`, `Restore`, `AddDir`, `ConfigureLLM` | `cmd`, `tui` |
 | [`context.go`](../../internal/agent/context.go#L21) | Loads tree, instructions and skills; builds system prompt; windows messages; handles summaries, pins, and extra directory context. | Package-private `contextManager`, `newContextManager` | `Processor` and subagent setup |
 | [`subagent.go`](../../internal/agent/subagent.go#L14) | Defines `spawn_agent` and a bounded, non-nesting exploration loop with read-only dispatch. | Package-private `spawnAgentDef`, `runSubagent`, `parseSpawnTask` | Processor tool-definition construction and spawn scheduling |
-| [`prompts.go`](../../internal/agent/prompts.go#L5) | Base safety/workflow prompt, mode instructions, and explore-subagent prompt. | Package-private `basePrompt`, `modePrompts`, `subagentPrompt` | Context manager; subagent loop |
+| [`prompts.go`](../../internal/agent/prompts.go#L5) | Intent and safety instructions and explore-subagent prompt. | Package-private `basePrompt`, `subagentPrompt` | Context manager; subagent loop |
 | [`messages.go`](../../internal/agent/messages.go#L10) | Human-readable waiting and tool activity labels. | Package-private `waitingLabel`, `toolStatus` | Processor progress reporting |
 | [`taskplan.go`](../../internal/agent/taskplan.go#L13) | One completion requesting JSON task-plan data; tolerates surrounding fences/preamble when parsing. | `TaskPlanStep`, `TaskPlan`, `CreateTaskPlan` | `cmd/task.go` |
 | [`agent_test.go`](../../internal/agent/agent_test.go) | Covers parsing, context windows, prompt trust markers, streaming redaction and summary budgeting. | `Test*` | `go test` |
-| [`processor_test.go`](../../internal/agent/processor_test.go) | Fake-provider loop tests: ordered parallel results, mode gates, cancellation, reporting, redaction, fan-out, tasks. | `Test*` | `go test` |
+| [`processor_test.go`](../../internal/agent/processor_test.go) | Fake-provider loop tests: ordered parallel results, tool permissions, cancellation, reporting, redaction, fan-out, tasks. | `Test*` | `go test` |
 | [`adddir_test.go`](../../internal/agent/adddir_test.go) | Validates granted roots and their system-prompt representation. | `Test*` | `go test` |
 | [`redaction_security_test.go`](../../internal/agent/redaction_security_test.go) | Checks queued/restored secrets and task-plan goal redaction. | `Test*` | `go test` |
 | [`subagent_security_test.go`](../../internal/agent/subagent_security_test.go) | Checks enforced read-only exploration and complete, visible command approval. | `Test*` | `go test` |
@@ -187,13 +187,13 @@ The only exported constructor boundary is `Run(RunOptions)`. Bubble Tea's model 
 | [`run.go`](../../internal/tui/run.go#L10) | Creates model, restores visible transcript, wires reporter/confirmation bridge, starts alternate-screen program. | `RunOptions`, `Run` | `cmd.runInteractive` |
 | [`app.go`](../../internal/tui/app.go#L26) | UI state and message types; processor bridge; transcript/stream rendering caches; snapshot persistence. | Private `model`, `bridge`, `newModel`, `persist`; `model.Init` and reporter methods | `Run`; update/render/command files |
 | [`update.go`](../../internal/tui/update.go#L20) | Bubble Tea event reducer: keys, menus, approvals, streamed messages, query launch, cancellation, completion, credential connection and session resume. | `model.Update` on private type; private event handlers | Bubble Tea runtime |
-| [`dispatch.go`](../../internal/tui/dispatch.go#L20) | Executes slash commands for mode, provider preferences, roots, pins, context, compaction, skills, sessions and quit. | Package-private `dispatchCommand`, `switchModel`, `helpText` | Input submission |
-| [`commands.go`](../../internal/tui/commands.go#L28) | Slash-command catalog, mode cycle, command/file suggestions and cached file enumeration. | Package-private `commands`, `nextMode`, `matchCommands`, `atToken`, `matchFiles` | Event handlers and command help |
+| [`dispatch.go`](../../internal/tui/dispatch.go#L20) | Executes slash commands for provider preferences, roots, pins, context, compaction, skills, sessions and quit. | Package-private `dispatchCommand`, `switchModel`, `helpText` | Input submission |
+| [`commands.go`](../../internal/tui/commands.go#L28) | Slash-command catalog, command/file suggestions and cached file enumeration. | Package-private `commands`, `matchCommands`, `atToken`, `matchFiles` | Event handlers and command help |
 | [`layout.go`](../../internal/tui/layout.go#L16) | Computes responsive transcript/sidebar/footer geometry from terminal dimensions. | Package-private `layout`, `computeLayout` | Resize handling and view composition |
 | [`view.go`](../../internal/tui/view.go#L22) | Composes transcript, header/sidebar, tasks, status, composer, suggestions and confirmation/menu overlays. | `model.View` on private type; private rendering helpers | Bubble Tea runtime; transcript helpers |
 | [`markdown.go`](../../internal/tui/markdown.go#L24) | Cached width-specific Glamour Markdown renderers and palette-driven syntax styling. | Package-private `renderMarkdown`, `markdownStyle` | Transcript rendering |
-| [`styles.go`](../../internal/tui/styles.go#L10) | Adaptive light/dark palette and reusable Lip Gloss styles, task/mode glyph styling. | Package-private style values, `taskGlyph`, `modeStyle` | TUI rendering and input initialization |
-| [`app_test.go`](../../internal/tui/app_test.go) | Input, mode changes, help/pins/effort, exit and suggestions. | `Test*` | `go test` |
+| [`styles.go`](../../internal/tui/styles.go#L10) | Adaptive light/dark palette and reusable Lip Gloss styles, task glyph styling. | Package-private style values, `taskGlyph` | TUI rendering and input initialization |
+| [`app_test.go`](../../internal/tui/app_test.go) | Input, retired commands, help/pins/effort, exit and suggestions. | `Test*` | `go test` |
 | [`commands_test.go`](../../internal/tui/commands_test.go) | `@` token extraction and file-match ranking. | `Test*` | `go test` |
 | [`adddir_test.go`](../../internal/tui/adddir_test.go) | Additional-directory slash command and completion integration. | `Test*` | `go test` |
 | [`view_test.go`](../../internal/tui/view_test.go) | Responsive sizes, bounded overlays, sanitized output, styling, transcript/stream caches, task/status presentation. | `Test*` | `go test` |
@@ -202,7 +202,7 @@ The only exported constructor boundary is `Run(RunOptions)`. Bubble Tea's model 
 
 | File | Responsibility | Key exports or entry points | Called by |
 | --- | --- | --- | --- |
-| [`types.go`](../../internal/types/types.go#L5) | Shared operation modes, tool return contract and task-list state. | `AgentMode`, `ModePlan`, `ModeAgent`, `ModeAsk`, `ToolResult`, `TaskStatus`, `TaskItem`, `TaskList` | `agent`, `tools`, `cmd`, `tui` |
+| [`types.go`](../../internal/types/types.go#L5) | Shared tool return contract and task-list state. | `ToolResult`, `TaskStatus`, `TaskItem`, `TaskList` | `agent`, `tools`, `cmd`, `tui` |
 
 ## github
 

@@ -2,10 +2,10 @@ package agent
 
 import (
 	"context"
-	"github.com/rushikeshg25/cool-code/internal/llm"
-	"github.com/rushikeshg25/cool-code/internal/types"
 	"strings"
 	"testing"
+
+	"github.com/rushikeshg25/cool-code/internal/llm"
 )
 
 type queueOnReplyProvider struct {
@@ -21,7 +21,7 @@ func (p *queueOnReplyProvider) Complete(ctx context.Context, req llm.Request) (l
 }
 func TestQueuedFollowupAfterTextOnlyResponse(t *testing.T) {
 	provider := &queueOnReplyProvider{}
-	p := newTestProcessor(t, t.TempDir(), provider, types.ModeAgent)
+	p := newTestProcessor(t, t.TempDir(), provider)
 	provider.enqueue = func() { p.EnqueueMessage("use TypeScript, not Java") }
 	if _, err := p.ProcessQuery(context.Background(), "make a plan", nil); err != nil {
 		t.Fatal(err)

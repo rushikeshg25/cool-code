@@ -2,13 +2,14 @@ package tui
 
 import (
 	"fmt"
+	"strings"
+	"testing"
+
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/rushikeshg25/cool-code/internal/config"
 	"github.com/rushikeshg25/cool-code/internal/creds"
 	"github.com/rushikeshg25/cool-code/internal/llm"
-	"strings"
-	"testing"
 )
 
 func TestModelPickerFiltersSelectsAndPersistsProvider(t *testing.T) {
@@ -75,20 +76,9 @@ func TestPickersFitAndScroll(t *testing.T) {
 		}
 	}
 }
-func TestDirectModeCommands(t *testing.T) {
-	m := newTestModel(t)
-	for _, tc := range []struct{ command, want string }{
-		{"/plan", "plan"}, {"/impl", "agent"}, {"/ask", "ask"},
-		{"/plan", "plan"}, {"/agent", "ask"}, {"/impl", "ask"},
-		{"/permissions read-only off", "agent"},
-	} {
-		m.dispatchCommand(tc.command)
-		if string(m.proc.Mode()) != tc.want || m.mode != m.proc.Mode() {
-			t.Fatalf("%s did not select %s", tc.command, tc.want)
-		}
-	}
+func TestNoModeCommands(t *testing.T) {
 	for _, c := range commands {
-		if c.name == "/mode" || c.name == "/ask" || c.name == "/impl" {
+		if c.name == "/agent" || c.name == "/plan" || c.name == "/mode" || c.name == "/ask" || c.name == "/impl" {
 			t.Fatal("obsolete mode command remains")
 		}
 	}

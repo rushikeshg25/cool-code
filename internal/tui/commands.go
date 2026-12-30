@@ -5,7 +5,6 @@ import (
 	"strings"
 
 	"github.com/rushikeshg25/cool-code/internal/tools"
-	"github.com/rushikeshg25/cool-code/internal/types"
 )
 
 // slashCommand is a single in-session command. Reused for @-file suggestions,
@@ -27,7 +26,7 @@ const (
 var commands = []slashCommand{
 	{"/send", "Send queued follow-ups now, cancelling the active turn first"},
 	{"/tasks", "Show full task titles, status, and details"},
-	{"/permissions", "read-only on|off · ask|deny|reset TOOL · clear-tests"},
+	{"/permissions", "ask|deny|reset TOOL · clear-tests"},
 	{"/checkpoint", "Review the last edit batch · restore or forget"},
 	{"/review", "Read-only review · working, staged, commit REF or base REF"},
 	{"/tools", "Show tools and schema size · compact for discovery, all for full list"},
@@ -35,8 +34,6 @@ var commands = []slashCommand{
 	{"/checks", "Verify before completion (verify COMMAND) · test COMMAND or gopls PATH after edits · off"},
 	{"/help", "Show available commands"},
 	{"/connect", "Connect a model provider (API key)"},
-	{"/plan", "Plan changes without editing files"},
-	{"/agent", "Answer questions or implement changes under your permissions"},
 	{"/yolo", "Toggle action/edit approval bypass for this run: /yolo [on|off]"},
 	{"/effort", "Choose reasoning effort"},
 	{"/add-dir", "Grant access to an additional directory (e.g. /add-dir ../other)"},
@@ -61,8 +58,6 @@ func commandName(token string) string {
 	switch name {
 	case "/quit":
 		return "/exit"
-	case "/impl":
-		return "/agent"
 	}
 	return name
 }
@@ -71,7 +66,9 @@ func localCommand(input string) string {
 	fields := strings.Fields(input)
 	if len(fields) > 0 && strings.HasPrefix(fields[0], "/") {
 		name := commandName(fields[0])
-		if name == "/ask" {
+		// Keep retired local commands out of queued model prompts.
+		switch name {
+		case "/ask", "/plan", "/agent", "/impl", "/mode":
 			return name
 		}
 		for _, c := range commands {
@@ -81,13 +78,6 @@ func localCommand(input string) string {
 		}
 	}
 	return ""
-}
-
-func nextMode(mode types.AgentMode) types.AgentMode {
-	if mode.Workflow() == types.ModeAgent {
-		return types.ModePlan
-	}
-	return types.ModeAgent
 }
 
 // matchCommands returns commands whose name prefixes the first token, but only

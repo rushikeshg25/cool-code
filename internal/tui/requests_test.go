@@ -10,13 +10,13 @@ import (
 	"testing"
 )
 
-func TestModeAndEffortRequests(t *testing.T) {
-	testModeAndEffortRequests(t, "openai")
-	testModeAndEffortRequests(t, "openrouter")
+func TestPermissionsAndEffortRequests(t *testing.T) {
+	testPermissionsAndEffortRequests(t, "openai")
+	testPermissionsAndEffortRequests(t, "openrouter")
 }
 
 // Exercise slash commands through the real provider adapter without using an account.
-func testModeAndEffortRequests(t *testing.T, provider string) {
+func testPermissionsAndEffortRequests(t *testing.T, provider string) {
 	t.Helper()
 	type request struct {
 		Effort    *string `json:"reasoning_effort"`
@@ -46,12 +46,16 @@ func testModeAndEffortRequests(t *testing.T, provider string) {
 	if err := m.proc.ConfigureLLM(cfg); err != nil {
 		t.Fatal(err)
 	}
-	for _, tc := range []struct{ cmd, mode, level string }{
-		{"/agent", "AGENT", "high"},
-		{"/ask", "READ-ONLY", "low"}, {"/plan", "PLAN", "high"}, {"/impl", "READ-ONLY", "minimal"},
-		{"/permissions read-only off", "AGENT", "minimal"},
-		{"/permissions read-only on", "READ-ONLY", "medium"}, {"/plan", "PLAN", "xhigh"},
-		{"/permissions read-only off", "PLAN", "medium"}, {"/impl", "AGENT", "default"},
+	for _, tc := range []struct {
+		cmd, level  string
+		edit, shell bool
+	}{
+		{"/permissions", "high", true, true},
+		{"/permissions deny edit_file", "low", false, true},
+		{"/permissions deny shell_command", "minimal", false, false},
+		{"/permissions reset edit_file", "medium", true, false},
+		{"/permissions ask shell_command", "xhigh", true, true},
+		{"/permissions reset shell_command", "default", true, true},
 	} {
 		m = typeLine(t, m, tc.cmd)
 		m = typeLine(t, m, "/effort "+tc.level)
@@ -73,14 +77,14 @@ func testModeAndEffortRequests(t *testing.T, provider string) {
 		} else if got != tc.level || (provider == "openrouter") != (body.Effort == nil) {
 			t.Fatalf("%s effort %q, want %q", provider, got, tc.level)
 		}
-		if len(body.Messages) == 0 || body.Messages[0].Role != "system" || !strings.Contains(body.Messages[0].Content, "["+tc.mode+" MODE]") {
+		if len(body.Messages) == 0 || body.Messages[0].Role != "system" || strings.Contains(body.Messages[0].Content, " MODE]") || !strings.Contains(body.Messages[0].Content, "Follow the user's intent") {
 			t.Fatalf("%s did not update system message", tc.cmd)
 		}
 		names := map[string]bool{}
 		for _, tool := range body.Tools {
 			names[tool.Function.Name] = true
 		}
-		if !names["read_file"] || names["edit_file"] != (tc.mode == "AGENT") || names["shell_command"] != (tc.mode == "AGENT") {
+		if !names["read_file"] || names["edit_file"] != tc.edit || names["shell_command"] != tc.shell {
 			t.Fatalf("wrong tools after %s", tc.cmd)
 		}
 	}

@@ -5,8 +5,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-
-	"github.com/rushikeshg25/cool-code/internal/types"
 )
 
 func TestAddDirValidation(t *testing.T) {
@@ -16,7 +14,7 @@ func TestAddDirValidation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	p := newTestProcessor(t, root, nil, types.ModeAgent)
+	p := newTestProcessor(t, root, nil)
 
 	// Valid absolute dir.
 	abs, err := p.AddDir(extra)
@@ -91,7 +89,7 @@ func TestAddDirSystemPrompt(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(extra, "lib.go"), []byte("package lib"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	p := newTestProcessor(t, root, nil, types.ModeAgent)
+	p := newTestProcessor(t, root, nil)
 
 	before := p.ctxMgr.buildSystem()
 	if strings.Contains(before, "Additional Directories") {

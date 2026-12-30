@@ -26,7 +26,7 @@ The edges correspond to [UI dispatch](../../internal/tui/update.go#L518), [proce
 | Component | Responsibility | Lives in | Main collaborators |
 | --- | --- | --- | --- |
 | Command front ends | Parse flags; route interactive, print, config, scan, skill, and task commands. | [cmd/](../../cmd), [file map](03-structure.md#cmd) | Config, agent, TUI, session |
-| Terminal UI | Input, rendering, mode changes, approval overlays, cancellation, connection setup, and snapshot saves. | [internal/tui/](../../internal/tui), [file map](03-structure.md#internal-tui) | Agent Reporter, credentials, session |
+| Terminal UI | Input, rendering, approval overlays, cancellation, connection setup, and snapshot saves. | [internal/tui/](../../internal/tui), [file map](03-structure.md#internal-tui) | Agent Reporter, credentials, session |
 | Agent | Context construction, model/tool loop, task list, queue, compaction, and explore subagents. | [internal/agent/](../../internal/agent), [file map](03-structure.md#internal-agent) | LLM, tools, project, memory, skills |
 | Provider adapters | Common request/message types, provider selection, HTTP/SSE transport, model metadata. | [internal/llm/](../../internal/llm), [file map](03-structure.md#internal-llm) | Config, credentials, external model API |
 | Tool execution | JSON-schema tools, read/write policy, command preparation, shell/Git/search/web operations. | [internal/tools/](../../internal/tools), [file map](03-structure.md#internal-tools) | Workspace, OS processes, public web |
@@ -36,13 +36,13 @@ The edges correspond to [UI dispatch](../../internal/tui/update.go#L518), [proce
 | Memory and skills | Load project/global instructions; discover and install skill modules. | [internal/memory/](../../internal/memory), [internal/skills/](../../internal/skills) | Context manager, skill commands, `use_skill` |
 | Output protection | Redact sensitive text and sanitize terminal control sequences. | [internal/security/](../../internal/security), [file map](03-structure.md#internal-security) | Agent, TUI, CLI, tools |
 | Session store | Persist/load/list conversation snapshots by UUID and working directory. | [internal/session/](../../internal/session), [file map](03-structure.md#internal-session) | CLI resume, TUI |
-| Shared domain types | Agent mode, tool result, and task-list data. | [internal/types/](../../internal/types), [file map](03-structure.md#internal-types) | Agent, tools, TUI |
+| Shared domain types | Tool results and task lists. | [internal/types/](../../internal/types), [file map](03-structure.md#internal-types) | Agent, tools, TUI |
 
 ## Boundaries and contracts
 
 - **UI ↔ processor:** `ProcessQuery(context.Context, string, Reporter)` returns final text/error; Reporter methods may run on processor or subagent goroutines. The TUI bridge converts callbacks into Bubble Tea messages and approvals into request/response channels ([processor.go:22](../../internal/agent/processor.go#L22), [app.go:46](../../internal/tui/app.go#L46)).
 - **Processor ↔ model:** `Request` carries system text, messages, and tool schemas; `Message` carries text, usage, and tool calls. Tool results reference the originating call ID. `Streamer` is optional; for example, OpenAI translates this into Chat Completions JSON and assembles SSE fragments ([llm.go:28](../../internal/llm/llm.go#L28), [llm.go:59](../../internal/llm/llm.go#L59), [openai.go:29](../../internal/llm/openai.go#L29), [openai.go:129](../../internal/llm/openai.go#L129)).
-- **Processor ↔ tool:** each tool declares a name, JSON schema, execution function, and `Mutating`/`ReadOnly` flags. A result separates model-facing content, human-facing display, and failure status. The processor gates modes and approvals; `RunReadOnly` additionally enforces capability at dispatch ([tools.go:44](../../internal/tools/tools.go#L44), [types.go:18](../../internal/types/types.go#L18), [processor.go:225](../../internal/agent/processor.go#L225), [registry.go:67](../../internal/tools/registry.go#L67)).
+- **Processor ↔ tool:** each tool declares a name, JSON schema, execution function, and `Mutating`/`ReadOnly` flags. A result separates model-facing content, human-facing display, and failure status. The processor checks tool permissions and approvals. `RunReadOnly` additionally enforces capability at dispatch ([tools.go:44](../../internal/tools/tools.go#L44), [types.go:18](../../internal/types/types.go#L18), [processor.go:225](../../internal/agent/processor.go#L225), [registry.go:67](../../internal/tools/registry.go#L67)).
 - **Trusted settings ↔ project:** configuration loads defaults, then user settings, then a restricted project overlay. Provider identity, credentials selection, endpoints, and confirmation policy cannot be selected by project configuration; the project may add read-block patterns ([config.go:89](../../internal/config/config.go#L89), [config.go:202](../../internal/config/config.go#L202), [config.go:292](../../internal/config/config.go#L292)).
 - **Credentials ↔ endpoint:** precedence is explicit `llm.apiKeyEnv`, then process `COOLCODE_API_KEY`, then stored provider credentials, then the provider environment variable. A custom endpoint stops before the last two fallbacks, requiring an explicitly selected key. Configured base URL takes precedence over endpoint environment variables ([llm.go:167](../../internal/llm/llm.go#L167), [llm.go:211](../../internal/llm/llm.go#L211)).
 - **Tool ↔ filesystem/process:** file tools resolve canonical paths inside granted roots and apply protected-write/read rules. Shell execution uses approved command text, a filtered environment, and a timeout; these application checks are not an OS sandbox around arbitrary commands ([safety.go:71](../../internal/tools/safety.go#L71), [safety.go:103](../../internal/tools/safety.go#L103), [shell.go:23](../../internal/tools/shell.go#L23), [shell.go:49](../../internal/tools/shell.go#L49)).
@@ -61,7 +61,7 @@ erDiagram
     SESSION {
         string id
         string cwd
-        string mode
+        string[] deniedTools
         string summary
         string updatedAt
     }
@@ -90,7 +90,7 @@ erDiagram
 
 | Entity | Storage | Key fields | Definition |
 | --- | --- | --- | --- |
-| Conversation snapshot | Per-session JSON | ID, cwd, mode, messages, summary, pinned file paths, extra directories | [session.go:16](../../internal/session/session.go#L16) |
+| Conversation snapshot | Per-session JSON | ID, cwd, migrated denials, messages, summary, pinned file paths, extra directories | [session.go:16](../../internal/session/session.go#L16) |
 | Message/tool call | In-memory history, serialized inside snapshot | Role, text, call IDs, raw JSON arguments, usage | [llm.go:28](../../internal/llm/llm.go#L28) |
 | Task list | Processor and UI memory | Goal, item ID/title/status/detail | [types.go:38](../../internal/types/types.go#L38) |
 | Configuration | Global/project JSON, merged in memory | LLM, features, guardrails | [config.go:13](../../internal/config/config.go#L13) |

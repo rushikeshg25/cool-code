@@ -16,6 +16,8 @@ import (
 type BrowserPreview struct {
 	Image              image.Image
 	Location, Snapshot string
+	Pointer            image.Point
+	Positioned         bool
 }
 
 func (b *Browser) Active() bool {
@@ -30,7 +32,7 @@ func (b *Browser) Preview(ctx context.Context) (BrowserPreview, error) {
 	if !b.started {
 		return BrowserPreview{}, errors.New("navigate to a page first")
 	}
-	frame := BrowserPreview{Location: b.location, Snapshot: b.latest}
+	frame := BrowserPreview{Location: b.location, Snapshot: b.latest, Pointer: b.pointer, Positioned: b.positioned}
 	path := filepath.Join(b.directory, "viewport.png")
 	_ = os.Remove(path)
 	defer os.Remove(path)

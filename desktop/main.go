@@ -5,12 +5,14 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"image"
 	"log"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"gioui.org/app"
 	"gioui.org/io/key"
@@ -95,12 +97,15 @@ type screen struct {
 	zoom, threadIndex          int
 	focusChoice                bool
 	find                       findState
+	bar                        threadBarState
+	menu                       *threadMenu
 	branch                     string
 	drafts                     map[string]draft
 	root                       string
 	theme                      *material.Theme
 	palette
 	applied          palette
+	themeName        string
 	themes           *themePanel
 	accentText       ink
 	light, collapsed bool
@@ -112,8 +117,10 @@ type screen struct {
 	lifetime         context.Context
 	cancel           context.CancelFunc
 	current          request
+	copied           string
+	copiedUntil      time.Time
 	info
-	status, agents, tasks                         string
+	status, tasks                                 string
 	queue                                         []string
 	paused, stopping                              bool
 	messages                                      []entry
@@ -123,6 +130,7 @@ type screen struct {
 	editor, search, answer, modelID, secret, path widget.Editor
 	focus                                         *widget.Editor
 	history, threads, panelList                   widget.List
+	historyViewport                               image.Point
 	panel, selectedProvider                       string
 	parents                                       []panelLocation
 	pageError, formAction, rulesText              string
@@ -133,8 +141,11 @@ type screen struct {
 	lines                                         []string
 	pending                                       *prompt
 	web                                           browserPanel
-	childStops                                    map[int]context.CancelFunc
-	exploreTask                                   widget.Editor
+	dock                                          toolDock
+	side                                          sidebarSplit
+	terminal                                      terminalPanel
+	invalidate                                    func()
+	crew                                          agentShelf
 }
 
 func run(w *app.Window, root, resume string) error {
@@ -144,7 +155,7 @@ func run(w *app.Window, root, resume string) error {
 	for _, l := range []*widget.List{&s.history, &s.threads, &s.panelList} {
 		l.Axis = layout.Vertical
 	}
-	s.applied = openThemes().preview
+	s.loadThemes()
 	if root == "" {
 		selected, err := s.chooseProject(w)
 		if err != nil || selected == "" {
@@ -154,6 +165,8 @@ func run(w *app.Window, root, resume string) error {
 		root, s.root = selected, selected
 	}
 	w.Option(app.Title(title + " · " + filepath.Base(root)))
+	s.invalidate = w.Invalidate
+	defer s.terminal.close()
 	s.editor.Submit = true
 	s.focus = &s.editor
 	for _, e := range []*widget.Editor{&s.search, &s.find.input, &s.modelID, &s.secret, &s.answer, &s.path} {
@@ -209,6 +222,8 @@ func (s *screen) start(r request) {
 	s.status = "Working…"
 	s.current = r
 	s.current.key = ""
+	s.current.fork = nil
+	s.current.organize = nil
 	s.current.browser.Text = ""
 	s.current.browser.URL = ""
 	s.jobs <- job{ctx, r}
@@ -222,13 +237,14 @@ func (s *screen) stop() {
 	}
 }
 func (s *screen) show(panel string) {
+	s.menu = nil
 	if s.searching {
 		s.closeSearch()
 	}
 	if s.find.open {
 		s.closeFind()
 	}
-	if (s.formAction == "catalog" || s.formAction == "browser") && s.busy() {
+	if s.formAction == "catalog" && s.busy() {
 		s.stop()
 	}
 	s.parents = nil
@@ -237,11 +253,18 @@ func (s *screen) show(panel string) {
 	s.pageIndex = 0
 	s.themes = nil
 	if panel == "Themes" {
-		s.themes = openThemes()
-		s.applied = s.themes.preview
+		s.themes = s.loadThemes()
+	}
+	if !dockPage(panel) || !dockPage(s.panel) {
+		s.dock.full = false
+	}
+	s.dock.dragging, s.dock.hover = false, false
+	if panel != agentPanel {
+		s.crew.selected = nil
+		s.crew.choosing = false
 	}
 	s.panel = panel
-	s.focusChoice = panel == "Mode" || panel == "Effort" || panel == "Themes"
+	s.focusChoice = panel == "Effort" || panel == "Themes"
 	s.split = false
 	s.drawer = false
 	s.panelList.Position = layout.Position{}
@@ -257,14 +280,14 @@ func (s *screen) show(panel string) {
 		s.modelID.SetCaret(s.modelID.Len(), 0)
 		s.focus = &s.modelID
 	}
+	if panel == "Terminal" {
+		s.focus = nil
+		s.terminal.focus = true
+	}
 	if panel == "Browser" {
 		s.web.address.SingleLine = true
 		s.web.typing.SingleLine = true
 		s.focus = &s.web.address
-	}
-	if panel == "Subagents" {
-		s.exploreTask.SingleLine = true
-		s.focus = &s.exploreTask
 	}
 	if panel == "Open project" {
 		s.path.SetText(s.root)
@@ -283,6 +306,7 @@ func (s *screen) receive(e event) {
 	case "branch":
 		s.branch = e.text
 	case "older":
+		s.crew.restore(e, true)
 		s.find.scanned = 0
 		// Prepend without resetting the draft, live tool rows or follow state.
 		n := len(e.messages)
@@ -292,6 +316,7 @@ func (s *screen) receive(e event) {
 		}
 		s.expanded = expanded
 		s.messages = append(e.messages, s.messages...)
+		s.copied = ""
 		s.more = e.more
 		s.follow = false
 		s.history.ScrollTo(max(0, n-3))
@@ -299,11 +324,12 @@ func (s *screen) receive(e event) {
 		s.filePattern = ""
 		s.more = e.more
 		s.messages = e.messages
+		s.copied = ""
 		s.expanded = map[int]bool{}
 		s.streamRow = 0
 		s.history.Position = layout.Position{}
 		s.follow = true
-		s.agents = ""
+		s.crew.restore(e, false)
 		s.tasks = ""
 		s.show("")
 	case "prompt":
@@ -346,25 +372,17 @@ func (s *screen) receive(e event) {
 	case "browserLog":
 		s.web.tab = e.name
 		s.web.log = strings.Split(e.text, "\n")
-		s.panelList.ScrollTo(0)
-	case "childControl":
-		if s.childStops == nil {
-			s.childStops = make(map[int]context.CancelFunc)
-		}
-		if e.stop == nil {
-			delete(s.childStops, e.index)
-		} else {
-			s.childStops[e.index] = e.stop
-		}
-	case "agents":
-		s.agents = e.text
-		if s.agents == "" {
-			s.childStops = nil
-		}
+		s.web.list.ScrollTo(0)
+	case "child":
+		s.crew.update(s.active.id, e.child)
+	case "childResult":
+		a := s.crew.batch[e.child.Index]
+		delete(s.crew.batch, e.child.Index)
+		s.add(entry{role: "Tool · spawn_agent", body: e.text, failed: e.failed, child: a})
 	case "tasks":
 		s.tasks = e.text
 	case "tool":
-		s.add(entry{"Tool · " + e.name, e.text, e.failed})
+		s.add(entry{role: "Tool · " + e.name, body: e.text, failed: e.failed})
 	case "delta":
 		if s.streamRow == 0 {
 			s.add(entry{role: "Cool-Code"})
@@ -386,23 +404,41 @@ func (s *screen) receive(e event) {
 				s.expanded = map[int]bool{}
 			} else {
 				s.messages[i].body = e.text
+				s.messages[i].fork = e.fork
 				if !s.history.Position.BeforeEnd {
 					s.follow = true
 				}
 			}
 		} else if e.kind != "discard" {
-			s.add(entry{e.kind, e.text, false})
+			s.add(entry{role: e.kind, body: e.text, fork: e.fork})
 		}
 	case "done":
 		if s.active.id != e.state.active.id {
 			s.web = browserPanel{}
-			s.exploreTask = widget.Editor{}
-		} else if !e.state.browserActive || e.state.browserRule == "deny" || e.state.status.ReadOnly || string(e.state.status.Mode) != "agent" {
+		} else if !e.state.browserActive || e.state.browserRule == "deny" {
+			problem := s.web.problem
 			s.web.clearPreview()
+			if e.failed && s.current.action == "browser" {
+				s.web.problem = problem
+			}
 		}
-		s.agents, s.childStops = "", nil
+		s.crew.finish()
 		s.switchDraft(e.state.active)
+		if s.current.action == "edit-prompt" && !e.failed && s.active.id != e.state.active.id {
+			s.editor.SetText(s.current.value)
+			s.editor.SetCaret(s.editor.Len(), s.editor.Len())
+			s.focus = &s.editor
+		}
+		problem := s.prefsError
 		s.info = *e.state
+		if s.current.action == "organize" {
+			if e.failed {
+				s.prefsError = problem
+			} else {
+				s.threadIndex = 0
+				s.threads.ScrollTo(0)
+			}
+		}
 		s.cancel()
 		s.cancel = nil
 		s.pending = nil
@@ -412,11 +448,7 @@ func (s *screen) receive(e event) {
 		s.stopping = false
 		if action := s.formAction; action != "" {
 			s.formAction = ""
-			if action == "explore" && !interrupted {
-				s.exploreTask.SetText("")
-				s.panelList.ScrollTo(0)
-			}
-			if !interrupted && action != "catalog" && action != "permissions" && action != "browser" && action != "explore" {
+			if !interrupted && action != "catalog" && action != "permissions" && action != "browser" {
 				s.back()
 			}
 		}
@@ -429,13 +461,22 @@ func (s *screen) receive(e event) {
 		}
 	default:
 		if e.kind == "Workspace" && s.formAction == "permissions" {
-			if s.rulesText != "" || !strings.HasPrefix(s.current.value, "read-only ") {
-				s.rulesText = e.text
-			}
+			s.rulesText = e.text
 			s.panelList.ScrollTo(0)
 			return
 		}
-		if e.failed && (s.current.action == "catalog" || s.current.action == "browser" || s.current.action == "explore") && s.formAction == "" {
+		if e.failed && s.current.action == "organize" {
+			s.prefsError = e.text
+			return
+		}
+		if e.failed && s.current.action == "browser" && s.formAction == "" {
+			s.web.problem = e.text
+			return
+		}
+		if e.failed && s.current.action == "explore" && s.stopping {
+			return // The individual report already shows that this task stopped.
+		}
+		if e.failed && s.current.action == "catalog" && s.formAction == "" {
 			return
 		}
 		if e.failed && s.formAction != "" {
@@ -451,7 +492,7 @@ func (s *screen) receive(e event) {
 		if e.failed {
 			s.show("")
 		}
-		s.add(entry{e.kind, e.text, e.failed})
+		s.add(entry{role: e.kind, body: e.text, failed: e.failed, fork: e.fork})
 	}
 }
 func (s *screen) respond(d decision) {
@@ -466,6 +507,14 @@ func (s *screen) respond(d decision) {
 	default:
 	}
 }
+func (s *screen) focusChat() {
+	if s.split && dockPage(s.panel) {
+		s.focus = &s.editor
+		return
+	}
+	s.show("")
+}
+
 func (s *screen) submit() {
 	raw := strings.TrimSpace(s.editor.Text())
 	if raw == "" || s.pending != nil {
@@ -486,7 +535,7 @@ func (s *screen) submit() {
 			return
 		}
 		s.editor.SetText("")
-		s.show("")
+		s.focusChat()
 		s.start(request{action: "query", value: raw})
 		return
 	}
@@ -499,15 +548,22 @@ func (s *screen) runCommand(raw string) {
 	arg := strings.TrimSpace(rest)
 	s.show("")
 	switch name {
+	case "/terminal":
+		s.show("Terminal")
 	case "/browser":
 		s.show("Browser")
 		if arg != "" {
 			s.web.address.SetText(arg)
 		}
 	case "/subagents", "/explore":
-		s.show("Subagents")
-		if arg != "" {
-			s.exploreTask.SetText(arg)
+		switch {
+		case arg != "":
+			s.start(request{action: "explore", value: arg})
+		case name == "/subagents" && s.crew.current() != nil:
+			s.inspectAgent(s.crew.current())
+		case s.editor.Len() == 0:
+			s.editor.SetText("/explore ")
+			s.editor.SetCaret(s.editor.Len(), s.editor.Len())
 		}
 	case "/settings":
 		s.show("Settings")
@@ -524,12 +580,6 @@ func (s *screen) runCommand(raw string) {
 		s.start(request{action: "refresh"})
 	case "/connect", "/model":
 		s.show("Connection")
-	case "/ask", "/plan", "/agent", "/impl":
-		mode := strings.TrimPrefix(name, "/")
-		if mode == "impl" {
-			mode = "agent"
-		}
-		s.start(request{action: "mode", value: mode})
 	case "/effort":
 		if arg == "" {
 			s.show("Effort")
@@ -557,24 +607,33 @@ func (s *screen) update(g layout.Context) C {
 		s.pending = nil
 	}
 	g = s.shortcuts(g)
-	if s.pending == nil && !s.drawer {
+	if s.menu == nil && s.pending == nil && !s.drawer {
 		s.updatePage(g)
 	}
-	if s.themes != nil && !s.drawer && s.pending == nil {
+	if s.menu == nil && s.themes != nil && !s.drawer && s.pending == nil {
 		s.updateThemes(g)
 	}
-	s.compact = g.Constraints.Max.X < g.Dp(840)
+	s.compact = g.Constraints.Max.X < g.Dp(840) || (dockPage(s.panel) && g.Constraints.Max.X < g.Dp(930))
 	if !s.compact {
 		s.drawer = false
+	} else if s.menu != nil {
+		s.drawer = true
 	}
-	if s.searching {
+	if s.compact || s.collapsed {
+		s.side.splitGrip = splitGrip{}
+	}
+	if s.searching && s.menu == nil {
 		s.drawer = s.compact
 		s.updateSearch(g)
 	}
-	if s.find.open {
+	// Search can open a menu on Return. Register its keys in that very
+	// frame, before the next arrow can go to the search editor.
+	if s.menu != nil {
+		s.updateThreadMenu(g)
+	} else if s.find.open {
 		s.updateFind(g)
 	}
-	if s.pending == nil && (s.panel == "" || s.split) {
+	if s.pending == nil && s.menu == nil && (s.panel == "" || s.split) {
 		for {
 			ev, ok := s.editor.Update(g)
 			if !ok {

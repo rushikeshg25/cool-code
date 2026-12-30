@@ -2,7 +2,6 @@ package agent
 
 import (
 	"fmt"
-	"github.com/rushikeshg25/cool-code/internal/types"
 	"os"
 	"path/filepath"
 	"strings"
@@ -21,7 +20,7 @@ func TestFocusedMap(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	p := newTestProcessor(t, root, nil, types.ModeAgent)
+	p := newTestProcessor(t, root, nil)
 	p.ctxMgr.addUser("repair checkout")
 	s := p.ctxMgr.buildSystem()
 	if !strings.Contains(s, "CompleteCheckout") || strings.Contains(s, "secretBody") || strings.Contains(s, "ExcludedFunction") || strings.Contains(s, "checkout_excluded.go") || len(s) > 25000 {

@@ -149,7 +149,7 @@ func TestActivityRendersAboveTaskAndStatus(t *testing.T) {
 	footer := ansi.Strip(m.footer())
 	activity := strings.Index(footer, "Thinking")
 	plan := strings.Index(footer, "Plan")
-	// "ctx" belongs to the status bar alone; the mode moved to the header.
+	// "ctx" belongs to the status bar alone; the header shows identity.
 	status := strings.Index(footer, "ctx")
 	if activity < 0 || plan < 0 || status < 0 || !(activity < plan && plan < status) {
 		t.Fatalf("footer order should be activity, plan, status:\n%s", footer)
@@ -219,20 +219,15 @@ func TestMarkdownResponseHasCompactSpacing(t *testing.T) {
 	}
 }
 
-func TestCompletedPlanUsesDistinctTranscriptCard(t *testing.T) {
+func TestPlanIsOrdinaryAssistantText(t *testing.T) {
 	m := newTestModel(t)
-	m.proc.SetMode(types.ModePlan)
-	m.mode = types.ModePlan
 	m.appendAssistant("## Plan\n\n1. Inspect\n2. Implement\n3. Verify")
 	m.processing = true
 	updated, _ := m.handleDone(doneMsg{final: m.history[len(m.history)-1].raw})
 	m = updated.(*model)
 	last := m.history[len(m.history)-1]
-	if last.kind == entryAssistant {
-		t.Fatalf("completed plan retained ordinary assistant entry kind: %v", last.kind)
-	}
-	if rendered := ansi.Strip(last.rendered); !strings.Contains(rendered, "PLAN READY") {
-		t.Fatalf("plan card missing distinct heading:\n%s", rendered)
+	if last.kind != entryAssistant || !strings.Contains(ansi.Strip(last.rendered), "Inspect") || strings.Contains(ansi.Strip(m.View()), "Start implementation") {
+		t.Fatal("plan introduced a special workflow")
 	}
 }
 
@@ -474,7 +469,7 @@ func TestSidebarOnlyAppearsWithContent(t *testing.T) {
 	}
 }
 
-// TestSessionStateLivesInTheStatusBar covers the placement: mode, model and
+// TestSessionStateLivesInTheStatusBar covers the placement: model and
 // effort sit next to the composer that acts on them, and the header carries
 // identity only, so neither is a repeat of the other.
 func TestSessionStateLivesInTheStatusBar(t *testing.T) {
@@ -483,7 +478,7 @@ func TestSessionStateLivesInTheStatusBar(t *testing.T) {
 	header := ansi.Strip(m.renderHeader(m.layout))
 	status := ansi.Strip(m.renderStatusBar(m.layout))
 
-	for _, field := range []string{"agent", "gemini-2.5-flash"} {
+	for _, field := range []string{"gemini-2.5-flash"} {
 		if !strings.Contains(status, field) {
 			t.Errorf("status bar lost %q: %q", field, status)
 		}
@@ -499,20 +494,17 @@ func TestSessionStateLivesInTheStatusBar(t *testing.T) {
 	}
 }
 
-// TestStatusBarShedsInOrderOnNarrowTerminals keeps the fields that matter most
-// when there is no room for all of them. Mode governs what the agent may do, so
-// it is the last to go.
 func TestStatusBarShedsInOrderOnNarrowTerminals(t *testing.T) {
 	narrow := ansi.Strip(resizeModel(t, newTestModel(t), 50, 20).renderStatusBar(layout{}))
-	if !strings.Contains(narrow, "agent") {
-		t.Errorf("mode dropped on a narrow terminal: %q", narrow)
+	if !strings.Contains(narrow, "gemini") {
+		t.Errorf("model dropped on a narrow terminal: %q", narrow)
 	}
 	if strings.Contains(narrow, "msgs") {
 		t.Errorf("message count kept on a narrow terminal: %q", narrow)
 	}
 
 	wide := ansi.Strip(resizeModel(t, newTestModel(t), 120, 40).renderStatusBar(layout{}))
-	for _, want := range []string{"agent", "gemini-2.5-flash", "msgs"} {
+	for _, want := range []string{"gemini-2.5-flash", "msgs"} {
 		if !strings.Contains(wide, want) {
 			t.Errorf("wide status bar missing %q: %q", want, wide)
 		}
