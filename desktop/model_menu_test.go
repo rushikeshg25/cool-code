@@ -214,9 +214,15 @@ func TestModelPickerRevealsKeyboardSelectionAtMaximumZoom(t *testing.T) {
 	for range 5 {
 		press(key.NameDownArrow, 0)
 		check()
+		if p := s.modelMenu.list.Position; p.Count < 2 || p.Count == 2 && p.OffsetLast < 0 {
+			t.Fatalf("expected two readable model choices at maximum zoom: %+v", p)
+		}
 	}
 	press("E", key.ModShortcut|key.ModShift)
 	check()
+	if p := s.modelMenu.list.Position; p.First != 0 || p.Offset != 0 || p.Count != len(effortLevels)-1 || p.OffsetLast < 0 {
+		t.Fatalf("reasoning options should all fit at maximum zoom: %+v", p)
+	}
 	press(key.NameUpArrow, 0)
 	check()
 }
