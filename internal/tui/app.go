@@ -3,7 +3,6 @@ package tui
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"strings"
 	"time"
@@ -16,9 +15,9 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/rushikeshg25/cool-code/internal/agent"
+	"github.com/rushikeshg25/cool-code/internal/app"
 	"github.com/rushikeshg25/cool-code/internal/llm"
 	"github.com/rushikeshg25/cool-code/internal/security"
-	"github.com/rushikeshg25/cool-code/internal/session"
 	"github.com/rushikeshg25/cool-code/internal/types"
 )
 
@@ -485,27 +484,7 @@ func (m *model) persist() {
 }
 
 func (m *model) saveSession(id string) error {
-	messages, summary, pinned, history, err := m.proc.SavedConversation()
-	if err != nil {
-		return err
-	}
-	mode, count := m.proc.Mode(), len(messages)
-	raw, err := json.Marshal(messages)
-	if err != nil {
-		return err
-	}
-	return session.Save(session.Data{
-		ID:           id,
-		History:      history,
-		Cwd:          m.rootDir,
-		UpdatedAt:    time.Now().UTC().Format(time.RFC3339Nano),
-		Mode:         string(mode),
-		Messages:     raw,
-		Summary:      summary,
-		PinnedFiles:  pinned,
-		ExtraDirs:    m.proc.ExtraDirs(),
-		MessageCount: count,
-	})
+	return app.Save(m.proc, id)
 }
 
 // isToolEntry reports whether a kind is one of the compact tool lines, which
