@@ -198,6 +198,40 @@ func TestHomeHistoryAndSettingsRail(t *testing.T) {
 	}
 }
 
+func TestChatHeaderKeepsSecondaryToolsInRightPane(t *testing.T) {
+	for _, tc := range []struct{ name, panel, action string }{
+		{"Files", "", "glob"}, {"Diff", "", "git_diff"}, {"Activity", "Activity", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s, press := keyboard(t)
+			s.messages = []entry{{role: "Cool-Code", body: "A reply"}}
+			s.editor.SetText("keep this draft")
+			press(key.NameF10, 0)
+			for _, id := range []string{"browser", "terminal", "open-dock"} {
+				if s.buttons[id] == nil {
+					t.Fatalf("missing %s shortcut", id)
+				}
+			}
+			for _, id := range []string{"files", "git", "activity", "fork"} {
+				if s.buttons[id] != nil {
+					t.Errorf("redundant %s shortcut in header", id)
+				}
+			}
+			s.buttons["open-dock"].Click()
+			press(key.NameF10, 0)
+			btn := s.buttons["surface-"+tc.name]
+			if btn == nil {
+				t.Fatalf("%s missing from project tools", tc.name)
+			}
+			btn.Click()
+			press(key.NameF10, 0)
+			if s.panel != tc.panel || s.current.action != tc.action || s.editor.Text() != "keep this draft" {
+				t.Fatalf("panel %q, action %q, draft %q", s.panel, s.current.action, s.editor.Text())
+			}
+		})
+	}
+}
+
 func TestSurfacePickerShortcutsRespectChatFocus(t *testing.T) {
 	s, press := keyboard(t)
 	s.editor.SetText("still drafting")

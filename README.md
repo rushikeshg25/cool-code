@@ -128,6 +128,7 @@ Review the diff, open a terminal, inspect a [subagent report](docs/desktop.md#su
 or test a page in the [integrated browser](docs/desktop.md#integrated-browser).
 Hover over a message icon to see its action. Choose **Fork from here** beside
 a completed reply to [start a new chat from that point](docs/desktop.md#switching-threads-and-stopping-turns).
+To copy the entire chat, choose **… → Fork thread** on the active sidebar row.
 When reading older replies, use the down arrow beside Commands to return to the latest one.
 
 ## Working with the agent

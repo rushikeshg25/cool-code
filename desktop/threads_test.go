@@ -102,6 +102,31 @@ func TestThreadPreferencesRejectInvalidOrForeignData(t *testing.T) {
 	}
 }
 
+func TestForkThreadMenuOnlyTargetsActiveChat(t *testing.T) {
+	s, press := keyboard(t)
+	s.active = thread{id: "current", title: "Active chat", updated: "today"}
+	s.chats = []thread{s.active, {id: "other", title: "Another chat"}}
+	s.messages = []entry{{role: "Cool-Code", body: "A reply"}}
+	press(key.NameF10, 0)
+	s.buttons["more-other"].Click()
+	press(key.NameF10, 0)
+	if s.menu == nil || s.buttons["thread-Fork thread"] != nil {
+		t.Fatal("another thread's menu must not fork the active chat")
+	}
+	press(key.NameEscape, 0)
+	s.buttons["more-current"].Click()
+	press(key.NameF10, 0)
+	fork := s.buttons["thread-Fork thread"]
+	if fork == nil {
+		t.Fatal("active thread menu is missing Fork thread")
+	}
+	fork.Click()
+	press(key.NameF10, 0)
+	if s.menu != nil || s.current.action != "fork" || s.current.fork != nil {
+		t.Fatal("menu should close and fork the entire active thread")
+	}
+}
+
 func TestEditPromptKeepsDraftAndOpenParent(t *testing.T) {
 	w, b := testWorkspace(t)
 	w.active.proc.Restore([]llm.Message{{Role: llm.RoleUser, Text: "first"}, {Role: llm.RoleAssistant, Text: "first reply"}, {Role: llm.RoleUser, Text: "later"}, {Role: llm.RoleAssistant, Text: "later reply"}}, "", nil)
