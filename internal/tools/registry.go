@@ -104,7 +104,7 @@ func DangerReason(name string, args json.RawMessage) string {
 			return "delete files in a multi-file patch"
 		}
 	case "browser":
-		return "browser access (can interact with websites and local apps): " + strconv.Quote(security.Redact(string(args)))
+		return browserApproval(args)
 	case "shell_command", "run_tests", "lint_fix":
 		var a struct {
 			Command   string `json:"command"`
