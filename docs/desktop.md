@@ -93,6 +93,8 @@ Headings, emphasis, nested lists, quotes, tables and code appear as replies stre
 
 **Copy** keeps the original Markdown. **Copy code** copies the code received so far without the surrounding fences. Links and images display as text. Use the file buttons below a reply to open project files. Code blocks never create file buttons.
 
+The percentage below the composer shows how much of the model’s context window is in use. Hover for token counts or click to open **Activity**. Cool-Code uses the last reported input count when available and marks estimates in the details. If the window size is unknown, the footer shows a token count instead.
+
 ## Chat preferences
 
 Open **Settings → Chat** to change how the composer and saved conversations work on this device. **Preview Markdown as you type** shows a live excerpt above your draft. Turn on **Preview up to eight lines** for more context. The message keeps your original Markdown.

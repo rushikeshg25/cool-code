@@ -11,6 +11,73 @@ import (
 	"github.com/rushikeshg25/cool-code/internal/tools"
 )
 
+func TestComposerContextUsage(t *testing.T) {
+	var router input.Router
+	s, press := keyboardRouter(t, image.Pt(1310, 810), 2, &router)
+	s.messages = []entry{{role: "Cool-Code", body: "Working example"}}
+	s.info.status.MessageCount = 1
+	s.info.status.TotalTokens = 5342
+	s.info.status.MaxTokens = 1_048_576
+	s.info.status.Estimated = true
+	s.editor.SetText("keep this draft")
+	press(key.NameF10, 0)
+	var summary, details bool
+	for _, node := range router.AppendSemantics(nil) {
+		switch node.Desc.Label {
+		case "≈5342 / 1048576 tokens":
+			t.Fatalf("raw token counter in composer: %q", node.Desc.Label)
+		case "0.5% context used":
+			summary = true
+		case "Estimated 5,342 of 1,048,576 tokens":
+			details = true
+		}
+	}
+	if !summary || !details || s.buttons["context-usage"] == nil {
+		t.Fatalf("expected compact usage with accessible details: summary=%v details=%v", summary, details)
+	}
+	s.buttons["context-usage"].Click()
+	press(key.NameF10, 0)
+	if s.panel != "Activity" || s.editor.Text() != "keep this draft" || s.busy() {
+		t.Fatal("opening context details should preserve the draft and stay local")
+	}
+	press(key.NameEscape, 0)
+	s.chrome.hideUsage = true
+	press(key.NameF10, 0)
+	for _, node := range router.AppendSemantics(nil) {
+		if node.Desc.Label == "0.5% context used" || node.Desc.Label == s.usage() {
+			t.Fatal("hidden counter still visible")
+		}
+	}
+}
+
+func TestContextUsageLabels(t *testing.T) {
+	var s screen
+	v := &s.info.status
+	for _, tc := range []struct {
+		used, limit int
+		want        string
+	}{
+		{0, 128_000, "0% context used"},
+		{41, 1_048_576, "<0.1% context used"},
+		{64_000, 128_000, "50% context used"},
+		{131_200, 128_000, "102.5% context used"},
+		{5342, 0, "5,342 tokens"},
+	} {
+		v.TotalTokens, v.MaxTokens = tc.used, tc.limit
+		if got := s.contextLabel(); got != tc.want {
+			t.Errorf("%d of %d: got %q, want %q", tc.used, tc.limit, got, tc.want)
+		}
+	}
+	v.TotalTokens, v.MaxTokens, v.Estimated = 5342, 0, true
+	if s.contextLabel() != "Est. 5,342 tokens" || s.usage() != "Estimated 5,342 tokens" {
+		t.Fatal("unknown context limit should show only the estimated count")
+	}
+	v.MaxTokens, v.Estimated, v.CostKnown, v.SessionCost = 128_000, false, true, 0.0123
+	if got := s.usage(); got != "5,342 of 128,000 tokens · $0.0123" {
+		t.Errorf("provider-reported context and cost: %q", got)
+	}
+}
+
 func TestMaxZoomLeavesReplyVisible(t *testing.T) {
 	s, press := keyboardAtSize(t, image.Pt(600, 520))
 	s.zoom = 100

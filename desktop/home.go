@@ -85,20 +85,24 @@ func (s *screen) historyAction(delta int) func() {
 }
 
 func (s *screen) toolButton(id, hint string, icon []byte, fn func()) W {
+	return s.hintButton(id, hint, fn, func(fg ink) W {
+		switch id {
+		case "menu", "show-sidebar":
+			return sidebarIcon(fg)
+		case "open-dock":
+			return panelIcon(fg, true)
+		case "terminal":
+			return terminalIcon(fg)
+		}
+		return s.icon(icon, fg, 17)
+	})
+}
+
+func (s *screen) hintButton(id, hint string, fn func(), content func(ink) W) W {
 	return s.click(id, fn, func(bg, fg ink) W {
 		return func(g C) D {
 			semantic.LabelOp(hint).Add(g.Ops)
-			w := s.icon(icon, fg, 17)
-			if id == "menu" || id == "show-sidebar" {
-				w = sidebarIcon(fg)
-			}
-			if id == "open-dock" {
-				w = panelIcon(fg, true)
-			}
-			if id == "terminal" {
-				w = terminalIcon(fg)
-			}
-			d := surface(bg, ink{}, 7, pad(7, 7, w))(g)
+			d := surface(bg, ink{}, 7, pad(7, 7, content(fg)))(g)
 			if !g.Enabled() || !s.buttons[id].Hovered() || s.web.menu || (s.modelMenu != nil && id != "refresh-models") {
 				if s.chrome.hint == id {
 					s.chrome.hint = ""
@@ -114,7 +118,11 @@ func (s *screen) toolButton(id, hint string, icon []byte, fn func()) W {
 				return d
 			}
 			rec := op.Record(g.Ops)
+			available := g.Constraints.Max.X
 			g.Constraints = layout.Constraints{Max: image.Pt(g.Dp(220), g.Dp(36))}
+			if id == "context-usage" {
+				g.Constraints.Max.X = g.Dp(340)
+			}
 			tip := surface(s.card, s.border, 6, pad(9, 6, s.label(hint, 12, s.fg, false)))(g)
 			draw := rec.Stop()
 			x, y := d.Size.X-tip.Size.X, d.Size.Y+g.Dp(4)
@@ -123,6 +131,13 @@ func (s *screen) toolButton(id, hint string, icon []byte, fn func()) W {
 				x = 0
 			case "settings", "keys", "help", "commands", "jump-latest", "attach", "sidebar-git":
 				x, y = 0, -tip.Size.Y-g.Dp(4)
+			case "context-usage":
+				// Use spare footer space before covering the composer.
+				if available-d.Size.X-tip.Size.X >= g.Dp(220) {
+					x, y = -tip.Size.X-g.Dp(6), (d.Size.Y-tip.Size.Y)/2
+				} else {
+					y = -tip.Size.Y - g.Dp(4)
+				}
 			case "reload", "voice-mic", "voice-finish":
 				y = -tip.Size.Y - g.Dp(4)
 			}
