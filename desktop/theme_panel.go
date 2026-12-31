@@ -53,16 +53,14 @@ func (s *screen) editTheme() {
 	p.draft = t
 	p.edit = true
 	p.problem = ""
-	values := t.colors()
-	for i := range p.fields {
-		e := &p.fields[i]
+	set := func(e *widget.Editor, value string) {
 		*e = widget.Editor{SingleLine: true}
-		if i == 0 {
-			e.SetText(t.Name)
-		} else {
-			e.SetText(values[i-1])
-		}
+		e.SetText(value)
 		e.SetCaret(e.Len(), 0)
+	}
+	set(&p.fields[0], t.Name)
+	for i, color := range t.colors() {
+		set(&p.fields[i+1], color)
 	}
 	s.panelList.ScrollTo(0)
 	s.focus = &p.fields[0]

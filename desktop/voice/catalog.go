@@ -225,7 +225,30 @@ func Install(ctx context.Context, progress Progress) error {
 		return err
 	}
 	defer gz.Close()
-	tr := tar.NewReader(gz)
+	// Bound both the unpacked stream (including tar metadata) and the
+	// logical bytes written to disk, which can be larger for sparse files.
+	const maxRuntime = 512 << 20
+	stream := &io.LimitedReader{R: gz, N: maxRuntime}
+	if err := extractRuntime(stream, stage, maxRuntime); err != nil {
+		return err
+	}
+	if stream.N == 0 {
+		return errors.New("voice runtime archive exceeds the extraction limit")
+	}
+	if _, err := os.Stat(filepath.Join(stage, library())); err != nil {
+		return err
+	}
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	if err := os.Rename(stage, dir); err != nil && !Ready() {
+		return err
+	}
+	return nil
+}
+
+func extractRuntime(src io.Reader, stage string, remaining int64) error {
+	tr := tar.NewReader(src)
 	for {
 		header, err := tr.Next()
 		if err == io.EOF {
@@ -241,6 +264,10 @@ func Install(ctx context.Context, progress Progress) error {
 		if !ok || !filepath.IsLocal(name) || header.Typeflag != tar.TypeReg {
 			return errors.New("Invalid voice runtime archive.")
 		}
+		if header.Size < 0 || header.Size > remaining {
+			return errors.New("voice runtime contents exceed the extraction limit")
+		}
+		remaining -= header.Size
 		dest := filepath.Join(stage, name)
 		if err := os.MkdirAll(filepath.Dir(dest), 0700); err != nil {
 			return err
@@ -249,22 +276,13 @@ func Install(ctx context.Context, progress Progress) error {
 		if err != nil {
 			return err
 		}
-		_, err = io.Copy(file, tr)
+		_, err = io.CopyN(file, tr, header.Size)
 		if closeErr := file.Close(); err == nil {
 			err = closeErr
 		}
 		if err != nil {
 			return err
 		}
-	}
-	if _, err := os.Stat(filepath.Join(stage, library())); err != nil {
-		return err
-	}
-	if ctx.Err() != nil {
-		return ctx.Err()
-	}
-	if err := os.Rename(stage, dir); err != nil && !Ready() {
-		return err
 	}
 	return nil
 }

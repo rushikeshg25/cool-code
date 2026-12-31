@@ -249,14 +249,28 @@ func load(opt Options) (func([]byte) (string, error), error) {
 		rp.Language = &append([]byte(opt.Language), 0)[0]
 	}
 	return func(data []byte) (string, error) {
-		samples := make([]float32, len(data)/2)
-		for i := range samples {
-			samples[i] = float32(int16(binary.LittleEndian.Uint16(data[2*i:]))) / 32768
-		}
+		samples := pcmSamples(data)
 		defer clear(samples)
-		if err := check(run(session, &samples[0], int32(len(samples)), &rp)); err != nil {
+		n := len(samples)
+		if n < 1 || n > maxPCM/2 {
+			return "", errors.New("invalid speech sample count")
+		}
+		if err := check(run(session, &samples[0], int32(n), &rp)); err != nil {
 			return "", err
 		}
 		return text(session), nil
 	}, nil
+}
+
+func pcmSamples(data []byte) []float32 {
+	samples := make([]float32, len(data)/2)
+	for i := range samples {
+		// Decode signed little-endian PCM without narrowing an unsigned value.
+		v := int32(binary.LittleEndian.Uint16(data[2*i:]))
+		if v >= 1<<15 {
+			v -= 1 << 16
+		}
+		samples[i] = float32(v) / 32768
+	}
+	return samples
 }

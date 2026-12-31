@@ -23,7 +23,9 @@ type W = layout.Widget
 type ink = color.NRGBA
 type palette struct{ bg, rail, card, hover, border, fg, muted, accent, onAccent, tint, warn ink }
 
-func rgb(v int) ink { return ink{R: byte(v >> 16), G: byte(v >> 8), B: byte(v), A: 255} }
+func rgb(v int) ink {
+	return ink{R: byte((v >> 16) & 0xff), G: byte((v >> 8) & 0xff), B: byte(v & 0xff), A: 255}
+}
 
 // The terminal prompt and mint accent come from the Cool-Code wordmark.
 var dark = palette{
