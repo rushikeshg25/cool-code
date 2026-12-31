@@ -267,6 +267,7 @@ func (w *workspace) info() info {
 }
 
 type request struct {
+	chooser                      *fileChooser
 	source                       *diffAnchor
 	match                        *projectMatch
 	reselect, editNote           int
@@ -391,6 +392,20 @@ func (w *workspace) readInspection(ctx context.Context, r request, out *event) (
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	tc := tools.Context{RootDir: w.root, Config: config.Load(w.root), GitIgnore: project.NewGitIgnoreChecker(w.root), Ctx: ctx}
+	if name == "glob" && r.chooser != nil {
+		tc.OnGlobFiles = func(paths []string) {
+			for _, path := range paths {
+				if len(out.paths) >= 20000 {
+					out.more = true
+					break
+				}
+				rel, err := filepath.Rel(w.root, path)
+				if err == nil && filepath.IsLocal(rel) && !strings.ContainsAny(rel, "\r\n\t") && clean(rel) == rel {
+					out.paths = append(out.paths, rel)
+				}
+			}
+		}
+	}
 	if name == "grep" {
 		tc.OnGrepMatch = func(path string, line int, preview string) {
 			rel, err := filepath.Rel(w.root, path)

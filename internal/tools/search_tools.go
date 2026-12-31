@@ -87,6 +87,9 @@ var globTool = Tool{
 			out = append(out, abs)
 		}
 		sort.Strings(out)
+		if ctx.OnGlobFiles != nil {
+			ctx.OnGlobFiles(out)
+		}
 		total := len(out)
 		start := a.Offset
 		if start > total {

@@ -33,6 +33,8 @@ type Context struct {
 	Outputs     *OutputStore
 	// OnGrepMatch provides local UI coordinates without parsing model-facing text.
 	OnGrepMatch func(path string, line int, preview string)
+	// OnGlobFiles receives the sorted permitted paths before text pagination.
+	OnGlobFiles func(paths []string)
 	Gopls       string // granted to the Agent turn only
 }
 

@@ -58,7 +58,9 @@ func (s *screen) dialog(g C) D {
 		margin = g.Dp(68)
 		content = s.settingsDialog
 	}
-	if s.queueList != nil {
+	if s.chooser != nil && s.fileOverlay == nil {
+		content = s.chooserView
+	} else if s.queueList != nil {
 		size.Y = min(size.Y, g.Dp(100)+len(s.queue)*g.Dp(80))
 		content = s.queueView
 	} else if s.fileOverlay != nil {
