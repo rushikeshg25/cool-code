@@ -63,7 +63,7 @@ type chatOptions struct {
 	DefaultEffort                                         string
 	FullView, DockFiles                                   bool
 	Plain, ModifiedEnter, OriginalSize, Steer, LastPrompt bool
-	ExpandedPreview                                       bool
+	ExpandedPreview, Recover                              bool
 }
 
 func (s *screen) setChat(next chatOptions) {
@@ -72,7 +72,15 @@ func (s *screen) setChat(next chatOptions) {
 		return
 	}
 	s.pageError = ""
+	changed := s.chatOptions.Recover != next.Recover
 	s.chatOptions = next
+	if changed {
+		if next.Recover {
+			s.beginRecovery(false)
+		} else {
+			s.clearRecovery()
+		}
+	}
 }
 func (s *screen) choice(id, text string, fn func()) W {
 	return s.click(id, fn, func(bg, fg ink) W {
@@ -122,17 +130,22 @@ func (s *screen) chatRows() []W {
 		controls = append(controls, toggle("preview-size", "Preview up to eight lines", "", &opts.ExpandedPreview, false))
 	}
 	controls = append(controls,
-		s.setting("Send shortcut", "Shift+Enter always inserts a line break.", s.choice("send-key", send, func() { opts.ModifiedEnter = !opts.ModifiedEnter; s.setChat(opts) })),
+		s.setting("Send shortcut", "", s.choice("send-key", send, func() { opts.ModifiedEnter = !opts.ModifiedEnter; s.setChat(opts) })),
 		toggle("resize", "Resize image attachments", "Limit the longest edge to 2,000 px. File limit 10 MiB.", &opts.OriginalSize, true),
 	)
+	conversation := []W{
+		s.setting("Follow-ups", "Queue or steer. "+opposite+" switches once.", s.choice("follow-mode", follow, func() { opts.Steer = !opts.Steer; s.setChat(opts) })),
+		toggle("last-prompt", "Reopen at my last message", "", &opts.LastPrompt, false),
+		toggle("recover-drafts", "Recover drafts on this device", "Text and paused follow-ups · ~/.coolcode/desktop-drafts.json", &opts.Recover, false),
+	}
+	if opts.Recover {
+		conversation = append(conversation, s.setting("Clear saved drafts", "Turning recovery off also clears saved copies.", s.button("clear-drafts", "Clear", nil, false, s.clearRecovery)))
+	}
 	return []W{
 		s.group("Composer", controls...),
-		s.group("Conversation",
-			s.setting("Follow-ups", "Queue for later or steer the current reply. "+opposite+" switches once.", s.choice("follow-mode", follow, func() { opts.Steer = !opts.Steer; s.setChat(opts) })),
-			toggle("last-prompt", "Reopen at my last message", "", &opts.LastPrompt, false)),
-		s.group("Navigation",
+		s.group("Conversation", append(conversation,
 			s.setting("Subagents and side chats", "Ctrl-click or middle-click to open in the main view.", s.choice("chat-placement", where, func() { opts.FullView = !opts.FullView; s.setChat(opts) })),
-			s.setting("File links", "", s.choice("file-placement", files, func() { opts.DockFiles = !opts.DockFiles; s.setChat(opts) }))),
+			s.setting("File links", "", s.choice("file-placement", files, func() { opts.DockFiles = !opts.DockFiles; s.setChat(opts) })))...),
 	}
 }
 

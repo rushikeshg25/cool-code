@@ -71,6 +71,9 @@ func (s *screen) activateProject(root, threadID string) {
 	s.root, s.branch = root, ""
 	s.info = info{}
 	s.drafts = next.drafts
+	if next.root == "" && s.recovery != nil {
+		s.drafts = s.recovery.initial.restore(root)
+	}
 	if next.resume != threadID {
 		next.resume = ""
 	}
