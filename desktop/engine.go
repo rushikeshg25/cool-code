@@ -218,6 +218,7 @@ type info struct {
 	fast, canFast             bool
 	connected, actions, edits bool
 	customConnection          bool
+	toolRules                 []toolRule
 	testGrants                int
 	browserActive             bool
 	browserRule               string
@@ -255,6 +256,7 @@ func (w *workspace) info() info {
 		s.connected = p.Connected()
 		s.customConnection = llm.UsesCustomConnection(cfg)
 		s.testGrants = p.TestGrantCount()
+		s.toolRules = snapshotRules(p)
 		s.browserActive = p.BrowserActive()
 		s.browserRule = p.Rule("browser")
 		s.actions, s.edits = p.ApprovalChecks()

@@ -95,22 +95,22 @@ func (s *screen) panelView(g C) D {
 	case "Permissions":
 		add(s.section("Default for this thread"))
 		add(pad(9, 2, s.label(s.policy(), 16, s.fg, true)))
-		if s.rulesText != "" {
+		if s.rulesText != "" && s.current.value == "" {
 			add(pad(9, 3, s.caption(s.rulesText, s.fg)))
+			add(s.button("rules", "Hide rule details", icons.NavigationExpandLess, false, func() { s.rulesText = "" }))
+		} else {
+			add(s.option("rules", "View rules and test approvals", "", icons.ActionVerifiedUser, false, s.permissionAction("")))
 		}
-		add(s.option("rules", "View rules and test approvals", "", icons.ActionVerifiedUser, false, s.permissionAction("")))
 		if s.testGrants > 0 {
 			add(s.option("clear-tests", fmt.Sprintf("Clear test approvals (%d)", s.testGrants), "", icons.ActionRestore, false, s.permissionAction("clear-tests")))
 		}
-		add(pad(0, 4, s.section("Tool name")))
-		add(pad(9, 0, s.formEdit(&s.pageSearch, "e.g. edit_file")))
-		rule := func(action, label string) layout.FlexChild {
-			return rigid(s.click("rule-"+action, s.permissionAction(action), func(bg, fg ink) W {
-				return surface(bg, s.border, 7, pad(12, 8, s.label(label, 13, fg, false)))
-			}, false))
+		add(s.section("Tool permissions"))
+		add(pad(9, 0, s.ruleEditor))
+		note("Select a tool, then choose a rule. Changes clear test approvals and automatic checks.")
+		if q := strings.ToLower(strings.TrimSpace(s.pageSearch.Text())); q == "read_file" || q == "open_file_at" {
+			note("read_file and open_file_at share the stricter rule. Reset both names to restore the default.")
 		}
-		add(pad(9, 5, row(rule("ask", "Ask first"), gap(8), rule("deny", "Deny"), gap(8), rule("reset", "Reset"))))
-		note("Reset restores this tool’s default. Rule changes clear test approvals and automatic checks.")
+		rows = append(rows, s.toolRuleRows()...)
 	case "Activity":
 		add(s.option("activity-Browser", "Browser", s.browserSummary(), icons.ActionLanguage, false, func() { s.openPanel("Browser") }))
 		add(s.section("Context"))

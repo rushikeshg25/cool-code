@@ -125,7 +125,7 @@ func (s *screen) updatePage(g C) {
 	case notePanel:
 		s.commentInput(g)
 		return
-	case "Keyboard shortcuts":
+	case "Keyboard shortcuts", "Permissions":
 		if s.keys.record == "" && !s.keys.json {
 			before := s.pageSearch.Text()
 			for {
@@ -134,6 +134,7 @@ func (s *screen) updatePage(g C) {
 				}
 			}
 			if s.pageSearch.Text() != before {
+				s.pageError = ""
 				s.panelList.ScrollTo(0)
 			}
 		}
