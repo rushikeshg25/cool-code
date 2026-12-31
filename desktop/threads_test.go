@@ -324,3 +324,23 @@ func TestZoomPreservesFollowAndReadingPosition(t *testing.T) {
 		t.Fatalf("zoom jumped away from older message: %+v", s.history.Position)
 	}
 }
+
+func TestImagePromptPresentation(t *testing.T) {
+	w, b := testWorkspace(t)
+	messages := transcript(2)
+	messages[0].Text = "[User-selected image, available on this request only]\nRead the card"
+	w.active.proc.Restore(messages, "", nil)
+	if err := w.save(); err != nil {
+		t.Fatal(err)
+	}
+	var s screen
+	b.emit = s.receive
+	w.history(b, false)
+	if w.info().active.title != "Read the card" || len(s.messages) != 2 || s.messages[0].body != "[Image] Read the card" {
+		t.Fatalf("unexpected image title or transcript: %q, %+v", w.info().active.title, s.messages)
+	}
+	saved, _, _, _ := w.active.proc.Snapshot()
+	if saved[0].Text != messages[0].Text || s.messages[0].fork != nil {
+		t.Fatal("image history changed or marked as editable")
+	}
+}
