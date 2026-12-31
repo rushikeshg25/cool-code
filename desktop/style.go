@@ -88,7 +88,17 @@ func (s *screen) label(t string, size unit.Sp, c ink, bold bool) W {
 		return l.Layout(g)
 	}
 }
+
+// Gio's monospace font has no tab glyph. Expand only for display so
+// copied code, attachments and raw tool output retain their original tabs.
+func codeDisplay(text string) string {
+	return strings.ReplaceAll(text, "\t", "    ")
+}
+
 func (s *screen) body(t string, c ink, mono bool) W {
+	if mono {
+		t = codeDisplay(t)
+	}
 	return func(g C) D {
 		l := material.Label(s.theme, 15, t)
 		l.Color = c

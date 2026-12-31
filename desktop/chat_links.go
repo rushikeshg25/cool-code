@@ -105,6 +105,33 @@ type fileRef struct {
 	line int
 }
 
+// Bare inline code is often a qualified symbol. Keep the heuristic local
+// to avoid filesystem probes on the render thread. Directory components,
+// line numbers and explicit Markdown destinations disambiguate custom types.
+func likelyInlineFile(path string, line int) bool {
+	ext := filepath.Ext(path)
+	if ext == "" || strings.Contains(path, " ") {
+		return false
+	}
+	if filepath.Dir(path) != "." {
+		return true
+	}
+	if strings.HasPrefix(path, ".") {
+		return false
+	}
+	if line > 0 {
+		return true
+	}
+	switch strings.ToLower(ext) {
+	case ".c", ".cc", ".cpp", ".cs", ".go", ".h", ".hpp", ".java", ".kt", ".kts", ".m", ".rs", ".swift", ".zig",
+		".css", ".html", ".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx", ".vue", ".svelte", ".scss", ".php", ".py", ".rb", ".lua", ".dart", ".scala", ".sql",
+		".sh", ".bash", ".zsh", ".ps1", ".bat", ".yaml", ".yml", ".json", ".jsonc", ".toml", ".ini", ".cfg", ".conf", ".xml", ".mod", ".sum", ".lock", ".gradle",
+		".md", ".mdx", ".rst", ".txt", ".csv", ".log", ".svg", ".proto", ".tf", ".graphql", ".tmpl":
+		return true
+	}
+	return false
+}
+
 func (r *replyMarkdown) addRef(path string, inline bool) {
 	if r.root == "" || len(r.refs) == 6 || strings.Contains(path, "://") || strings.ContainsAny(path, "\x00\r\n\t") {
 		return
@@ -128,7 +155,7 @@ func (r *replyMarkdown) addRef(path string, inline bool) {
 	if !filepath.IsLocal(path) || path == "." || strings.ContainsAny(path, "\x00\n\r\t:") || len(path) > 512 {
 		return
 	}
-	if inline && (strings.Contains(path, " ") || filepath.Ext(path) == "" || strings.HasPrefix(path, ".") && !strings.Contains(path, "/")) {
+	if inline && !likelyInlineFile(path, line) {
 		return
 	}
 	for _, ref := range r.refs {

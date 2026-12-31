@@ -118,7 +118,7 @@ func (s *screen) toolLine(i int, activity bool) W {
 		return wide(button)
 	}
 	output := func(g C) D {
-		label := material.Label(s.theme, 11.5, m.body)
+		label := material.Label(s.theme, 11.5, codeDisplay(m.body))
 		label.Font.Typeface = "monospace"
 		label.Color, label.LineHeight, label.LineHeightScale = s.fg, 16, 1
 		return label.Layout(g)

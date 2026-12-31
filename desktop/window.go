@@ -359,7 +359,11 @@ func (s *screen) composerFooter(g C) D {
 		if v := s.info.status; v.CostKnown && g.Constraints.Max.X >= g.Dp(560) {
 			label += fmt.Sprintf(" · $%.4f", v.SessionCost)
 		}
-		footer = append(footer, gap(4), rigid(s.hintButton("context-usage", s.usage(), func() {
+		hint := s.usage()
+		if s.info.status.MaxTokens <= 0 {
+			hint = "View context usage"
+		}
+		footer = append(footer, gap(4), rigid(s.hintButton("context-usage", hint, func() {
 			s.toggleTool("Activity")
 		}, func(fg ink) W { return s.label(label, 12, fg, false) })))
 	}
