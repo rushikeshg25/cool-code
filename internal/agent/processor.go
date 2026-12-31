@@ -95,7 +95,7 @@ type Processor struct {
 	setupError       error
 	ctxMgr           *contextManager
 	toolDefs         []llm.ToolDef
-	discovered       map[string]bool
+	discovered       []string // nil advertises all, otherwise discovery order
 	toolCtx          tools.Context
 	allowDangerous   bool
 	confirmEdits     bool
@@ -154,6 +154,12 @@ func (p *Processor) buildToolDefs() {
 	p.toolCtx.Outputs = &tools.OutputStore{}
 	p.readSlots = make(chan struct{}, 4)
 	p.agentSlots = make(chan struct{}, 2)
+	p.toolDefs = builtInTools
+}
+
+// The catalog and cached schema lengths are immutable. Only the permitted
+// subset and discovery order vary across sessions.
+var builtInTools = func() []llm.ToolDef {
 	defs := make([]llm.ToolDef, 0, len(tools.All)+2)
 	for _, t := range tools.All {
 		defs = append(defs, llm.ToolDef{Name: t.Name, Description: t.Description, Parameters: t.Schema})
@@ -185,8 +191,11 @@ func (p *Processor) buildToolDefs() {
 			"required": []string{"goal", "items"},
 		},
 	})
-	p.toolDefs = defs
-}
+	for i := range defs {
+		defs[i] = defs[i].WithCachedSize()
+	}
+	return defs
+}()
 
 // Keep denied tools out of provider requests. Dispatch still checks
 // each call because a provider can return tools outside the advertised set.
@@ -676,7 +685,9 @@ func (p *Processor) summarize(ctx context.Context) string {
 	}
 	limit, _ := p.limits(0)
 	count, n := p.ctxMgr.stats()
-	if count < threshold || n <= limit/2 {
+	// Charge only the history that will actually reach the model.
+	// Folding works on a copy so manual compaction and undo retain all reads.
+	if count < threshold || n <= limit/2 || foldReads(p.ctxMgr.snapshotMessages(), n) <= limit/2 {
 		return ""
 	}
 	return p.compact(ctx, false)
@@ -978,15 +989,16 @@ func newStreamSink(reporter Reporter) *streamSink {
 }
 
 func (s *streamSink) write(chunk string) {
-	s.buf.WriteString(chunk)
-	text := s.buf.String()
-	cut := strings.LastIndexByte(text, '\n')
+	// The buffer contains no newline. Only scan newly arrived bytes.
+	cut := strings.LastIndexByte(chunk, '\n')
 	if cut < 0 {
+		s.buf.WriteString(chunk)
 		return
 	}
-	complete, rest := text[:cut+1], text[cut+1:]
+	s.buf.WriteString(chunk[:cut+1])
+	complete := s.buf.String()
 	s.buf.Reset()
-	s.buf.WriteString(rest)
+	s.buf.WriteString(chunk[cut+1:])
 	if out := security.Redact(complete); out != "" {
 		s.emitted = true
 		s.reporter.AssistantDelta(out)

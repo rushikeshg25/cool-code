@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/rushikeshg25/cool-code/internal/llm"
 	"github.com/rushikeshg25/cool-code/internal/security"
@@ -41,7 +42,7 @@ var spawnAgentDef = llm.ToolDef{
 var subagentToolDefs = func() []llm.ToolDef {
 	var defs []llm.ToolDef
 	for _, t := range tools.ReadOnlyTools() {
-		defs = append(defs, llm.ToolDef{Name: t.Name, Description: t.Description, Parameters: t.Schema})
+		defs = append(defs, llm.ToolDef{Name: t.Name, Description: t.Description, Parameters: t.Schema}.WithCachedSize())
 	}
 	return defs
 }()
@@ -107,29 +108,34 @@ func (p *Processor) runExplorer(ctx context.Context, task string, report func(st
 			}
 			return lastText, nil
 		}
+		// All explorers and the parent share the same read limit. Report
+		// starts serially and deliver results in the provider's call order.
+		results := make([]llm.Message, len(resp.ToolCalls))
+		var wg sync.WaitGroup
 		for i, call := range resp.ToolCalls {
 			if !acquire(ctx, p.readSlots) {
-				return lastText, ctx.Err()
+				break
 			}
 			report("checking " + truncateTask(call.Name))
-			result := types.ToolResult{Failed: true, LLMResult: "Tool unavailable under session permissions."}
-			if permitted(call.Name) {
-				p.traceToolStart("subagent", requestID, i, call)
-				result = p.runMeteredTool(toolCtx, "subagent", requestID, i, call, true)
-			}
-			<-p.readSlots
-			messages = append(messages, llm.Message{
-				Role: llm.RoleTool,
-				// Redact here as the parent loop does. These messages are
-				// resent to the provider on every later subagent iteration,
-				// and only the subagent's final text passes through the
-				// parent's own redaction.
-				Text:       security.Redact(result.LLMResult),
-				ToolCallID: call.ID,
-				ToolName:   call.Name, Failed: result.Failed,
+			wg.Go(func() {
+				defer func() { <-p.readSlots }()
+				result := types.ToolResult{Failed: true, LLMResult: "Tool unavailable under session permissions."}
+				if permitted(call.Name) {
+					p.traceToolStart("subagent", requestID, i, call)
+					result = p.runMeteredTool(toolCtx, "subagent", requestID, i, call, true)
+				}
+				results[i] = llm.Message{
+					Role: llm.RoleTool, Text: security.Redact(result.LLMResult),
+					ToolCallID: call.ID, ToolName: call.Name, Failed: result.Failed,
+				}
 			})
-			toolsRun++
 		}
+		wg.Wait()
+		if err := ctx.Err(); err != nil {
+			return lastText, err
+		}
+		messages = append(messages, results...)
+		toolsRun += len(results)
 		report("exploring (" + strconv.Itoa(toolsRun) + " tools)")
 	}
 	return lastText, errors.New("subagent reached its iteration limit")

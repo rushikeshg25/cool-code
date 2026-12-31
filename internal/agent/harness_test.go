@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -200,5 +201,40 @@ func TestGoplsRevocation(t *testing.T) {
 	p.Permissions([]string{"deny", "diagnostics"})
 	if p.trustedGopls() != "" {
 		t.Fatal("ignored denial")
+	}
+}
+
+func TestDiscoveryOnlyAppendsPermittedTools(t *testing.T) {
+	p := newTestProcessor(t, t.TempDir(), nil)
+	p.ToolMenu("compact")
+	p.Permissions([]string{"deny", "git_commit"})
+	menu := func() []string {
+		var names []string
+		for _, d := range p.availableTools() {
+			names = append(names, d.Name)
+		}
+		return names
+	}
+	original := menu()
+	p.discover(json.RawMessage(`{"query":"git_history, new_file, git_commit"}`))
+	first := append(original, "git_history", "new_file")
+	if !slices.Equal(menu(), first) {
+		t.Fatalf("discovery changed prefix or included denied tool: %v", menu())
+	}
+	p.discover(json.RawMessage(`{"query":"new_file, validate_patch, git_history"}`))
+	if !slices.Equal(menu(), append(first, "validate_patch")) {
+		t.Fatalf("rediscovery shuffled tools: %v", menu())
+	}
+	p.Permissions([]string{"deny", "new_file"})
+	if slices.Contains(menu(), "new_file") {
+		t.Fatal("revoked tool still advertised")
+	}
+	p.ToolMenu("compact")
+	if !slices.Equal(menu(), original) {
+		t.Fatal("reset did not remove discovered tools")
+	}
+	p.discover(json.RawMessage(`{"query":"file, web_search"}`))
+	if !slices.Contains(menu(), "web_search") || len(menu()) > len(original)+6 {
+		t.Fatal("broad first term consumed the entire discovery budget")
 	}
 }

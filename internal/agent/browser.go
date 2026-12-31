@@ -19,7 +19,7 @@ var openBrowserDef = llm.ToolDef{
 			"action": map[string]any{"type": "string", "enum": []string{"navigate"}},
 			"url":    map[string]any{"type": "string"},
 		}, "required": []string{"action", "url"}},
-}
+}.WithCachedSize()
 
 func (p *Processor) BrowserActive() bool {
 	return p.toolCtx.Browser != nil && p.toolCtx.Browser.Active()

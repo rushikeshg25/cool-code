@@ -3,8 +3,12 @@ package agent
 import (
 	"context"
 	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 	"unicode/utf8"
 
 	"github.com/rushikeshg25/cool-code/internal/llm"
@@ -84,5 +88,81 @@ func TestManualExplorerPermissions(t *testing.T) {
 	}
 	if len(p.ctxMgr.messages) != 0 {
 		t.Fatal("standalone investigation changed parent transcript")
+	}
+}
+
+func TestExplorerParallelReadsInOrder(t *testing.T) {
+	for _, stop := range []bool{false, true} {
+		t.Run(fmt.Sprint("cancel=", stop), func(t *testing.T) {
+			root := t.TempDir()
+			var calls []llm.ToolCall
+			for i := range 6 {
+				path := filepath.Join(root, fmt.Sprint(i))
+				if err := os.WriteFile(path, []byte("match "+fmt.Sprint(i)), 0600); err != nil {
+					t.Fatal(err)
+				}
+				calls = append(calls, toolCall(fmt.Sprint(i), "grep", map[string]any{"pattern": "match", "path": path}))
+			}
+			f := &fakeProvider{responses: []llm.Message{{Role: llm.RoleAssistant, ToolCalls: calls}}}
+			p := newTestProcessor(t, root, f)
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			// Hold two of the four process-wide slots as if a sibling was reading.
+			p.readSlots <- struct{}{}
+			p.readSlots <- struct{}{}
+			entered := make(chan string, len(calls))
+			release := make(chan struct{})
+			p.toolCtx.OnGrepMatch = func(path string, _ int, _ string) {
+				entered <- filepath.Base(path)
+				select {
+				case <-release:
+				case <-ctx.Done():
+				}
+			}
+			done := make(chan error, 1)
+			go func() { _, err := p.runSubagent(ctx, "find matches", func(string) {}); done <- err }()
+			timer := time.NewTimer(3 * time.Second)
+			defer timer.Stop()
+			for range 2 {
+				select {
+				case id := <-entered:
+					if id != "0" && id != "1" {
+						t.Fatalf("unexpected read %s", id)
+					}
+				case <-timer.C:
+					cancel()
+					<-done
+					t.Fatal("reads did not overlap")
+				}
+			}
+			if len(p.readSlots) != cap(p.readSlots) {
+				t.Fatal("ignored shared read limit")
+			}
+			if stop {
+				cancel()
+			} else {
+				close(release)
+			}
+			if err := <-done; (stop && !errors.Is(err, context.Canceled)) || (!stop && err != nil) {
+				t.Fatal(err)
+			}
+			if len(p.readSlots) != 2 {
+				t.Fatal("worker still running or slot leaked")
+			}
+			if stop {
+				if f.calls != 1 {
+					t.Fatal("sent a follow-up after cancellation")
+				}
+				return
+			}
+			if len(f.lastReq.Messages) != 2+len(calls) {
+				t.Fatal("missing result")
+			}
+			for i, m := range f.lastReq.Messages[2:] {
+				if m.ToolCallID != calls[i].ID || m.Failed || !strings.Contains(m.Text, "match "+calls[i].ID) {
+					t.Fatalf("result out of order at %d", i)
+				}
+			}
+		})
 	}
 }
