@@ -96,6 +96,45 @@ func TestBackgroundServerSurvivesTurnAndStops(t *testing.T) {
 		t.Fatal("completed job not forgotten")
 	}
 }
+func TestBackgroundMonitorIsScopedToOneJobAndOwner(t *testing.T) {
+	m := &BackgroundProcesses{}
+	defer m.Close()
+	start := func() string {
+		j, err := m.start(t.Context(), backgroundArgs{Command: "echo ready apiKey: hardcoded-secret-value; sleep 25", Directory: t.TempDir()})
+		if err != nil {
+			t.Fatal(err)
+		}
+		waitProcess(t, m, j.ID, func(s processStatus) bool { return strings.Contains(s.Logs, "ready") })
+		return j.ID
+	}
+	first, second := start(), start()
+	view := m.Monitor()
+	rows := view.Snapshot()
+	if len(rows) != 2 || strings.Contains(rows[0].Command, "hardcoded") {
+		t.Fatal(rows)
+	}
+	if text, err := view.Output(first); err != nil || !strings.Contains(text, "ready") || strings.Contains(text, "hardcoded") {
+		t.Fatal(text, err)
+	}
+	foreign := (&BackgroundProcesses{}).Monitor()
+	if err := foreign.Stop(first); err == nil {
+		t.Fatal("foreign stop")
+	}
+	if _, err := foreign.Output(first); err == nil {
+		t.Fatal("foreign logs")
+	}
+	if err := view.Stop(first); err != nil {
+		t.Fatal(err)
+	}
+	waitProcess(t, m, first, func(s processStatus) bool { return s.State == "stopped" })
+	if err := view.Stop(first); err == nil {
+		t.Fatal("stopped a finished job")
+	}
+	if j, err := m.inspect(backgroundArgs{Action: "status", ID: second}); err != nil || j.State != "running" {
+		t.Fatal(j, err)
+	}
+}
+
 func TestBackgroundTimeoutExitAndClose(t *testing.T) {
 	m := &BackgroundProcesses{}
 	defer m.Close()

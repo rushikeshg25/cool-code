@@ -113,6 +113,7 @@ func (s *screen) panelView(g C) D {
 		rows = append(rows, s.toolRuleRows()...)
 	case "Activity":
 		add(s.option("activity-Browser", "Browser", s.browserSummary(), icons.ActionLanguage, false, func() { s.openPanel("Browser") }))
+		rows = append(rows, s.jobRows(g)...)
 		add(s.section("Context"))
 		note(s.usage())
 		if s.busy() {
