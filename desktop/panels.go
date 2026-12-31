@@ -179,6 +179,14 @@ func (s *screen) panelView(g C) D {
 			rigid(s.button("gitStatus", "Status", nil, s.panel == "Git status", s.action("git_status", ""))))
 		if s.panel == "Changes" {
 			footer = s.commentFooter()
+			c := &s.comments
+			if len(c.nav.hunks) > 0 && !s.find.open && !c.selecting {
+				top = col(rigid(top), rigid(s.changeBar))
+				if c.nav.choosing {
+					list = s.changeFiles
+					footer = nil
+				}
+			}
 			target := "working"
 			if staged {
 				target = "staged"

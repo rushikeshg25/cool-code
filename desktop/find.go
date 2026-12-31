@@ -42,6 +42,7 @@ func (s *screen) openFind() {
 		s.closeSearch()
 	}
 	s.drawer = false
+	s.comments.nav.choosing = false
 	s.find.open = true
 	s.find.chat = chat
 	s.find.input.SetCaret(s.find.input.Len(), 0)
