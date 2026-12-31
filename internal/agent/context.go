@@ -64,7 +64,7 @@ func estimateTokens(s string) int { return (len(s) + 3) / 4 }
 func messageTokens(m llm.Message) int {
 	n := estimateTokens(m.Text)
 	for _, call := range m.ToolCalls {
-		n += estimateTokens(call.Name) + estimateTokens(string(call.Arguments))
+		n += estimateTokens(call.Name) + estimateTokens(string(call.Arguments)) + estimateTokens(call.GeminiSignature)
 	}
 	return n
 }

@@ -3,6 +3,7 @@ package llm
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"strings"
 )
 
@@ -11,11 +12,12 @@ type googleProvider struct{ baseProvider }
 func (p *googleProvider) Name() string { return "google" }
 
 type geminiPart struct {
-	InlineData   map[string]string `json:"inlineData,omitempty"`
-	Thought      bool              `json:"thought,omitempty"`
-	Text         string            `json:"text,omitempty"`
-	FunctionCall *geminiFuncCall   `json:"functionCall,omitempty"`
-	FunctionResp *geminiFuncResp   `json:"functionResponse,omitempty"`
+	ThoughtSignature string            `json:"thoughtSignature,omitempty"`
+	InlineData       map[string]string `json:"inlineData,omitempty"`
+	Thought          bool              `json:"thought,omitempty"`
+	Text             string            `json:"text,omitempty"`
+	FunctionCall     *geminiFuncCall   `json:"functionCall,omitempty"`
+	FunctionResp     *geminiFuncResp   `json:"functionResponse,omitempty"`
 }
 
 type geminiFuncCall struct {
@@ -54,7 +56,7 @@ func (p *googleProvider) buildBody(req Request) map[string]any {
 				if len(args) == 0 {
 					args = json.RawMessage("{}")
 				}
-				parts = append(parts, geminiPart{FunctionCall: &geminiFuncCall{Name: tc.Name, Args: args}})
+				parts = append(parts, geminiPart{ThoughtSignature: tc.GeminiSignature, FunctionCall: &geminiFuncCall{Name: tc.Name, Args: args}})
 			}
 			contents = append(contents, geminiContent{Role: "model", Parts: parts})
 		case RoleTool:
@@ -100,104 +102,80 @@ func (p *googleProvider) buildBody(req Request) map[string]any {
 	return body
 }
 
-func (p *googleProvider) Complete(ctx context.Context, req Request) (Message, error) {
-	body := p.buildBody(req)
-	url := providerEndpoint("google", p.baseURL) + p.model + ":generateContent"
+type geminiResponse struct {
+	Error      json.RawMessage `json:"error"`
+	Candidates []struct {
+		Content geminiContent `json:"content"`
+	} `json:"candidates"`
+	UsageMetadata *struct {
+		PromptTokenCount     int
+		CandidatesTokenCount int
+		ThoughtsTokenCount   int
+	}
+}
 
-	var resp struct {
-		Candidates []struct {
-			Content geminiContent `json:"content"`
-		} `json:"candidates"`
-		UsageMetadata struct {
-			PromptTokenCount     int `json:"promptTokenCount"`
-			CandidatesTokenCount int `json:"candidatesTokenCount"`
-		} `json:"usageMetadata"`
+func (r geminiResponse) appendTo(out *Message, onDelta func(string)) error {
+	if err := completionError(r.Error); err != nil {
+		return err
 	}
-	if err := postJSON(ctx, url, p.authHeaders(), body, &resp); err != nil {
-		return Message{}, err
+	if u := r.UsageMetadata; u != nil {
+		out.Usage = Usage{Input: u.PromptTokenCount, Output: u.CandidatesTokenCount + u.ThoughtsTokenCount, Reported: true, Reasoning: &u.ThoughtsTokenCount}
 	}
-	out := Message{Role: RoleAssistant, Usage: Usage{
-		Input:  resp.UsageMetadata.PromptTokenCount,
-		Output: resp.UsageMetadata.CandidatesTokenCount,
-	}}
-	if len(resp.Candidates) == 0 {
-		return out, nil
+	if len(r.Candidates) == 0 {
+		return nil
 	}
-	for _, part := range resp.Candidates[0].Content.Parts {
+	for _, part := range r.Candidates[0].Content.Parts {
 		if part.Thought {
 			out.Reasoning += part.Text
 			continue
 		}
 		if part.Text != "" {
 			out.Text += part.Text
+			if onDelta != nil {
+				onDelta(part.Text)
+			}
 		}
-		if part.FunctionCall != nil {
-			args := part.FunctionCall.Args
+		if call := part.FunctionCall; call != nil {
+			args := call.Args
 			if len(args) == 0 {
 				args = json.RawMessage("{}")
 			}
-			out.ToolCalls = append(out.ToolCalls, ToolCall{
-				ID:        part.FunctionCall.Name,
-				Name:      part.FunctionCall.Name,
-				Arguments: args,
-			})
+			out.ToolCalls = append(out.ToolCalls, ToolCall{ID: call.Name, Name: call.Name, Arguments: args, GeminiSignature: part.ThoughtSignature})
 		}
 	}
-	return out, nil
+	return nil
 }
 
-// Stream implements Streamer via streamGenerateContent with alt=sse. Each
-// chunk is a partial generateContent response.
-func (p *googleProvider) Stream(ctx context.Context, req Request, onDelta func(string)) (Message, error) {
-	body := p.buildBody(req)
-	url := providerEndpoint("google", p.baseURL) + p.model + ":streamGenerateContent?alt=sse"
-
+func (p *googleProvider) Complete(ctx context.Context, req Request) (Message, error) {
+	url := providerEndpoint("google", p.baseURL) + p.model + ":generateContent"
+	var resp geminiResponse
+	if err := postJSON(ctx, url, p.authHeaders(), p.buildBody(req), &resp); err != nil {
+		return Message{}, err
+	}
 	out := Message{Role: RoleAssistant}
-	err := streamSSE(ctx, url, p.authHeaders(), body, func(_ string, data []byte) {
-		var chunk struct {
-			Candidates []struct {
-				Content geminiContent `json:"content"`
-			} `json:"candidates"`
-			UsageMetadata *struct {
-				PromptTokenCount     int `json:"promptTokenCount"`
-				CandidatesTokenCount int `json:"candidatesTokenCount"`
-			} `json:"usageMetadata"`
-		}
-		if json.Unmarshal(data, &chunk) != nil {
+	err := resp.appendTo(&out, nil)
+	return out, err
+}
+
+func (p *googleProvider) Stream(ctx context.Context, req Request, onDelta func(string)) (Message, error) {
+	url := providerEndpoint("google", p.baseURL) + p.model + ":streamGenerateContent?alt=sse"
+	out := Message{Role: RoleAssistant}
+	var providerErr error
+	err := streamSSE(ctx, url, p.authHeaders(), p.buildBody(req), func(_ string, data []byte) {
+		if providerErr != nil {
 			return
 		}
-		if chunk.UsageMetadata != nil {
-			out.Usage = Usage{Input: chunk.UsageMetadata.PromptTokenCount, Output: chunk.UsageMetadata.CandidatesTokenCount}
-		}
-		if len(chunk.Candidates) == 0 {
+		var chunk geminiResponse
+		if err := json.Unmarshal(data, &chunk); err != nil {
+			providerErr = errors.New("invalid Gemini stream event")
 			return
 		}
-		for _, part := range chunk.Candidates[0].Content.Parts {
-			if part.Thought {
-				out.Reasoning += part.Text
-				continue
-			}
-			if part.Text != "" {
-				out.Text += part.Text
-				onDelta(part.Text)
-			}
-			if part.FunctionCall != nil {
-				args := part.FunctionCall.Args
-				if len(args) == 0 {
-					args = json.RawMessage("{}")
-				}
-				out.ToolCalls = append(out.ToolCalls, ToolCall{
-					ID:        part.FunctionCall.Name,
-					Name:      part.FunctionCall.Name,
-					Arguments: args,
-				})
-			}
-		}
+		providerErr = chunk.appendTo(&out, onDelta)
 	})
 	if err != nil {
 		return out, err
 	}
-	return out, nil
+	return out, providerErr
 }
 
 func (p *googleProvider) authHeaders() map[string]string {

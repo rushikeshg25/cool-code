@@ -3,11 +3,27 @@ package llm
 import (
 	"context"
 	"encoding/json"
+	"errors"
 )
 
 type anthropicProvider struct{ baseProvider }
 
 func (p *anthropicProvider) Name() string { return "anthropic" }
+
+// Anthropic reports cache reads and writes separately from new input.
+type anthropicUsage struct {
+	Input  int `json:"input_tokens"`
+	Output int `json:"output_tokens"`
+	Read   int `json:"cache_read_input_tokens"`
+	Write  int `json:"cache_creation_input_tokens"`
+}
+
+func (u *anthropicUsage) tokens() Usage {
+	if u == nil {
+		return Usage{}
+	}
+	return Usage{Input: u.Input + u.Read + u.Write, Output: u.Output, Reported: true, CachedInput: &u.Read}
+}
 
 type anthropicContentBlock struct {
 	Source map[string]string `json:"source,omitempty"`
@@ -99,17 +115,18 @@ func (p *anthropicProvider) Complete(ctx context.Context, req Request) (Message,
 	body, headers := p.buildBody(req)
 
 	var resp struct {
+		Error   json.RawMessage         `json:"error"`
 		Content []anthropicContentBlock `json:"content"`
-		Usage   struct {
-			InputTokens  int `json:"input_tokens"`
-			OutputTokens int `json:"output_tokens"`
-		} `json:"usage"`
+		Usage   *anthropicUsage         `json:"usage"`
 	}
 	if err := postJSON(ctx, providerEndpoint("anthropic", p.baseURL), headers, body, &resp); err != nil {
 		return Message{}, err
 	}
 
-	out := Message{Role: RoleAssistant, Usage: Usage{Input: resp.Usage.InputTokens, Output: resp.Usage.OutputTokens}}
+	if err := completionError(resp.Error); err != nil {
+		return Message{}, err
+	}
+	out := Message{Role: RoleAssistant, Usage: resp.Usage.tokens()}
 	for _, block := range resp.Content {
 		switch block.Type {
 		case "text":
@@ -141,15 +158,18 @@ func (p *anthropicProvider) Stream(ctx context.Context, req Request, onDelta fun
 	}
 	blocks := map[int]*blockState{}
 
+	var providerErr error
 	err := streamSSE(ctx, providerEndpoint("anthropic", p.baseURL), headers, body, func(event string, data []byte) {
+		if providerErr != nil {
+			return
+		}
 		var ev struct {
-			Type  string `json:"type"`
-			Index int    `json:"index"`
+			Error json.RawMessage `json:"error"`
+			Type  string          `json:"type"`
+			Index int             `json:"index"`
 			// message_start
 			Message struct {
-				Usage struct {
-					InputTokens int `json:"input_tokens"`
-				} `json:"usage"`
+				Usage *anthropicUsage `json:"usage"`
 			} `json:"message"`
 			// content_block_start
 			ContentBlock struct {
@@ -165,16 +185,18 @@ func (p *anthropicProvider) Stream(ctx context.Context, req Request, onDelta fun
 				Thinking    string `json:"thinking"`
 			} `json:"delta"`
 			// message_delta
-			Usage struct {
-				OutputTokens int `json:"output_tokens"`
-			} `json:"usage"`
+			Usage *anthropicUsage `json:"usage"`
 		}
 		if json.Unmarshal(data, &ev) != nil {
+			providerErr = errors.New("invalid Anthropic stream event")
+			return
+		}
+		if providerErr = completionError(ev.Error); providerErr != nil {
 			return
 		}
 		switch ev.Type {
 		case "message_start":
-			out.Usage.Input = ev.Message.Usage.InputTokens
+			out.Usage = ev.Message.Usage.tokens()
 		case "content_block_start":
 			blocks[ev.Index] = &blockState{kind: ev.ContentBlock.Type, id: ev.ContentBlock.ID, name: ev.ContentBlock.Name}
 		case "content_block_delta":
@@ -201,13 +223,15 @@ func (p *anthropicProvider) Stream(ctx context.Context, req Request, onDelta fun
 				out.ToolCalls = append(out.ToolCalls, ToolCall{ID: b.id, Name: b.name, Arguments: args})
 			}
 		case "message_delta":
-			out.Usage.Output = ev.Usage.OutputTokens
+			if ev.Usage != nil {
+				out.Usage.Output = ev.Usage.Output
+			}
 		}
 	})
 	if err != nil {
 		return out, err
 	}
-	return out, nil
+	return out, providerErr
 }
 
 func isToolResultTurn(m anthropicMessage) bool {
