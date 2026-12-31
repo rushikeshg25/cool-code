@@ -8,6 +8,15 @@ import (
 	"gioui.org/io/key"
 )
 
+func TestThemeMixBounds(t *testing.T) {
+	a, b := rgb(0x00ff00), rgb(0xff00ff)
+	for percent, want := range map[int]ink{-1: a, 0: a, 50: rgb(0x808080), 100: b, 101: b} {
+		if got := mix(a, b, percent); got != want {
+			t.Errorf("mix at %d%% = %v, want %v", percent, got, want)
+		}
+	}
+}
+
 func TestThemeColors(t *testing.T) {
 	for _, spec := range presets {
 		p, err := spec.palette()

@@ -63,7 +63,11 @@ func parseColor(value string) (ink, bool) {
 }
 
 func mix(a, b ink, percent int) ink {
-	channel := func(x, y byte) byte { return byte((int(x)*(100-percent) + int(y)*percent + 50) / 100) }
+	percent = min(100, max(0, percent))
+	channel := func(x, y byte) byte {
+		value := (int(x)*(100-percent) + int(y)*percent + 50) / 100
+		return byte(value & 0xff)
+	}
 	return ink{R: channel(a.R, b.R), G: channel(a.G, b.G), B: channel(a.B, b.B), A: 255}
 }
 
