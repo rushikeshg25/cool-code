@@ -314,23 +314,8 @@ func (s *screen) composer(g C) D {
 	for i, l := range s.extras.lines {
 		parts = append(parts, rigid(s.lineChip(i, l)))
 	}
-	if n := len(s.queue); n > 0 {
-		state := "queued"
-		if s.paused || s.stopping {
-			state = "paused"
-		}
-		controls := []layout.FlexChild{
-			rigid(s.label(fmt.Sprintf("%d %s", n, state), 12, s.fg, true)), gap(8),
-			flex(s.label(clean(short(s.queue[0], 80)), 12, s.muted, false)),
-		}
-		if s.paused {
-			controls = append(controls, rigid(s.button("resume-queue", "Resume", nil, true, s.idle(s.sendNext))))
-		}
-		if s.editor.Len() == 0 && s.extras.empty() {
-			controls = append(controls, rigid(s.button("edit-queue", "Edit", nil, false, s.editNext)))
-		}
-		controls = append(controls, rigid(s.button("remove-queue", "Remove", nil, false, s.removeNext)))
-		parts = append(parts, rigid(pad(6, 3, row(controls...))))
+	if len(s.queue) > 0 {
+		parts = append(parts, rigid(s.queueBar))
 	}
 	if v := &s.speech; !s.dialogOpen() && (v.task != nil || v.problem != "") {
 		parts = append(parts, rigid(s.voiceStatus), gap(4))

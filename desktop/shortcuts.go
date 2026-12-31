@@ -60,7 +60,10 @@ func (s *screen) shortcuts(g C) C {
 				}
 				continue
 			}
-			if s.fileOverlay != nil {
+			if s.overlayOpen() && s.pending == nil {
+				if k.Name == "." {
+					s.stop()
+				}
 				if k.Name == key.NameEscape {
 					s.closeOverlay()
 				}
