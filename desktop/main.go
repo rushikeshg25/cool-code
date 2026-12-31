@@ -360,6 +360,8 @@ func (s *screen) add(row entry) {
 }
 func (s *screen) receive(e event) {
 	switch e.kind {
+	case "matches":
+		s.receiveMatches(e)
 	case "draft-error":
 		s.status = e.text
 		s.pageError = e.text
@@ -515,6 +517,15 @@ func (s *screen) receive(e event) {
 			s.add(entry{role: e.kind, body: e.text, fork: e.fork})
 		}
 	case "done":
+		if h := s.current.hit; h != nil && !e.failed {
+			for i, row := range s.messages {
+				if row.savedIndex == h.Index+1 {
+					s.history.ScrollTo(i)
+					s.follow = false
+					break
+				}
+			}
+		}
 		s.finishTools()
 		if s.active.id != e.state.active.id {
 			s.aside = asideState{}
@@ -727,7 +738,12 @@ func (s *screen) runCommand(raw string) {
 		s.start(request{action: "open"})
 	case "/sessions":
 		s.openSearch()
-		s.start(request{action: "refresh"})
+		if q, ok := strings.CutPrefix(arg, "--text "); ok {
+			s.search.SetText(q)
+			s.searchMessages()
+		} else {
+			s.start(request{action: "refresh"})
+		}
 	case "/connect":
 		s.show("Connection")
 	case "/model":

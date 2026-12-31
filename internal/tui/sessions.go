@@ -65,12 +65,21 @@ func sessionPreview(raw json.RawMessage) string {
 func (m *model) renderSessionPicker() string {
 	p := m.picker
 	n := len(p.filtered)
+	if p.loading {
+		return "Searching saved messages…  Esc cancel"
+	}
 	title := fmt.Sprintf("Resume a session  ·  %d saved", len(p.items))
 	filter := faintStyle.Render("/ Search by prompt or ID")
 	if p.searching {
 		title = fmt.Sprintf("Resume a session  ·  %d of %d", n, len(p.items))
 		query := ansi.TruncateLeft(p.query, ansi.StringWidth(p.query)-m.width+4, "…")
 		filter = promptGlyph.Render("/ ") + query + "▏"
+	}
+	if p.matches != nil {
+		title = fmt.Sprintf("Matching messages · %d", n)
+		if p.partial {
+			title += " · partial results"
+		}
 	}
 	lines := []string{menuTitle.Render(title), filter}
 	start, end := visibleWindow(n, p.selected, m.menuLimit())

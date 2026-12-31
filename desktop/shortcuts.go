@@ -298,6 +298,7 @@ func (s *screen) openSearch() {
 }
 
 func (s *screen) closeSearch() {
+	s.stopMessageSearch()
 	s.searching = false
 	s.bar = threadBarState{}
 	s.drawer = false
@@ -344,6 +345,9 @@ func (s *screen) updateSearch(g C) {
 	before := s.search.Text()
 	step, submit := searchKeys(g, &s.search)
 	if before != s.search.Text() {
+		if s.bar.messages != nil {
+			s.searchMessages()
+		}
 		s.bar.open = false
 		s.threadIndex = 0
 		s.threads.ScrollTo(0)

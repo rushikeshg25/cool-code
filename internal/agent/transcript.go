@@ -80,6 +80,7 @@ func (p *Processor) ReviewPoint(target, reply string) *ForkPoint {
 }
 
 type TranscriptEntry struct {
+	Index int
 	llm.Message
 	Fork *ForkPoint
 }
@@ -90,6 +91,9 @@ type TranscriptCursor struct {
 	before int
 	epoch  uint64
 }
+
+// Before is the exclusive end of the next older page.
+func (c *TranscriptCursor) Before() int { return c.before }
 
 // TranscriptPage returns a copy of recent display messages, oldest first.
 // Start with a nil cursor. A stale cursor starts over at the latest page.
@@ -120,7 +124,7 @@ func (p *Processor) TranscriptPage(cursor *TranscriptCursor, rows, bytes int) (m
 		if m.Role == llm.RoleUser {
 			point = c.promptPoint(i, m.Text)
 		}
-		messages = append(messages, TranscriptEntry{Message: m, Fork: point})
+		messages = append(messages, TranscriptEntry{Index: i, Message: m, Fork: point})
 	}
 	if first > 0 {
 		next = &TranscriptCursor{before: first, epoch: c.historyEpoch}

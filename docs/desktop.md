@@ -236,7 +236,7 @@ Use **Edit theme** to change a saved theme. A different name saves a copy. Delet
 
 ## Switching threads and stopping turns
 
-Search, the filter icon and the pencil share one row at the top of the sidebar. Click **Search** or press **Ctrl+K** to find a saved thread by title or ID. Use the filter icon to show **All threads**, **Last 7 days**, **With drafts**, **Pinned** or **Archived**. The filter also applies to keyboard navigation. **Esc** closes the menu first, then clears the search and filter.
+Search, the filter icon and the pencil share one row at the top of the sidebar. Click **Search** or press **Ctrl+K** to find a saved thread by title or ID. Use the filter icon to show **All threads**, **Last 7 days**, **With drafts**, **Pinned** or **Archived**. Choose **Search messages** to find text in saved prompts and replies. Enter opens the matching message, including earlier pages. The same search is available through `/sessions --text <query>` in both clients. Search runs locally and excludes tools, drafts and image messages. The terminal skips archived threads. Scans stop at 100 hits or 256 MiB and skip snapshots over 8 MiB. The filter also applies to keyboard navigation. **Esc** closes the menu first, then clears the search and filter.
 
 - Drag the sidebar’s right edge to resize it. The window remembers the width while it is open.
 - Right-click a saved thread or click **…** to **Pin**, **Rename** or **Archive** it. **F2** renames the open thread or the highlighted search result. Clear the name and save to restore its automatic title. Pins stay above other threads.

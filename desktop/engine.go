@@ -29,6 +29,7 @@ const manualReportLimit = 20
 type thread struct {
 	id, title, updated, parent string
 	prefs                      threadPrefs
+	hit                        *session.MessageHit
 }
 type chat struct {
 	thread
@@ -262,6 +263,7 @@ func (w *workspace) info() info {
 }
 
 type request struct {
+	hit                          *session.MessageHit
 	script                       projectAction
 	dialog                       bool
 	line                         int
@@ -402,6 +404,17 @@ func (w *workspace) run(ctx context.Context, r request, b *bridge) error {
 			return err
 		}
 		w.history(b, false)
+		if h := r.hit; h != nil {
+			if w.active.updated != h.Updated {
+				return errors.New("Saved chat changed. Search again.")
+			}
+			for w.cursor != nil && w.cursor.Before() > h.Index {
+				if ctx.Err() != nil {
+					return ctx.Err()
+				}
+				w.history(b, true)
+			}
+		}
 		return nil
 	}
 	if w.active == nil {

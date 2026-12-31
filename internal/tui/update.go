@@ -28,6 +28,8 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.receiveAside(msg)
 	case questionReqMsg:
 		return m.receiveQuestion(msg)
+	case messageResults:
+		return m.receiveMessages(msg)
 	case catalogMsg:
 		return m.receiveCatalog(msg)
 	case effortTickMsg:
