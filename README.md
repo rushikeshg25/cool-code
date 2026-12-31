@@ -265,6 +265,11 @@ Dev and stable share project preferences, skills and chat history. Dev uses
 its own global settings and credentials. Proxy sessions show token counts
 when available. Set `llm.contextWindow` if you know the context size.
 
+The desktop and terminal accept a selected PNG or JPEG through `/image`
+on [verified proxy routes](docs/benchmarks/provider-audit.md#provider-checks).
+Unrecognized routes decline the attachment before sending it. Model aliases
+depend on your proxy configuration.
+
 ## Scripting
 
 `--print` takes a prompt as an argument or from standard input. `--json`
@@ -274,6 +279,11 @@ implies `--print`. Both examples require a configured provider.
 cool-code-dev --print "How do I run just the parser tests?"
 printf '%s\n' "Which tests cover invalid input?" | cool-code-dev --json
 ```
+
+Add `--compact-tools` to start with a smaller tool list in an interactive
+or scripted run. The agent can discover more tools with `tool_search`.
+Permissions stay the same. See the [speed and token measurements](docs/benchmarks/provider-audit.md)
+for sample tasks, cache usage and provider checks.
 
 JSON output includes `result`, `model`, `messages` and `tools`, plus
 `cost_usd` when pricing is available. Use `--verbose` for progress on standard
