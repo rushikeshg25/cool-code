@@ -263,6 +263,8 @@ func (w *workspace) info() info {
 }
 
 type request struct {
+	source                       *diffAnchor
+	reselect, editNote           int
 	extras                       promptExtras
 	hit                          *session.MessageHit
 	script                       projectAction
@@ -548,7 +550,7 @@ func (w *workspace) run(ctx context.Context, r request, b *bridge) error {
 		if !p.Connected() {
 			return p.SetupError()
 		}
-		extra, problem := r.extras.verify(ctx, p)
+		extra, problem := r.extras.verify(ctx, w)
 		if problem != nil {
 			b.emit(event{kind: "rejected"})
 			return problem

@@ -137,6 +137,10 @@ func (s *screen) shortcut(g C, k key.Event) {
 			s.speech.abort()
 		case s.pending != nil:
 			s.respond(decision{})
+		case s.panel == "Changes" && s.comments.selecting:
+			s.comments.selecting = false
+			s.comments.replace = 0
+			s.focus = &s.editor
 		case s.panel == "Browser" && s.web.menu:
 			s.web.menu = false
 		case s.find.open:
