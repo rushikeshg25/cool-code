@@ -97,6 +97,8 @@ The percentage below the composer shows how much of the model’s context window
 
 In **Activity → Pinned files and budget**, check the estimated cost in tokens of system instructions, pinned files, tool definitions and history. The input budget accounts for the reply reserve and local limits. It excludes your unsent draft and one-time attachments. Unpin a file to recalculate the estimate. This view makes no model request.
 
+**Activity → Background jobs** appears when the agent starts a background command on Linux or macOS. Open **Output** for up to 100 recent log lines. Choose **Stop** and confirm to cancel one running job in the current thread. This leaves your interactive terminal alone.
+
 ## Chat preferences
 
 In **Changes**, click the file name to see additions and deletions for each file with text changes. Pick a file or use the up and down arrows to move between change blocks. The list covers complete text diffs in the selected working or staged view. Binary changes and incomplete diffs remain in the original view.

@@ -78,6 +78,7 @@ func projectRoot(path string) (string, error) {
 }
 
 type screen struct {
+	jobView                    jobView
 	library                    projectLibrary
 	visited                    []projectView
 	projectForm                projectForm
@@ -299,6 +300,7 @@ func (s *screen) show(panel string) {
 		s.crew.choosing = false
 	}
 	s.panel = panel
+	s.jobView = jobView{}
 	s.budget = nil
 	s.results = nil
 	s.focus = &s.editor

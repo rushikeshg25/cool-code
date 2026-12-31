@@ -994,6 +994,8 @@ func (p *Processor) SetupError() error { return p.setupError }
 // HasRunningJobs reports whether Close would stop agent-started commands.
 func (p *Processor) HasRunningJobs() bool { return p.toolCtx.Processes.Running() }
 
+func (p *Processor) JobMonitor() tools.JobMonitor { return p.toolCtx.Processes.Monitor() }
+
 // Close releases optional resources owned by this processor.
 func (p *Processor) Close() error {
 	p.toolCtx.Outputs.Clear()

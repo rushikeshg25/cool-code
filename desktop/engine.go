@@ -208,6 +208,7 @@ func (w *workspace) save() error {
 }
 
 type info struct {
+	monitor                   tools.JobMonitor
 	active                    thread
 	chats, archived           []thread
 	projects                  []string
@@ -257,6 +258,7 @@ func (w *workspace) info() info {
 		s.customConnection = llm.UsesCustomConnection(cfg)
 		s.testGrants = p.TestGrantCount()
 		s.toolRules = snapshotRules(p)
+		s.monitor = p.JobMonitor()
 		s.browserActive = p.BrowserActive()
 		s.browserRule = p.Rule("browser")
 		s.actions, s.edits = p.ApprovalChecks()
