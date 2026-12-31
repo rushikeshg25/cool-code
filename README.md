@@ -368,6 +368,23 @@ See the [previous README](README-v1.md) for [earlier releases](README-v1.md#chan
 
 <!-- The release workflow extracts notes under a heading of the form ### X.Y.Z: Title. -->
 
+### 2.13.0-dev.1: Compact tools and more reliable provider connections
+
+Use `--compact-tools` to start a terminal session or a scripted run with a smaller tool list. The agent can discover more tools as needed. The full list remains the default and permissions stay the same.
+
+- Gemini can continue after a signed tool call, including when you reopen a saved chat. Provider errors now surface during streaming.
+- Changing an API key preserves other sign-in data. Custom OpenAI-compatible endpoints can list models with their own naming conventions.
+- Token totals now include Gemini thinking tokens and Anthropic cache reads and writes.
+- The desktop displays tabs as indentation, distinguishes common file names from code symbols and uses your image question as the chat title.
+- Go reference searches work with both older and newer versions of gopls.
+- The CLI proxy accepts selected image attachments on ten verified model routes. Unknown routes decline the image before sending it.
+
+This development build uses separate credentials and settings. It retains CLI proxy support and local usage logs.
+
+On two repository questions, compact mode reduced median total input tokens by 54% on UUID and 32% on Hugo. These figures include cache reads. See the [benchmark report](https://github.com/rushikeshg25/cool-code/blob/dev/docs/benchmarks/provider-audit.md) for timings, scoring and limitations.
+
+**Upgrading from v2.11 or earlier** · The mode picker, `--mode` and `--read-only` were removed in v2.12. Review `/permissions` before resuming older sessions.
+
 ### 2.12.0-dev.1: A connected desktop workspace and local dictation
 
 Follow a bug from terminal output to source code and Git diff without leaving the conversation. You can now choose exactly which lines to share with the agent.
