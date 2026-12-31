@@ -168,6 +168,13 @@ func (m *model) handleDone(msg doneMsg) (tea.Model, tea.Cmd) {
 	m.cancelTurn = nil
 	m.subagents = nil
 	m.streamIdx = -1
+	if failed, ok := msg.err.(rejectedSelection); ok {
+		m.restoreAttached(failed.turn)
+	}
+	if m.pendingAttachment != nil && msg.err != nil {
+		m.restoreAttached(*m.pendingAttachment)
+		m.pendingAttachment = nil
+	}
 	if len(m.sendNowMessages) > 0 {
 		messages := append(m.sendNowMessages, m.proc.TakeQueuedMessages()...)
 		m.sendNowMessages = nil
@@ -191,6 +198,11 @@ func (m *model) handleDone(msg doneMsg) (tea.Model, tea.Cmd) {
 	}
 	m.tasks = m.proc.TaskList()
 	m.persist()
+	if m.pendingAttachment != nil {
+		t := *m.pendingAttachment
+		m.pendingAttachment = nil
+		return m.runAttached(t)
+	}
 	if m.copy && msg.final != "" {
 		if err := clipboard.WriteAll(msg.final); err != nil {
 			m.appendSystem("Copy failed: " + err.Error())
@@ -290,6 +302,9 @@ func (m *model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	}
 
 	switch msg.Type {
+	case tea.KeyCtrlG:
+		m.toggleSelection()
+		return m, nil
 	case tea.KeyCtrlC:
 		if m.processing {
 			m.interruptTurn()
@@ -443,6 +458,7 @@ func (m *model) resumeSession(id string) (tea.Model, tea.Cmd) {
 		_, _ = m.proc.AddDir(d) // dir may have been removed since; ignore
 	}
 	m.fileCache = nil
+	m.selections = nil
 	m.sessionID = data.ID
 	m.tasks = m.proc.TaskList()
 	m.history = nil
@@ -576,6 +592,10 @@ func (m *model) submit() (tea.Model, tea.Cmd) {
 	if !m.processing && !m.proc.Connected() && !strings.HasPrefix(value, "/") {
 		return m.dispatchCommand("/connect")
 	}
+	if m.pendingAttachment != nil && len(m.selections) > 0 && !strings.HasPrefix(value, "/") {
+		m.appendError("Wait for the attached follow-up to finish before queuing another.")
+		return m, nil
+	}
 	m.ti.Reset()
 	m.ti.SetHeight(1)
 	m.suggestions = nil
@@ -588,10 +608,20 @@ func (m *model) submit() (tea.Model, tea.Cmd) {
 	}
 	m.inputHist = append(m.inputHist, value)
 	m.histIdx = len(m.inputHist)
+	if len(m.selections) > 0 && !strings.HasPrefix(value, "/") {
+		t := attachedTurn{text: value, lines: m.selections}
+		m.selections = nil
+		if m.processing {
+			m.pendingAttachment = &t
+			m.appendSystem("Queued with selected lines · " + security.Redact(value))
+			return m, nil
+		}
+		return m.runAttached(t)
+	}
 	if m.processing {
 		// Never send a local setting (or its arguments) as a prompt.
 		switch name := localCommand(value); name {
-		case "/help", "/permissions", "/fork", "/btw", "/yolo", "/tasks", "/send", "/sessions", "/usage":
+		case "/help", "/permissions", "/fork", "/btw", "/yolo", "/tasks", "/send", "/sessions", "/usage", "/attach":
 			return m.dispatchCommand(value)
 		case "":
 			// Queue ordinary follow-ups.

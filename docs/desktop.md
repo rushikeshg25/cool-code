@@ -89,6 +89,8 @@ The percentage below the composer shows how much of the model’s context window
 
 ## Chat preferences
 
+To include file lines once, open **File preview**, enter a range such as `20-45` and choose **Add lines to prompt**. Or enter `/attach @src/parser.go#20-45` in either client. Spaces in the path are fine. Click the attachment to review the excerpt or × to remove it. In the terminal, Ctrl+G attaches a reference on its own final line or removes the last selection. Plain paths and examples stay text. Up to three ranges are checked again at delivery, including queued prompts. Each range can include 500 lines or 8 KiB, with a combined 24 KiB limit including labels. Files must be readable UTF-8 text up to 16 MiB. Selections are never pinned or saved.
+
 Open **Settings → Chat** to change how the composer and saved conversations work on this device. **Preview Markdown as you type** shows a live excerpt above your draft. Turn on **Preview up to eight lines** for more context. The message keeps your original Markdown.
 
 - **Enter** sends by default. Choose **Ctrl+Enter** to let Enter insert a newline. Shift+Enter always inserts a newline. Use Cmd on macOS.

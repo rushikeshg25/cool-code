@@ -30,6 +30,7 @@ type entry struct {
 	failed                           bool
 }
 type event struct {
+	selection        tools.LineSelection
 	search           *messageSearch
 	hit              *session.MessageHit
 	speech           *speechResult

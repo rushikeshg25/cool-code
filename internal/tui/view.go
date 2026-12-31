@@ -303,6 +303,9 @@ func (m *model) renderInputRegion() string {
 		if len(m.suggestions) > 0 {
 			sections = append(sections, m.renderSuggestions())
 		}
+		if len(m.selections) > 0 {
+			sections = append(sections, m.selectionPreview())
+		}
 		sections = append(sections, m.renderComposer())
 		return lipgloss.JoinVertical(lipgloss.Left, sections...)
 	}

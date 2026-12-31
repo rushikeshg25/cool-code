@@ -5,6 +5,8 @@ import "gioui.org/widget"
 // The new-thread composer has one slot per project
 // because it has no saved session ID to reopen from the sidebar.
 type draft struct {
+	extras     promptExtras
+	queued     []promptExtras
 	text       string
 	start, end int
 	queue      []string
@@ -37,9 +39,9 @@ func (s *screen) saveDraft() {
 	if s.drafts == nil {
 		s.drafts = make(map[string]draft)
 	}
-	if s.editor.Len() != 0 || len(s.queue) != 0 {
+	if s.editor.Len() != 0 || len(s.queue) != 0 || !s.extras.empty() {
 		start, end := s.editor.Selection()
-		s.drafts[draftKey(s.active)] = draft{s.editor.Text(), start, end, s.queue}
+		s.drafts[draftKey(s.active)] = draft{text: s.editor.Text(), start: start, end: end, queue: s.queue, extras: s.extras, queued: s.queueExtras}
 	}
 }
 
@@ -51,6 +53,7 @@ func (s *screen) restoreDraft(key string) {
 	s.editor.SetText(d.text)
 	s.editor.SetCaret(d.start, d.end)
 	s.queue = d.queue
+	s.extras, s.queueExtras = d.extras, d.queued
 	s.paused = len(d.queue) > 0
 	s.drawer = false
 }
@@ -66,16 +69,21 @@ func (s *screen) sendNext() {
 		s.show("Connection")
 		return
 	}
+	x := s.firstExtras()
 	next := s.queue[0]
 	s.removeNext()
 	s.paused = false
 	s.follow = true
-	s.start(request{action: "query", value: next})
+	s.start(request{action: "query", value: next, extras: x})
 }
 
 func (s *screen) removeNext() {
 	if len(s.queue) == 0 {
 		return
+	}
+	if len(s.queueExtras) > 0 {
+		s.queueExtras[0] = promptExtras{}
+		s.queueExtras = s.queueExtras[1:]
 	}
 	s.queue[0] = ""
 	s.queue = s.queue[1:]
@@ -85,9 +93,10 @@ func (s *screen) removeNext() {
 }
 
 func (s *screen) editNext() {
-	if s.editor.Len() != 0 || len(s.queue) == 0 {
+	if s.editor.Len() != 0 || len(s.queue) == 0 || !s.extras.empty() {
 		return
 	}
+	s.extras = s.firstExtras()
 	s.editor.SetText(s.queue[0])
 	s.editor.SetCaret(s.editor.Len(), s.editor.Len())
 	s.removeNext()

@@ -27,6 +27,7 @@ func (m *model) forkSession() (tea.Model, tea.Cmd) {
 	}
 	m.proc.SetForkedFrom(parent)
 	m.proc.ResetSessionControls()
+	m.selections = nil
 	m.sessionID = child
 	m.appendSystem("Forked chat " + parent[:8] + " → " + child[:8] + ". You are now in the copy. Use /sessions to return to the original.")
 	return m, nil

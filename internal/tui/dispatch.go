@@ -265,6 +265,8 @@ func (m *model) dispatchCommand(raw string) (tea.Model, tea.Cmd) {
 		return m.openAside(strings.TrimSpace(strings.TrimPrefix(raw, parts[0])))
 	case "/fork":
 		return m.forkSession()
+	case "/attach":
+		m.selectLines(strings.TrimSpace(strings.TrimPrefix(raw, parts[0])))
 	case "/sessions":
 		if len(parts) > 1 && parts[1] == "--text" {
 			return m.searchMessages(strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(strings.TrimPrefix(raw, parts[0])), "--text")))

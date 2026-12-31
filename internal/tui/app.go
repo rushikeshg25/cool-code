@@ -18,6 +18,7 @@ import (
 	"github.com/rushikeshg25/cool-code/internal/app"
 	"github.com/rushikeshg25/cool-code/internal/llm"
 	"github.com/rushikeshg25/cool-code/internal/security"
+	"github.com/rushikeshg25/cool-code/internal/tools"
 	"github.com/rushikeshg25/cool-code/internal/types"
 )
 
@@ -84,12 +85,14 @@ func (b *bridge) confirmEdit(message, preview string) bool {
 }
 
 type model struct {
-	proc      *agent.Processor
-	bridge    *bridge
-	rootDir   string
-	version   string
-	copy      bool
-	sessionID string
+	selections        []tools.LineSelection
+	pendingAttachment *attachedTurn
+	proc              *agent.Processor
+	bridge            *bridge
+	rootDir           string
+	version           string
+	copy              bool
+	sessionID         string
 
 	width, height int
 	layout        layout

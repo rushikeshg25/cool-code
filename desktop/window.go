@@ -308,6 +308,9 @@ func (s *screen) composer(g C) D {
 			return ed.Layout(g)
 		})), gap(spacing), rigid(row(controls...)))))
 	var parts []layout.FlexChild
+	for i, l := range s.extras.lines {
+		parts = append(parts, rigid(s.lineChip(i, l)))
+	}
 	if n := len(s.queue); n > 0 {
 		state := "queued"
 		if s.paused || s.stopping {
@@ -320,7 +323,7 @@ func (s *screen) composer(g C) D {
 		if s.paused {
 			controls = append(controls, rigid(s.button("resume-queue", "Resume", nil, true, s.idle(s.sendNext))))
 		}
-		if s.editor.Len() == 0 {
+		if s.editor.Len() == 0 && s.extras.empty() {
 			controls = append(controls, rigid(s.button("edit-queue", "Edit", nil, false, s.editNext)))
 		}
 		controls = append(controls, rigid(s.button("remove-queue", "Remove", nil, false, s.removeNext)))

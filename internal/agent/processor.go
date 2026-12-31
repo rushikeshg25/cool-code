@@ -218,6 +218,9 @@ func (p *Processor) ProcessQuery(ctx context.Context, query string, reporter Rep
 	return p.processQuery(ctx, query, reporter, nil)
 }
 func (p *Processor) processQuery(ctx context.Context, query string, reporter Reporter, image *llm.InlineImage) (string, error) {
+	return p.processPrompt(ctx, query, reporter, image, "")
+}
+func (p *Processor) processPrompt(ctx context.Context, query string, reporter Reporter, image *llm.InlineImage, extra string) (string, error) {
 	p.TraceInput("main", query)
 	if p.provider == nil {
 		if p.setupError != nil {
@@ -247,7 +250,7 @@ func (p *Processor) processQuery(ctx context.Context, query string, reporter Rep
 		if err != nil {
 			return finalText, err
 		}
-		if image != nil {
+		if image != nil || extra != "" {
 			req.Messages = append([]llm.Message(nil), req.Messages...)
 			attached := false
 			prompt := security.Redact(query)
@@ -255,6 +258,7 @@ func (p *Processor) processQuery(ctx context.Context, query string, reporter Rep
 				if req.Messages[i].Role == llm.RoleUser && req.Messages[i].Text == prompt {
 					attached = true
 					req.Messages[i].Image = image
+					req.Messages[i].Text += extra
 					break
 				}
 			}
@@ -287,6 +291,7 @@ func (p *Processor) processQuery(ctx context.Context, query string, reporter Rep
 			return finalText, err
 		}
 		image = nil
+		extra = ""
 		recovering = false
 		p.calibrate(req, resp.Usage.Input)
 		if len(resp.ToolCalls) == 0 {
