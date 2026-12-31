@@ -33,11 +33,24 @@ func Redact(input string) string {
 		}
 		out = strings.ReplaceAll(out, value, Replacement)
 	}
-	out = namedSecretRE.ReplaceAllString(out, `${1}${2}`+Replacement)
-	out = openAIKeyRE.ReplaceAllString(out, Replacement)
-	out = githubKeyRE.ReplaceAllString(out, Replacement)
-	out = awsKeyRE.ReplaceAllString(out, Replacement)
-	out = pemBlockRE.ReplaceAllString(out, Replacement)
+	// Every match needs its literal marker. Avoid five regexp scans and
+	// full-string copies on ordinary tool output. Check the current string
+	// each time so the replacement order stays identical.
+	if strings.ContainsAny(out, ":=") {
+		out = namedSecretRE.ReplaceAllString(out, `${1}${2}`+Replacement)
+	}
+	if strings.Contains(out, "sk-") {
+		out = openAIKeyRE.ReplaceAllString(out, Replacement)
+	}
+	if strings.Contains(out, "gh") {
+		out = githubKeyRE.ReplaceAllString(out, Replacement)
+	}
+	if strings.Contains(out, "AKIA") || strings.Contains(out, "ASIA") {
+		out = awsKeyRE.ReplaceAllString(out, Replacement)
+	}
+	if strings.Contains(out, "-----BEGIN ") {
+		out = pemBlockRE.ReplaceAllString(out, Replacement)
+	}
 	return out
 }
 

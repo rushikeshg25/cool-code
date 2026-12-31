@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/bmatcuk/doublestar/v4"
 	"github.com/rushikeshg25/cool-code/internal/security"
@@ -121,7 +122,8 @@ var grepTool = Tool{
 		"path":       strProp("Optional absolute path to a directory or file to search. Defaults to project root."),
 		"literal":    boolProp("Treat pattern as literal text instead of a regular expression."),
 		"ignoreCase": boolProp("Match without case sensitivity (default false)."),
-		"limit":      numProp("Maximum matching lines to return, 1-200 (default 100). Long lines are shortened."),
+		"filesOnly":  boolProp("Return matching paths once each, without lines."),
+		"limit":      numProp("Max matching lines or files, 1-200 (default 100)."),
 		"include":    strProp("Optional basename regular expression, e.g. [.]go$ for Go files. Do not use shell globs like *.go."),
 	}, "pattern"),
 	Execute: func(ctx Context, args json.RawMessage) types.ToolResult {
@@ -131,6 +133,7 @@ var grepTool = Tool{
 			Include    string `json:"include"`
 			Literal    bool   `json:"literal"`
 			IgnoreCase bool   `json:"ignoreCase"`
+			FilesOnly  bool   `json:"filesOnly"`
 			Limit      *int   `json:"limit"`
 		}
 		if err := json.Unmarshal(args, &a); err != nil {
@@ -156,6 +159,12 @@ var grepTool = Tool{
 		re, err := regexp.Compile(pattern)
 		if err != nil {
 			return fail("Invalid pattern", "Invalid search pattern: "+err.Error())
+		}
+		// Each matching line must contain this prefix. A malformed UTF-8
+		// byte can match RuneError without its literal encoding.
+		prefix, _ := re.LiteralPrefix()
+		if strings.ContainsRune(prefix, utf8.RuneError) {
+			prefix = ""
 		}
 		var includeRe *regexp.Regexp
 		if a.Include != "" {
@@ -198,7 +207,7 @@ var grepTool = Tool{
 				return
 			}
 			raw, err := os.ReadFile(canonical)
-			if err != nil || isBinary(raw) {
+			if err != nil || isBinary(raw) || (prefix != "" && !bytes.Contains(raw, []byte(prefix))) {
 				return
 			}
 			lineNo := 0
@@ -213,6 +222,10 @@ var grepTool = Tool{
 				if re.Match(data) {
 					if len(matches) == limit {
 						truncated = true
+						return
+					}
+					if a.FilesOnly {
+						matches = append(matches, file)
 						return
 					}
 					line := security.Redact(string(data))
@@ -262,8 +275,12 @@ var grepTool = Tool{
 		if truncated {
 			text += "\n[Results truncated; narrow path, include, or pattern.]"
 		}
+		unit := " match(es)"
+		if a.FilesOnly {
+			unit = " matching file(s)"
+		}
 		return types.ToolResult{
-			Display:   "Found " + itoa(len(matches)) + " match(es)",
+			Display:   "Found " + itoa(len(matches)) + unit,
 			LLMResult: text,
 		}
 	},
