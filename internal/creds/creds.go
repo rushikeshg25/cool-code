@@ -14,7 +14,8 @@ type entry struct {
 }
 
 type file struct {
-	Providers map[string]entry `json:"providers"`
+	root      map[string]json.RawMessage
+	providers map[string]json.RawMessage
 }
 
 // path returns the credentials file location; overridable for tests.
@@ -26,34 +27,50 @@ var path = func() string {
 	return filepath.Join(home, ".coolcode", "credentials.json")
 }
 
-func load() file {
-	f := file{Providers: map[string]entry{}}
+func load() (file, error) {
+	var f file
 	p := path()
 	if p == "" {
-		return f
+		return f, os.ErrNotExist
 	}
 	parent, err := os.Lstat(filepath.Dir(p))
-	if err != nil || !parent.IsDir() {
-		return f
+	if err != nil {
+		return f, err
+	}
+	if !parent.IsDir() {
+		return f, os.ErrPermission
 	}
 	info, err := os.Lstat(p)
-	if err != nil || !info.Mode().IsRegular() {
-		return f
+	if err != nil {
+		return f, err
+	}
+	if !info.Mode().IsRegular() {
+		return f, os.ErrPermission
 	}
 	raw, err := os.ReadFile(p)
 	if err != nil {
-		return f
+		return f, err
 	}
-	_ = json.Unmarshal(raw, &f)
-	if f.Providers == nil {
-		f.Providers = map[string]entry{}
+	if err = json.Unmarshal(raw, &f.root); err != nil {
+		return f, err
 	}
-	return f
+	if err := json.Unmarshal(f.root["providers"], &f.providers); err != nil || f.providers == nil {
+		return f, os.ErrInvalid
+	}
+	return f, nil
 }
 
 // APIKey returns the stored key for a provider, or "".
 func APIKey(provider string) string {
-	return load().Providers[provider].APIKey
+	f, err := load()
+	if err != nil {
+		return ""
+	}
+	var e entry
+	if json.Unmarshal(f.providers[provider], &e) != nil {
+		return ""
+	}
+	return e.APIKey
 }
 
 // SetAPIKey stores a provider key, creating the file with 0600 permissions.
@@ -62,8 +79,32 @@ func SetAPIKey(provider, key string) error {
 	if p == "" {
 		return os.ErrNotExist
 	}
-	f := load()
-	f.Providers[provider] = entry{APIKey: key}
+	f, err := load()
+	if os.IsNotExist(err) {
+		f.root = make(map[string]json.RawMessage)
+		f.providers = make(map[string]json.RawMessage)
+	} else if err != nil {
+		return err
+	}
+	// Keep credentials from other login methods intact, including opaque fields.
+	fields := make(map[string]json.RawMessage)
+	if raw, ok := f.providers[provider]; ok {
+		if err := json.Unmarshal(raw, &fields); err != nil || fields == nil {
+			return os.ErrInvalid
+		}
+	}
+	fields["apiKey"], err = json.Marshal(key)
+	if err != nil {
+		return err
+	}
+	f.providers[provider], err = json.Marshal(fields)
+	if err != nil {
+		return err
+	}
+	f.root["providers"], err = json.Marshal(f.providers)
+	if err != nil {
+		return err
+	}
 	dir := filepath.Dir(p)
 	if info, err := os.Lstat(dir); err == nil && info.Mode()&os.ModeSymlink != 0 {
 		return os.ErrPermission
@@ -74,17 +115,27 @@ func SetAPIKey(provider, key string) error {
 	if err := os.Chmod(dir, 0o700); err != nil {
 		return err
 	}
-	data, err := json.MarshalIndent(f, "", "  ")
+	data, err := json.MarshalIndent(f.root, "", "  ")
 	if err != nil {
 		return err
 	}
 	if info, err := os.Lstat(p); err == nil && info.Mode()&os.ModeSymlink != 0 {
 		return os.ErrPermission
 	}
-	if err := os.WriteFile(p, append(data, '\n'), 0o600); err != nil {
+	tmp, err := os.CreateTemp(dir, ".credentials-*")
+	if err != nil {
 		return err
 	}
-	return os.Chmod(p, 0o600)
+	defer os.Remove(tmp.Name())
+	_, writeErr := tmp.Write(append(data, '\n'))
+	err = tmp.Close()
+	if writeErr != nil {
+		return writeErr
+	}
+	if err != nil {
+		return err
+	}
+	return os.Rename(tmp.Name(), p)
 }
 
 // Path exposes the credentials file location for user-facing messages.
