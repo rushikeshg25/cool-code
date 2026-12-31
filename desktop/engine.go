@@ -263,6 +263,7 @@ func (w *workspace) info() info {
 }
 
 type request struct {
+	extras                       promptExtras
 	hit                          *session.MessageHit
 	script                       projectAction
 	dialog                       bool
@@ -486,6 +487,15 @@ func (w *workspace) run(ctx context.Context, r request, b *bridge) error {
 		}
 		w.rememberModel()
 		return nil
+	case "attach":
+		if len(r.extras.lines) >= 3 {
+			return errors.New("remove a selection before adding another (three per prompt)")
+		}
+		line, err := p.SelectLines(ctx, r.value)
+		if err == nil {
+			b.emit(event{kind: "attached", selection: line})
+		}
+		return err
 	case "git_status", "git_diff", "glob", "read_file", "grep":
 		body, err := w.inspect(ctx, r.action, r.value)
 		if err == nil {
@@ -538,9 +548,14 @@ func (w *workspace) run(ctx context.Context, r request, b *bridge) error {
 		if !p.Connected() {
 			return p.SetupError()
 		}
+		extra, problem := r.extras.verify(ctx, p)
+		if problem != nil {
+			b.emit(event{kind: "rejected"})
+			return problem
+		}
 		b.emit(event{kind: "You", text: clean(r.value), fork: p.PromptPoint(r.value)})
 		release := r.mailbox.bind(p)
-		_, err = p.ProcessQuery(ctx, r.value, b)
+		_, err = p.ProcessWithContext(ctx, r.value, b, extra)
 		release()
 		persist = true
 	case "review":

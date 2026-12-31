@@ -99,6 +99,9 @@ type screen struct {
 	menu                       *threadMenu
 	branch                     string
 	drafts                     map[string]draft
+	extras                     promptExtras
+	queueExtras                []promptExtras
+	lineRange                  widget.Editor
 	recovery                   *recovery
 	root                       string
 	theme                      *material.Theme
@@ -235,6 +238,9 @@ func (s *screen) start(r request) {
 		r.mailbox = &turnMailbox{}
 	}
 	s.current = r
+	if r.action == "attach" {
+		r.extras = s.extras
+	}
 	if r.action == "image" {
 		r.originalSize = s.chatOptions.OriginalSize
 	}
@@ -448,9 +454,19 @@ func (s *screen) receive(e event) {
 	case "aside-answer":
 		s.aside.rows = append(s.aside.rows, entry{role: "Cool-Code", body: e.text})
 		s.aside.list.ScrollTo(len(s.aside.rows))
+	case "attached":
+		s.extras.lines = append(s.extras.lines, e.selection)
+		s.focus = &s.editor
+	case "rejected":
+		s.restoreRejected()
 	case "inspect":
+		s.lineRange = widget.Editor{SingleLine: true}
+		if s.current.line > 0 {
+			s.lineRange.SetText(fmt.Sprint(s.current.line))
+		}
 		if s.current.dialog {
 			s.showFileOverlay(s.current.value, e.text, s.current.line)
+			s.fileOverlay.canAttach = true
 			return
 		}
 		s.inspectArg = s.current.value
@@ -558,6 +574,7 @@ func (s *screen) receive(e event) {
 				s.threads.ScrollTo(0)
 			}
 		}
+		s.current.extras = promptExtras{}
 		s.cancel()
 		s.cancel = nil
 		s.pending = nil
@@ -579,7 +596,7 @@ func (s *screen) receive(e event) {
 			}
 		}
 		if m := s.current.mailbox; m != nil {
-			s.queue = append(m.take(), s.queue...)
+			s.prependPrompts(m.take())
 			s.current.mailbox = nil
 		}
 		if s.current.action == "query" && len(s.queue) > 0 {
@@ -672,11 +689,11 @@ func (s *screen) submitWith(opposite bool) {
 	}
 	if s.busy() {
 		if !s.stopping && s.current.action == "query" && !strings.HasPrefix(raw, "/") {
-			if s.chatOptions.Steer != opposite && s.current.mailbox != nil {
+			if s.extras.empty() && s.chatOptions.Steer != opposite && s.current.mailbox != nil {
 				s.current.mailbox.send(raw)
 				s.status = "Steering…"
 			} else {
-				s.queue = append(s.queue, raw)
+				s.queuePrompt(raw, s.takeExtras())
 			}
 			s.editor.SetText("")
 		}
@@ -691,7 +708,7 @@ func (s *screen) submitWith(opposite bool) {
 		}
 		s.editor.SetText("")
 		s.focusChat()
-		s.start(request{action: "query", value: raw})
+		s.start(request{action: "query", value: raw, extras: s.takeExtras()})
 		return
 	}
 	s.editor.SetText("")
@@ -762,6 +779,8 @@ func (s *screen) runCommand(raw string) {
 		s.searchProject()
 	case "/files":
 		s.start(request{action: "glob", value: arg})
+	case "/attach":
+		s.start(request{action: "attach", value: arg})
 	case "/file":
 		s.filePattern = ""
 		s.start(request{action: "read_file", value: arg})

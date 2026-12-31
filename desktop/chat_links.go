@@ -160,9 +160,10 @@ func (s *screen) answerBody(key string, m *entry) W {
 }
 
 type fileOverlay struct {
-	path  string
-	lines []string
-	list  widget.List
+	canAttach bool
+	path      string
+	lines     []string
+	list      widget.List
 }
 
 func (s *screen) showFileOverlay(path, body string, line int) {
@@ -179,6 +180,9 @@ func (s *screen) overlayView(g C) D {
 	f := s.fileOverlay
 	head := row(flex(s.label(f.path, 14, s.fg, true)), rigid(s.toolButton("file-close", "Close preview", icons.NavigationClose, s.closeOverlay)))
 	list := s.list(&f.list, len(f.lines), func(g C, i int) D { return s.codeLine(f.lines[i])(g) })
+	if f.canAttach {
+		return pad(16, 10, col(rigid(head), gap(8), flex(list), gap(6), rigid(s.attachLines(f.path))))(g)
+	}
 	return pad(16, 10, col(rigid(head), gap(8), rigid(s.lineRule), gap(8), flex(list)))(g)
 }
 

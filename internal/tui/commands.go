@@ -30,6 +30,7 @@ var commands = []slashCommand{
 	{"/checkpoint", "Review the last edit batch · restore or forget"},
 	{"/review", "Read-only review · working, staged, commit REF or base REF"},
 	{"/tools", "Show tools and schema size · compact for discovery, all for full list"},
+	{"/attach", "Preview project lines for one prompt · @path#20-45 · Ctrl+G removes"},
 	{"/image", "Send a selected project PNG or JPEG · PATH QUESTION · check pixels for secrets first"},
 	{"/checks", "Verify before completion (verify COMMAND) · test COMMAND or gopls PATH after edits · off"},
 	{"/help", "Show available commands"},

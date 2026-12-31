@@ -169,6 +169,7 @@ func (s *screen) panelView(g C) D {
 		parent = "Files"
 		title = filepath.Base(s.inspectArg)
 		top = s.caption(s.previewPath(), s.muted)
+		footer = s.attachLines(s.inspectArg)
 	case "Files":
 		trailing = s.button("find-files", "Find", icons.ActionSearch, false, s.openFind)
 	}
@@ -237,6 +238,9 @@ func (s *screen) inspectorText(line string) string {
 func (s *screen) inspectorLine(g C, i int, line string) D {
 	if s.panel == "Files" && filepath.IsAbs(line) {
 		return wide(s.button("file"+strconv.Itoa(i), s.inspectorText(line), icons.ActionCode, false, s.action("read_file", line)))(g)
+	}
+	if s.panel == "File preview" {
+		return row(rigid(width(45, s.label(strconv.Itoa(i+1), 11, s.muted, false))), flex(s.codeLine(line)))(g)
 	}
 	if s.panel == "Changes" {
 		return s.codeLine(line)(g)

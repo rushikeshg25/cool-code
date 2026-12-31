@@ -25,6 +25,7 @@ var desktopCommands = []commandItem{
 	{"/search", "Search project contents"},
 	{"/files ", "List files, optionally matching a pattern"},
 	{"/file ", "Preview a project file"},
+	{"/attach ", "Attach lines once · @path#20-45"},
 	{"/diff", "Show working changes"},
 	{"/review", "Send a diff for review"},
 	{"/tasks", "Open activity"},
