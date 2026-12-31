@@ -178,8 +178,21 @@ func (s *screen) showFileOverlay(path, body string, line int) {
 	}
 	s.fileOverlay = f
 }
-func (s *screen) overlayOpen() bool { return s.fileOverlay != nil || s.queueList != nil }
+func (s *screen) overlayOpen() bool {
+	return s.fileOverlay != nil || s.queueList != nil || s.chooser != nil
+}
 func (s *screen) closeOverlay() {
+	if c := s.chooser; c != nil {
+		if s.fileOverlay != nil && !s.busy() {
+			s.fileOverlay = nil
+			c.focus = true
+		} else {
+			s.fileOverlay = nil
+			s.chooser = nil
+			s.focus = &s.editor
+		}
+		return
+	}
 	restoreShell := s.fileOverlay != nil && s.fileOverlay.output != nil && s.panel == "Terminal"
 	s.fileOverlay = nil
 	s.queueList = nil

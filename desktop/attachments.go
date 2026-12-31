@@ -91,6 +91,10 @@ func (s *screen) attachLines(path string) W {
 	s.lineRange.SingleLine = true
 	return row(flex(s.edit(&s.lineRange, "Lines, e.g. 20-45")), gap(6), rigid(s.button("attach-lines", "Add lines to prompt", nil, false, s.idle(func() {
 		ref := "@" + path + "#" + strings.TrimSpace(s.lineRange.Text())
+		if s.chooser != nil {
+			s.start(request{action: "attach", value: ref, chooser: s.chooser})
+			return
+		}
 		s.closeOverlay()
 		s.show("")
 		s.start(request{action: "attach", value: ref})

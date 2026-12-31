@@ -78,6 +78,7 @@ func projectRoot(path string) (string, error) {
 }
 
 type screen struct {
+	chooser                    *fileChooser
 	jobView                    jobView
 	library                    projectLibrary
 	visited                    []projectView
@@ -483,11 +484,27 @@ func (s *screen) receive(e event) {
 		s.aside.rows = append(s.aside.rows, entry{role: "Cool-Code", body: e.text})
 		s.aside.list.ScrollTo(len(s.aside.rows))
 	case "attached":
+		if c := s.current.chooser; c != nil {
+			if c != s.chooser {
+				return
+			}
+			s.insertMention(c, e.selection.Path)
+		}
 		s.extras.lines = append(s.extras.lines, e.selection)
 		s.focus = &s.editor
 	case "rejected":
 		s.restoreRejected()
 	case "inspect":
+		if c := s.current.chooser; c != nil {
+			if c != s.chooser {
+				return
+			}
+			if e.name == "glob" {
+				c.paths, c.limited = e.paths, e.more
+				c.filter()
+				return
+			}
+		}
 		if e.name == "grep" {
 			if s.panel == "Search project" && strings.TrimSpace(s.pageSearch.Text()) == s.current.value {
 				s.results = e.matches
@@ -624,6 +641,7 @@ func (s *screen) receive(e event) {
 				s.threads.ScrollTo(0)
 			}
 		}
+		s.current.chooser = nil
 		s.current.extras = promptExtras{}
 		s.cancel()
 		s.cancel = nil
@@ -669,6 +687,14 @@ func (s *screen) receive(e event) {
 		if e.failed && s.current.action == "btw" {
 			s.aside.rows = append(s.aside.rows, entry{role: "Error", body: e.text, failed: true})
 			s.aside.list.ScrollTo(len(s.aside.rows))
+			return
+		}
+		if c := s.current.chooser; e.failed && c != nil {
+			if c == s.chooser {
+				s.fileOverlay = nil
+				c.problem = e.text
+				c.focus = true
+			}
 			return
 		}
 		if e.failed && s.current.action == "budget" {
@@ -885,6 +911,8 @@ func (s *screen) update(g layout.Context) C {
 	if s.overlayOpen() {
 		if f := s.fileOverlay; f != nil && f.output != nil {
 			f.updateOutput(g)
+		} else if f == nil && s.chooser != nil {
+			s.updateChooser(g)
 		}
 		return g
 	}
@@ -906,6 +934,12 @@ func (s *screen) update(g layout.Context) C {
 		s.updateFind(g)
 	}
 	if s.pending == nil && s.menu == nil && (s.panel == "" || s.split) {
+		if _, _, _, ok := s.atFile(); ok && g.Focused(&s.editor) {
+			if e, ok := g.Event(key.Filter{Focus: &s.editor, Name: key.NameTab}); ok && e.(key.Event).State == key.Press {
+				s.chooseFile()
+				return g
+			}
+		}
 		for {
 			ev, ok := s.editor.Update(g)
 			if !ok {

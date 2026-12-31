@@ -247,7 +247,7 @@ func (s *screen) conversation(g C) D {
 func (s *screen) composer(g C) D {
 	send := s.submit
 	icon := icons.NavigationArrowUpward
-	hint := "Ask about this project, or type / for commands"
+	hint := "Ask about this project, @ for files, / for commands"
 	if g.Constraints.Max.X < g.Dp(480) {
 		hint = "Ask about this project…"
 	}
@@ -308,6 +308,9 @@ func (s *screen) composer(g C) D {
 			return ed.Layout(g)
 		})), gap(spacing), rigid(row(controls...)))))
 	var parts []layout.FlexChild
+	if _, _, _, ok := s.atFile(); ok && (s.panel == "" || s.split) {
+		parts = append(parts, rigid(s.button("at-file", "Choose file · Tab", icons.FileAttachment, false, s.chooseFile)))
+	}
 	if len(s.extras.comments) > 0 {
 		parts = append(parts, rigid(s.commentButton()))
 	}
