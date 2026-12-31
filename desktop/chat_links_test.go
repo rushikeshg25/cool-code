@@ -117,3 +117,19 @@ func TestSideChatPointerPlacement(t *testing.T) {
 		}
 	}
 }
+
+func TestInlineSymbolsAreNotFileLinks(t *testing.T) {
+	s, _ := keyboard(t)
+	s.root = t.TempDir()
+	body := "Call `tpl.StripHTML`, `helpers.IsWhitespace`, or `os.path.join` in `main.go`. Inspect `src/layout.Custom`, `build.Custom:10`, [schema](other.Custom), and `README.MD`."
+	want := []fileRef{{"main.go", 0}, {filepath.Join("src", "layout.Custom"), 0}, {"build.Custom", 10}, {"other.Custom", 0}, {"README.MD", 0}}
+	if got := s.reply(&entry{body: body}).refs; !slices.Equal(got, want) {
+		t.Fatalf("file actions = %+v", got)
+	}
+}
+
+func TestCodeDisplayIndentation(t *testing.T) {
+	if got := codeDisplay("if ok {\n\t\trun()\n}"); got != "if ok {\n        run()\n}" {
+		t.Fatalf("rendered code = %q", got)
+	}
+}
