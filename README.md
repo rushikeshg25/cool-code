@@ -191,6 +191,7 @@ and how many failed. The final transcript lists results in request order.
 | Check task progress | `/tasks` |
 | Check command and edit approvals | `/permissions` |
 | Adjust reasoning effort or see estimated spend when available | `/effort` and `/cost` |
+| Collect desktop diff comments | Open `/diff`, select lines, then send **Comments** with your next message |
 | Include file lines in one prompt | `/attach @src/parser.go#20-45`, then send your question |
 | Find a saved conversation | `/sessions` for titles or `/sessions --text parser` for message text |
 | Quit | `/exit` (alias `/quit`) |

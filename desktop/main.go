@@ -100,6 +100,7 @@ type screen struct {
 	branch                     string
 	drafts                     map[string]draft
 	extras                     promptExtras
+	comments                   commentState
 	queueExtras                []promptExtras
 	lineRange                  widget.Editor
 	recovery                   *recovery
@@ -404,6 +405,7 @@ func (s *screen) receive(e event) {
 		s.more = e.more
 		s.messages = e.messages
 		s.progress = chatProgress{}
+		s.comments = commentState{}
 		s.copied = ""
 		s.expanded = map[int]bool{}
 		s.streamRow = 0
@@ -480,6 +482,9 @@ func (s *screen) receive(e event) {
 		}
 		s.lines = strings.Split(strings.TrimRight(e.text, "\r\n"), "\n")
 		s.show(map[string]string{"git_status": "Git status", "git_diff": "Changes", "glob": "Files", "read_file": "File preview"}[e.name])
+		if e.name == "git_diff" {
+			s.showDiff()
+		}
 		if s.current.line > 0 {
 			s.panelList.ScrollTo(min(s.current.line-1, len(s.lines)-1))
 		}
@@ -684,6 +689,9 @@ func (s *screen) submitWith(opposite bool) {
 		return
 	}
 	raw := strings.TrimSpace(s.editor.Text())
+	if raw == "" && len(s.extras.comments) > 0 {
+		raw = "Address the attached diff comments."
+	}
 	if raw == "" || s.pending != nil {
 		return
 	}

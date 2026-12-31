@@ -41,6 +41,10 @@ func (s *screen) parentPanel() string {
 }
 
 func (s *screen) back() {
+	if s.panel == notePanel {
+		s.leaveNote()
+		return
+	}
 	if s.panel == "Projects" && s.projectForm.view != "" {
 		if s.projectForm.view == "action" {
 			s.returnProject(s.projectForm.root)

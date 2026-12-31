@@ -119,6 +119,12 @@ func (s *screen) runStaged() {
 
 func (s *screen) updatePage(g C) {
 	switch s.panel {
+	case "Changes":
+		s.diffKeys(g)
+		return
+	case notePanel:
+		s.commentInput(g)
+		return
 	case "Keyboard shortcuts":
 		if s.keys.record == "" && !s.keys.json {
 			before := s.pageSearch.Text()

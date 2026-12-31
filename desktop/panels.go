@@ -151,6 +151,24 @@ func (s *screen) panelView(g C) D {
 		add(s.edit(&s.pageSearch, "Arguments, if needed"))
 		note("Your message draft will stay in the composer.")
 		footer = row(space(), rigid(s.primary("run-command", "Run command", nil, s.idle(s.runStaged))))
+	case commentsPanel:
+		rows = s.commentRows()
+		footer = s.caption("Included with your next message. Nothing is posted to GitHub.", s.muted)
+	case notePanel:
+		parent = "Changes"
+		c := &s.comments
+		if c.replace > 0 {
+			title = "Edit comment"
+		}
+		if a, err := s.commentDraft(); err == nil {
+			note(a.label())
+			add(pad(9, 4, s.body(a.excerpt, s.muted, true)))
+		} else {
+			note(err.Error())
+		}
+		add(row(rigid(s.label("Through line", 13, s.muted, false)), gap(8), flex(s.edit(&c.lastLine, "End line"))))
+		add(s.edit(&c.note, "Leave a note for the agent…"))
+		footer = row(space(), rigid(s.button("cancel-note", "Cancel", nil, false, s.leaveNote)), gap(5), rigid(s.primary("save-note", "Save comment", nil, s.saveComment)))
 	case "Changes", "Git status":
 		staged := s.inspectArg == "staged"
 		title = "Changes"
@@ -159,6 +177,7 @@ func (s *screen) panelView(g C) D {
 			rigid(s.button("gitStaged", "Staged", nil, s.panel == "Changes" && staged, s.action("git_diff", "staged"))),
 			rigid(s.button("gitStatus", "Status", nil, s.panel == "Git status", s.action("git_status", ""))))
 		if s.panel == "Changes" {
+			footer = s.commentFooter()
 			target := "working"
 			if staged {
 				target = "staged"
@@ -243,7 +262,7 @@ func (s *screen) inspectorLine(g C, i int, line string) D {
 		return row(rigid(width(45, s.label(strconv.Itoa(i+1), 11, s.muted, false))), flex(s.codeLine(line)))(g)
 	}
 	if s.panel == "Changes" {
-		return s.codeLine(line)(g)
+		return s.diffLine(g, i, line)
 	}
 	return s.body(line, s.fg, true)(g)
 }

@@ -23,7 +23,7 @@ func (s *screen) dialogOpen() bool {
 		return true
 	}
 	switch s.panel {
-	case "Commands", "Run command", "Open project":
+	case "Commands", "Run command", "Open project", notePanel, commentsPanel:
 		return true
 	}
 	return s.inSettings()
@@ -40,6 +40,9 @@ func (s *screen) dialog(g C) D {
 		size.Y = min(size.Y, g.Dp(152)+max(1, len(projects))*g.Dp(54))
 	}
 	content := func(g C) D { return s.searchDialog(g, projects) }
+	if s.panel == commentsPanel || s.panel == notePanel {
+		content = s.panelView
+	}
 	if s.panel == "Run command" {
 		size.Y = g.Dp(300)
 		content = s.panelView

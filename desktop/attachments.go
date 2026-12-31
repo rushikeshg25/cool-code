@@ -5,20 +5,31 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/rushikeshg25/cool-code/internal/agent"
 	"github.com/rushikeshg25/cool-code/internal/tools"
 	"golang.org/x/exp/shiny/materialdesign/icons"
 )
 
 // Keep transient context beside the draft, never in its persisted text.
 type promptExtras struct {
-	lines []tools.LineSelection
+	lines    []tools.LineSelection
+	comments []diffComment
 }
 
-func (x promptExtras) empty() bool { return len(x.lines) == 0 }
+func (x promptExtras) empty() bool { return len(x.lines) == 0 && len(x.comments) == 0 }
 
-func (x promptExtras) verify(ctx context.Context, p *agent.Processor) (string, error) {
-	return p.VerifySelections(ctx, x.lines)
+func (x promptExtras) verify(ctx context.Context, w *workspace) (string, error) {
+	lines, err := w.active.proc.VerifySelections(ctx, x.lines)
+	if err != nil {
+		return "", err
+	}
+	notes, err := w.commentContext(ctx, x.comments)
+	if err != nil {
+		return "", err
+	}
+	if len(lines)+len(notes) > tools.MaxTurnBytes {
+		return "", fmt.Errorf("attached context exceeds 24 KiB, remove a range or comment")
+	}
+	return lines + notes, nil
 }
 
 func (s *screen) takeExtras() promptExtras {

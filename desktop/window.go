@@ -265,7 +265,7 @@ func (s *screen) composer(g C) D {
 		}
 		send = s.stop
 		icon = icons.AVStop
-	} else if s.editor.Len() == 0 {
+	} else if s.editor.Len() == 0 && len(s.extras.comments) == 0 {
 		send = nil
 	}
 	controls := []layout.FlexChild{
@@ -308,6 +308,9 @@ func (s *screen) composer(g C) D {
 			return ed.Layout(g)
 		})), gap(spacing), rigid(row(controls...)))))
 	var parts []layout.FlexChild
+	if len(s.extras.comments) > 0 {
+		parts = append(parts, rigid(s.commentButton()))
+	}
 	for i, l := range s.extras.lines {
 		parts = append(parts, rigid(s.lineChip(i, l)))
 	}
