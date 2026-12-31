@@ -2,6 +2,8 @@
 
 ## CLI speed and token use
 
+[Agent efficiency](benchmarks/agent-efficiency.md) measures repository mapping, repeated reads, search and streaming. Two live tasks used 27.7% and 17.8% fewer input tokens than the v2.13.0 development build. The report includes the [local samples](benchmarks/agent-efficiency.txt) and [all 13 live runs](benchmarks/agent-efficiency.jsonl), including retries.
+
 [Provider checks and harness comparison](benchmarks/provider-audit.md) covers 24 trials on UUID and Hugo, with results for both Cool-Code tool menus, OpenCode and Claude Code. Compact mode reduced median input tokens by 54% on UUID and 32% on Hugo. The [individual trials](benchmarks/harness-runs.jsonl) include request counts and cache reads. [Recompute the table](benchmarks/summarize.py) offline.
 
 ## Initial desktop builds on Linux

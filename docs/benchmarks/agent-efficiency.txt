@@ -1,0 +1,118 @@
+# v2.13.0 (58ec235) with the benchmark functions
+goos: linux
+goarch: amd64
+pkg: github.com/rushikeshg25/cool-code/internal/agent
+cpu: 13th Gen Intel(R) Core(TM) i7-1370P
+BenchmarkRequestContext-8   	     171	   3432045 ns/op	  442797 B/op	      82 allocs/op
+BenchmarkRequestContext-8   	     178	   3371870 ns/op	  442434 B/op	      81 allocs/op
+BenchmarkRequestContext-8   	     165	   3543783 ns/op	  442721 B/op	      82 allocs/op
+BenchmarkRequestContext-8   	     171	   3430947 ns/op	  442713 B/op	      82 allocs/op
+BenchmarkRequestContext-8   	     175	   3412187 ns/op	  442430 B/op	      81 allocs/op
+BenchmarkFocusedMap-8       	      78	   7545364 ns/op	  700711 B/op	    1307 allocs/op
+BenchmarkFocusedMap-8       	      84	   7318246 ns/op	  700012 B/op	    1307 allocs/op
+BenchmarkFocusedMap-8       	      84	   7589198 ns/op	  701426 B/op	    1308 allocs/op
+BenchmarkFocusedMap-8       	      82	   7592673 ns/op	  701497 B/op	    1307 allocs/op
+BenchmarkFocusedMap-8       	      82	   7787454 ns/op	  701941 B/op	    1309 allocs/op
+BenchmarkToolBudget-8       	    2366	    331419 ns/op	  128913 B/op	     976 allocs/op
+BenchmarkToolBudget-8       	    2012	    274475 ns/op	  128956 B/op	     976 allocs/op
+BenchmarkToolBudget-8       	    2296	    343540 ns/op	  128903 B/op	     976 allocs/op
+BenchmarkToolBudget-8       	    1977	    324003 ns/op	  128962 B/op	     976 allocs/op
+BenchmarkToolBudget-8       	    1552	    324143 ns/op	  128899 B/op	     976 allocs/op
+BenchmarkRepeatReads-8      	  372178	      1835 ns/op	     26908 estimated-tokens/op	    2465 B/op	      11 allocs/op
+BenchmarkRepeatReads-8      	  286341	      1855 ns/op	     26908 estimated-tokens/op	    2465 B/op	      11 allocs/op
+BenchmarkRepeatReads-8      	  350968	      1561 ns/op	     26908 estimated-tokens/op	    2465 B/op	      11 allocs/op
+BenchmarkRepeatReads-8      	  636952	      1471 ns/op	     26908 estimated-tokens/op	    2465 B/op	      11 allocs/op
+BenchmarkRepeatReads-8      	  361417	      1864 ns/op	     26908 estimated-tokens/op	    2465 B/op	      11 allocs/op
+BenchmarkExplorerBatch-8    	      12	  45253053 ns/op	  190850 B/op	    1823 allocs/op
+BenchmarkExplorerBatch-8    	      13	  44399018 ns/op	  186836 B/op	    1814 allocs/op
+BenchmarkExplorerBatch-8    	      13	  43965079 ns/op	  195673 B/op	    1820 allocs/op
+BenchmarkExplorerBatch-8    	      12	  45081547 ns/op	  180526 B/op	    1812 allocs/op
+BenchmarkExplorerBatch-8    	      13	  44384528 ns/op	  192012 B/op	    1818 allocs/op
+PASS
+ok  	github.com/rushikeshg25/cool-code/internal/agent	15.585s
+goos: linux
+goarch: amd64
+pkg: github.com/rushikeshg25/cool-code/internal/tools
+cpu: 13th Gen Intel(R) Core(TM) i7-1370P
+BenchmarkGrepDenseLines-8     	     627	    904928 ns/op	 4229561 B/op	     148 allocs/op
+BenchmarkGrepDenseLines-8     	    1063	    883831 ns/op	 4236146 B/op	     150 allocs/op
+BenchmarkGrepDenseLines-8     	     597	    870143 ns/op	 4228733 B/op	     147 allocs/op
+BenchmarkGrepDenseLines-8     	     723	    785887 ns/op	 4227779 B/op	     147 allocs/op
+BenchmarkGrepDenseLines-8     	     715	    807024 ns/op	 4228871 B/op	     148 allocs/op
+BenchmarkGrepAbsentPrefix-8   	     124	   4734249 ns/op	 2132204 B/op	     130 allocs/op
+BenchmarkGrepAbsentPrefix-8   	     128	   4704115 ns/op	 2127028 B/op	     129 allocs/op
+BenchmarkGrepAbsentPrefix-8   	     126	   4747740 ns/op	 2130310 B/op	     129 allocs/op
+BenchmarkGrepAbsentPrefix-8   	     127	   4674359 ns/op	 2127812 B/op	     129 allocs/op
+BenchmarkGrepAbsentPrefix-8   	     120	   5099436 ns/op	 2131275 B/op	     130 allocs/op
+PASS
+ok  	github.com/rushikeshg25/cool-code/internal/tools	6.221s
+goos: linux
+goarch: amd64
+pkg: github.com/rushikeshg25/cool-code/internal/llm
+cpu: 13th Gen Intel(R) Core(TM) i7-1370P
+BenchmarkLongStream-8   	      74	  10097236 ns/op	36042243 B/op	   10595 allocs/op
+BenchmarkLongStream-8   	      49	  11634896 ns/op	36047472 B/op	   10601 allocs/op
+BenchmarkLongStream-8   	      52	  12105069 ns/op	36051351 B/op	   10607 allocs/op
+BenchmarkLongStream-8   	      42	  14892498 ns/op	36058800 B/op	   10620 allocs/op
+BenchmarkLongStream-8   	      36	  14959077 ns/op	36056028 B/op	   10616 allocs/op
+PASS
+ok  	github.com/rushikeshg25/cool-code/internal/llm	3.122s
+# 5d17369
+goos: linux
+goarch: amd64
+pkg: github.com/rushikeshg25/cool-code/internal/agent
+cpu: 13th Gen Intel(R) Core(TM) i7-1370P
+BenchmarkRequestContext-8   	    4471	    140435 ns/op	  175666 B/op	      52 allocs/op
+BenchmarkRequestContext-8   	    3478	    145940 ns/op	  175665 B/op	      52 allocs/op
+BenchmarkRequestContext-8   	    4386	    137104 ns/op	  175664 B/op	      52 allocs/op
+BenchmarkRequestContext-8   	    4448	    135965 ns/op	  175664 B/op	      52 allocs/op
+BenchmarkRequestContext-8   	    3460	    157176 ns/op	  175664 B/op	      52 allocs/op
+BenchmarkFocusedMap-8       	     878	    610089 ns/op	   91483 B/op	     704 allocs/op
+BenchmarkFocusedMap-8       	     876	    662050 ns/op	   91483 B/op	     704 allocs/op
+BenchmarkFocusedMap-8       	     982	    569859 ns/op	   91477 B/op	     704 allocs/op
+BenchmarkFocusedMap-8       	     932	    581592 ns/op	   91480 B/op	     704 allocs/op
+BenchmarkFocusedMap-8       	    1027	    569521 ns/op	   91475 B/op	     704 allocs/op
+BenchmarkToolBudget-8       	  502563	      2133 ns/op	    1992 B/op	       4 allocs/op
+BenchmarkToolBudget-8       	  239983	      2110 ns/op	    1992 B/op	       4 allocs/op
+BenchmarkToolBudget-8       	  250309	      2306 ns/op	    1992 B/op	       4 allocs/op
+BenchmarkToolBudget-8       	  497462	      2202 ns/op	    1992 B/op	       4 allocs/op
+BenchmarkToolBudget-8       	  281730	      2025 ns/op	    1992 B/op	       4 allocs/op
+BenchmarkRepeatReads-8      	   83096	      6126 ns/op	      3689 estimated-tokens/op	    2769 B/op	      16 allocs/op
+BenchmarkRepeatReads-8      	  116462	      5996 ns/op	      3689 estimated-tokens/op	    2769 B/op	      16 allocs/op
+BenchmarkRepeatReads-8      	  112980	      5991 ns/op	      3689 estimated-tokens/op	    2769 B/op	      16 allocs/op
+BenchmarkRepeatReads-8      	   80584	      6371 ns/op	      3689 estimated-tokens/op	    2769 B/op	      16 allocs/op
+BenchmarkRepeatReads-8      	   95324	      6207 ns/op	      3689 estimated-tokens/op	    2769 B/op	      16 allocs/op
+BenchmarkExplorerBatch-8    	      52	  12110963 ns/op	  142481 B/op	    1086 allocs/op
+BenchmarkExplorerBatch-8    	      50	  11671197 ns/op	  140756 B/op	    1084 allocs/op
+BenchmarkExplorerBatch-8    	      48	  12040952 ns/op	  138596 B/op	    1083 allocs/op
+BenchmarkExplorerBatch-8    	      52	  12007709 ns/op	  139803 B/op	    1083 allocs/op
+BenchmarkExplorerBatch-8    	      55	  11408040 ns/op	  135861 B/op	    1082 allocs/op
+PASS
+ok  	github.com/rushikeshg25/cool-code/internal/agent	15.605s
+goos: linux
+goarch: amd64
+pkg: github.com/rushikeshg25/cool-code/internal/tools
+cpu: 13th Gen Intel(R) Core(TM) i7-1370P
+BenchmarkGrepDenseLines-8     	     754	    850668 ns/op	 4233108 B/op	     135 allocs/op
+BenchmarkGrepDenseLines-8     	     698	    890840 ns/op	 4231185 B/op	     133 allocs/op
+BenchmarkGrepDenseLines-8     	     704	    740221 ns/op	 4230293 B/op	     134 allocs/op
+BenchmarkGrepDenseLines-8     	    1014	    574776 ns/op	 4228308 B/op	     135 allocs/op
+BenchmarkGrepDenseLines-8     	    1210	    725152 ns/op	 4220308 B/op	     131 allocs/op
+BenchmarkGrepAbsentPrefix-8   	    1222	    625596 ns/op	 2119468 B/op	     128 allocs/op
+BenchmarkGrepAbsentPrefix-8   	     882	    626958 ns/op	 2118498 B/op	     127 allocs/op
+BenchmarkGrepAbsentPrefix-8   	     814	    678480 ns/op	 2118940 B/op	     128 allocs/op
+BenchmarkGrepAbsentPrefix-8   	     872	    694281 ns/op	 2119075 B/op	     128 allocs/op
+BenchmarkGrepAbsentPrefix-8   	     792	    702871 ns/op	 2120395 B/op	     129 allocs/op
+PASS
+ok  	github.com/rushikeshg25/cool-code/internal/tools	6.392s
+goos: linux
+goarch: amd64
+pkg: github.com/rushikeshg25/cool-code/internal/llm
+cpu: 13th Gen Intel(R) Core(TM) i7-1370P
+BenchmarkLongStream-8   	     324	   2298079 ns/op	  484153 B/op	    4318 allocs/op
+BenchmarkLongStream-8   	     196	   3099299 ns/op	  481515 B/op	    4316 allocs/op
+BenchmarkLongStream-8   	     190	   3123637 ns/op	  482915 B/op	    4317 allocs/op
+BenchmarkLongStream-8   	     217	   2944869 ns/op	  484156 B/op	    4318 allocs/op
+BenchmarkLongStream-8   	     190	   3050328 ns/op	  483963 B/op	    4317 allocs/op
+PASS
+ok  	github.com/rushikeshg25/cool-code/internal/llm	3.174s

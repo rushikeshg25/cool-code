@@ -263,7 +263,9 @@ printf '%s\n' "Which tests cover invalid input?" | cool-code --json
 Add `--compact-tools` to start with a smaller tool list in an interactive
 or scripted run. The agent can discover more tools with `tool_search`.
 Permissions stay the same. See the [speed and token measurements](docs/benchmarks/provider-audit.md)
-for sample tasks, cache usage and provider checks.
+for sample tasks, cache usage and provider checks. The [agent efficiency report](docs/benchmarks/agent-efficiency.md)
+covers parallel reads, streaming and repeated tool results. See [context controls](docs/context-and-checks.md)
+for ways to keep long sessions small.
 
 JSON output includes `result`, `model`, `messages` and `tools`, plus
 `cost_usd` when pricing is available. Use `--verbose` for progress on standard
