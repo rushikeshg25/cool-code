@@ -72,6 +72,9 @@ func runPrint(flags rootFlags, args []string) error {
 		func(string, string) bool { return approved },
 	)
 
+	if flags.compactTools {
+		proc.ToolMenu("compact")
+	}
 	rep := &printReporter{verbose: flags.verbose, out: os.Stderr}
 	final, err := proc.ProcessQuery(context.Background(), prompt, rep)
 	if err != nil {

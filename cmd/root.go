@@ -21,6 +21,7 @@ import (
 var Version = "2.12.0-dev.1"
 
 type rootFlags struct {
+	compactTools   bool
 	yes            bool
 	noInit         bool
 	allowDangerous bool
@@ -56,6 +57,7 @@ func Execute() {
 
 	root.Flags().BoolVarP(&flags.yes, "yes", "y", false, "Start without the initialization prompt")
 	root.Flags().BoolVar(&flags.noInit, "no-init", false, "Exit without initializing in the current directory")
+	root.Flags().BoolVar(&flags.compactTools, "compact-tools", false, "Start with core tools and discover others on demand")
 	root.Flags().BoolVar(&flags.allowDangerous, "allow-dangerous", false, "Allow dangerous actions without prompting")
 	root.Flags().BoolVar(&flags.yolo, "YOLO", false, "Skip action and edit approval prompts for this run")
 	root.Flags().BoolVar(&flags.yolo, "yolo", false, "Alias for --YOLO")
@@ -158,6 +160,9 @@ func runInteractive(flags rootFlags) error {
 	// notices or a restored transcript occupy that space.
 	if !proc.Connected() && len(notices) > 0 {
 		notices = append(notices, fmt.Sprintf("Run /connect to choose a provider. %v", proc.SetupError()))
+	}
+	if flags.compactTools {
+		proc.ToolMenu("compact")
 	}
 	return tui.Run(tui.RunOptions{
 		Processor: proc,
