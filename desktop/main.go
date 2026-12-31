@@ -99,6 +99,7 @@ type screen struct {
 	menu                       *threadMenu
 	branch                     string
 	drafts                     map[string]draft
+	recovery                   *recovery
 	root                       string
 	theme                      *material.Theme
 	palette
@@ -166,6 +167,8 @@ func run(w *app.Window, root, resume string) error {
 		}
 		root, s.root = selected, selected
 	}
+	s.beginRecovery(true)
+	defer s.endRecovery()
 	s.loadKeys()
 	w.Option(app.Title(title + " · " + filepath.Base(root)))
 	defer s.closeTerminals()
@@ -211,6 +214,7 @@ func run(w *app.Window, root, resume string) error {
 				fn()
 				w.Invalidate()
 			}
+			s.captureDraft()
 			ev.Frame(g.Ops)
 		}
 	}
@@ -356,6 +360,9 @@ func (s *screen) add(row entry) {
 }
 func (s *screen) receive(e event) {
 	switch e.kind {
+	case "draft-error":
+		s.status = e.text
+		s.pageError = e.text
 	case "speech":
 		s.receiveSpeech(*e.speech)
 	case "branch":
@@ -521,6 +528,9 @@ func (s *screen) receive(e event) {
 		}
 		s.crew.finish()
 		s.recordThread(e.state.active)
+		if s.recovery != nil && s.active.id != "" && s.active.id == e.state.active.id && draftKey(s.active) != draftKey(e.state.active) {
+			s.recovery.observe(s.root, draftKey(s.active), savedDraft{})
+		}
 		s.switchDraft(e.state.active)
 		if s.current.action == "edit-prompt" && !e.failed && s.active.id != e.state.active.id {
 			s.editor.SetText(s.current.value)

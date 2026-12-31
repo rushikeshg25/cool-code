@@ -2,7 +2,7 @@ package main
 
 import "gioui.org/widget"
 
-// Keep unsent text in the window only. The new-thread composer has one slot
+// The new-thread composer has one slot per project
 // because it has no saved session ID to reopen from the sidebar.
 type draft struct {
 	text       string
@@ -19,6 +19,12 @@ func draftKey(c thread) string {
 
 func (s *screen) switchDraft(next thread) {
 	// Keystrokes during the initial session scan belong to the first composer.
+	if s.active.id == "" && s.editor.Len() == 0 && len(s.queue) == 0 {
+		if _, ok := s.drafts[draftKey(next)]; ok {
+			s.restoreDraft(draftKey(next))
+		}
+		return
+	}
 	if s.active.id == "" || s.active.id == next.id {
 		return
 	}
@@ -27,6 +33,7 @@ func (s *screen) switchDraft(next thread) {
 }
 
 func (s *screen) saveDraft() {
+	s.captureDraft()
 	if s.drafts == nil {
 		s.drafts = make(map[string]draft)
 	}

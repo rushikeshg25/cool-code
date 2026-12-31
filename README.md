@@ -109,7 +109,7 @@ reasoning** to set the starting level for new chats.
 
 | Settings | What you can do |
 | --- | --- |
-| [Chat](docs/desktop.md#chat-preferences) | Preview Markdown as you type, choose the send shortcut, resize images and reopen threads at your last prompt. Choose where file links, side chats and agent reports open. |
+| [Chat](docs/desktop.md#chat-preferences) | Optionally recover unsent drafts and paused follow-ups, preview Markdown as you type, choose the send shortcut, resize images and reopen threads at your last prompt. Choose where file links, side chats and agent reports open. |
 | [Projects](docs/desktop.md#projects-and-actions) | Add a folder or pin one from local chat history. Set a name and icon, link checkouts and save actions such as `go test ./...`. Review the command and folder before each run. |
 | [Keybindings](docs/desktop.md#keybindings) | Search by action or key, record a second shortcut and choose when it works. Apply changes to one project or all projects. |
 | [Voice](docs/desktop.md#voice-dictation) | Choose a local speech model such as Parakeet or Qwen3 ASR. Press **Ctrl+Shift+Space** to dictate, then review the draft before sending. |

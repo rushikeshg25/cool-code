@@ -249,7 +249,7 @@ Search, the filter icon and the pencil share one row at the top of the sidebar. 
 - Click **Copy code** to copy only a code block. A check mark confirms the copy.
 - Consecutive tool calls share one line. The label shimmers while a tool runs, then shows a summary with any failures. Click the line to see individual calls. Click a finished call to read or copy its output. **Find** opens a matching result automatically. In **Activity**, each result opens independently of chat.
 - In long chats, the ticks on the left show your reading position in the accent color. Longer ticks mark prompts. Hover to preview a prompt, click to jump, or drag through a long reply. Scroll with the wheel or trackpad. To return to the newest reply, click **Jump to latest**, the down arrow beside Commands in the composer.
-- Closing the window discards unsent text, queued prompts and per-thread model choices. The desktop keeps these in memory and never adds pending prompts to the saved transcript.
+- By default, closing the window discards unsent text, queued prompts and per-thread model choices. Enable **Settings → Chat → Recover drafts on this device** to save plain text, selections and follow-ups privately in ~/.coolcode/desktop-drafts.json, outside the transcript. Each project has a new-chat draft and one slot per saved chat. Recovered queues always wait for **Resume**. Attachments and approval decisions stay out of recovery. **Clear saved drafts** keeps the open copies in memory. Turning recovery off also clears saved copies.
 
 ## What persists
 
