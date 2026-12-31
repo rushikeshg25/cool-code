@@ -6,6 +6,8 @@ The optional [Gio](https://gioui.org/) client runs the Go agent in the same proc
 
 This capture uses a temporary project and a scripted local provider. The edit, Git diff and Go test ran on the host.
 
+Read [twelve desktop workflows](desktop-workflows.md) for practical examples and the design references behind them.
+
 ## Build on Linux
 
 Use the Go version from [go.mod](../go.mod) with cgo enabled. On Ubuntu, install the native development libraries once.
