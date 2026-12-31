@@ -311,6 +311,9 @@ func (s *screen) composer(g C) D {
 	if len(s.extras.comments) > 0 {
 		parts = append(parts, rigid(s.commentButton()))
 	}
+	if o := s.extras.output; o != nil {
+		parts = append(parts, rigid(s.outputChip(o)))
+	}
 	for i, l := range s.extras.lines {
 		parts = append(parts, rigid(s.lineChip(i, l)))
 	}
