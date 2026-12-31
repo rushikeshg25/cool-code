@@ -87,6 +87,7 @@ func goLocations(ctx Context, q goQuery) types.ToolResult {
 	if err != nil {
 		return fail("Unreadable source", err.Error())
 	}
+	var pos string
 	argv := []string{q.Action, path}
 	if q.Action != "check" {
 		switch q.Action {
@@ -101,7 +102,7 @@ func goLocations(ctx Context, q goQuery) types.ToolResult {
 		if q.Line > len(lines) || q.Column > len(lines[q.Line-1]) || !bytes.HasPrefix(lines[q.Line-1][q.Column-1:], []byte(q.Pattern)) {
 			return fail("Stale position", "Read the file again and select the start of the identifier.")
 		}
-		pos := fmt.Sprintf("%s:%d:%d", path, q.Line, q.Column)
+		pos = fmt.Sprintf("%s:%d:%d", path, q.Line, q.Column)
 		argv = []string{q.Action, pos}
 		if q.Action == "references" {
 			argv = []string{"references", "-pos", pos, q.Pattern}
@@ -110,6 +111,11 @@ func goLocations(ctx Context, q goQuery) types.ToolResult {
 	deadline, cancel := context.WithTimeout(ctx.Context(), 45*time.Second)
 	defer cancel()
 	res := execute(deadline, ctx.RootDir, 45*time.Second, true, ctx.Gopls, argv...)
+	// Older gopls versions accept only a positional file:line:column.
+	// Never retry workspace failures or extend the original deadline.
+	if q.Action == "references" && res.exitCode == 2 && strings.HasPrefix(res.stderr, "flag provided but not defined: -pos") {
+		res = execute(deadline, ctx.RootDir, 45*time.Second, true, ctx.Gopls, "references", pos)
+	}
 	if !res.success {
 		return fail("gopls unavailable", res.summary("gopls")+" · check the configured executable, version and workspace.")
 	}

@@ -38,6 +38,10 @@ func TestApplyPatchMultipleFiles(t *testing.T) {
 	if err := os.WriteFile(a, []byte("first\nold\nlast\n"), 0755); err != nil {
 		t.Fatal(err)
 	}
+	// Establish the exact starting mode even with a restrictive umask.
+	if err := os.Chmod(a, 0755); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.WriteFile(gone, []byte("bye"), 0600); err != nil {
 		t.Fatal(err)
 	}
