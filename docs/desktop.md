@@ -6,6 +6,8 @@ The optional [Gio](https://gioui.org/) client runs the Go agent in the same proc
 
 This capture uses a temporary project and a scripted local provider. The edit, Git diff and Go test ran on the host.
 
+Read [twelve desktop workflows](desktop-workflows.md) for practical examples and the design references behind them.
+
 ## Install the desktop
 
 Choose a `cool-code-desktop_` download from [Releases](https://github.com/rushikeshg25/cool-code/releases/latest). Download the matching `.sha256` file. Check the package before opening it.

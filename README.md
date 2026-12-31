@@ -188,12 +188,16 @@ and how many failed. The final transcript lists results in request order.
 | Check task progress | `/tasks` |
 | Check command and edit approvals | `/permissions` |
 | Adjust reasoning effort or see estimated spend when available | `/effort` and `/cost` |
+| Manage desktop follow-ups | Click the queued count to pause, reorder, edit or remove messages |
+| Find code in the desktop | Ctrl+Shift+F to search, or type `@` and press Tab in the composer to pick a file |
+| Share a terminal failure once | Use **Find & select**, select the rows and choose **Attach once** |
+| Inspect the desktop agent | Open **Activity** for background jobs and the input budget, or **Permissions** for tool rules |
 | Collect desktop diff comments | Open `/diff`, select lines, then send **Comments** with your next message |
 | Include file lines in one prompt | `/attach @src/parser.go#20-45`, then send your question |
 | Find a saved conversation | `/sessions` for titles or `/sessions --text parser` for message text |
 | Quit | `/exit` (alias `/quit`) |
 
-See [context, checkpoints and automatic checks](docs/context-and-checks.md) for limits and examples.
+See [desktop workflows](docs/desktop-workflows.md) and [context, checkpoints and automatic checks](docs/context-and-checks.md) for limits and examples.
 
 `/compact` summarizes complete older turns and keeps recent conversation verbatim.
 Large tool results retain their beginning and end. If the older turns exceed the
