@@ -84,7 +84,7 @@ Press **F1** or choose **Settings → Keybindings**. Filter by command, key or f
 
 Click a condition to cycle through **Outside terminal**, **Always**, **Right pane open** and **Composer focused**. Choose Zed, VS Code or Cursor as the local editor. Its launcher must be on PATH.
 
-- Ctrl+[ and Ctrl+] move through visited threads. Ctrl+Shift+F searches project file contents using literal text and the current thread's grep permissions.
+- Ctrl+[ and Ctrl+] move through visited threads. Ctrl+Shift+F searches project files for literal text using the thread’s grep permissions. Matches are grouped by file. Click a match or use ↑, ↓ and Enter to preview up to 200 lines starting at the match. Escape returns to the results. Choose **Search** to refresh them after a file changes.
 - Ctrl+Alt+B toggles the pane. Ctrl+T chooses another tool and Ctrl+W hides an open pane. Ctrl+Alt+J opens side chat. Ctrl+Alt+O opens the project in the selected editor.
 
 ## Reading replies
@@ -101,7 +101,7 @@ In **Changes**, click a diff line or press **Ctrl+Shift+R** (**Cmd+Shift+R** on 
 
 Each note covers up to 20 lines on one side of one working or staged hunk. Deleted lines use the old file. Renames can appear as separate additions and deletions. The desktop checks the current permitted diff again before sending. Reselect or remove stale notes, and refresh incomplete diffs. Each excerpt and note is limited to 2 KiB, with up to 12 notes and 24 KiB total including file selections and labels.
 
-To include file lines once, open **File preview**, enter a range such as `20-45` and choose **Add lines to prompt**. Or enter `/attach @src/parser.go#20-45` in either client. Spaces in the path are fine. Click the attachment to review the excerpt or × to remove it. In the terminal, Ctrl+G attaches a reference on its own final line or removes the last selection. Plain paths and examples stay text. Up to three ranges are checked again at delivery, including queued prompts. Each range can include 500 lines or 8 KiB, with a combined 24 KiB limit including labels. Files must be readable UTF-8 text up to 16 MiB. Selections are never pinned or saved.
+To include file lines once, click the first line in a file preview and Shift-click the other end of the range. You can also type a range such as `20-45`. Choose **Add lines to prompt** when ready. Or enter `/attach @src/parser.go#20-45` in either client. Spaces in the path are fine. Click the attachment to review the excerpt or × to remove it. In the terminal, Ctrl+G attaches a reference on its own final line or removes the last selection. Plain paths and examples stay text. Up to three ranges are checked again at delivery, including queued prompts. Each range can include 500 lines or 8 KiB, with a combined 24 KiB limit including labels. Files must be readable UTF-8 text up to 16 MiB. Selections are never pinned or saved.
 
 Open **Settings → Chat** to change how the composer and saved conversations work on this device. **Preview Markdown as you type** shows a live excerpt above your draft. Turn on **Preview up to eight lines** for more context. The message keeps your original Markdown.
 

@@ -104,6 +104,8 @@ type screen struct {
 	queueExtras                []promptExtras
 	queueList                  *widget.List
 	lineRange                  widget.Editor
+	lineAnchor                 int
+	results                    []projectMatch
 	recovery                   *recovery
 	root                       string
 	theme                      *material.Theme
@@ -295,6 +297,7 @@ func (s *screen) show(panel string) {
 		s.crew.choosing = false
 	}
 	s.panel = panel
+	s.results = nil
 	s.focus = &s.editor
 	if panel == "Settings" {
 		s.focus = &s.preferences.search
@@ -466,25 +469,44 @@ func (s *screen) receive(e event) {
 	case "rejected":
 		s.restoreRejected()
 	case "inspect":
+		if e.name == "grep" {
+			if s.panel == "Search project" && strings.TrimSpace(s.pageSearch.Text()) == s.current.value {
+				s.results = e.matches
+				s.lines = nil
+				if len(e.matches) == 0 {
+					s.lines = []string{"No matching lines."}
+				} else if strings.HasSuffix(e.text, "[Results truncated; narrow path, include, or pattern.]") {
+					s.lines = []string{"Showing the first 100 results. Narrow your search."}
+				}
+				s.panelList.ScrollTo(0)
+				s.pageIndex = 0
+			}
+			return
+		}
+		s.lineAnchor = s.current.line
 		s.lineRange = widget.Editor{SingleLine: true}
 		if s.current.line > 0 {
 			s.lineRange.SetText(fmt.Sprint(s.current.line))
 		}
 		if s.current.dialog {
-			s.showFileOverlay(s.current.value, e.text, s.current.line)
+			if s.current.match != nil {
+				s.showFileOverlay(s.current.value, e.text, 0)
+				s.fileOverlay.offset = s.current.line - 1
+			} else {
+				s.showFileOverlay(s.current.value, e.text, s.current.line)
+			}
 			s.fileOverlay.canAttach = true
 			return
 		}
 		s.inspectArg = s.current.value
-		if e.name == "grep" {
-			s.lines = strings.Split(e.text, "\n")
-			s.panelList.ScrollTo(0)
-			return
-		}
 		if e.name == "glob" {
 			s.filePattern = s.inspectArg
 		}
-		s.lines = strings.Split(strings.TrimRight(e.text, "\r\n"), "\n")
+		text := e.text
+		if e.name != "read_file" {
+			text = strings.TrimRight(text, "\r\n")
+		}
+		s.lines = strings.Split(text, "\n")
 		s.show(map[string]string{"git_status": "Git status", "git_diff": "Changes", "glob": "Files", "read_file": "File preview"}[e.name])
 		if e.name == "git_diff" {
 			s.showDiff()

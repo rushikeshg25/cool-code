@@ -264,6 +264,7 @@ func (w *workspace) info() info {
 
 type request struct {
 	source                       *diffAnchor
+	match                        *projectMatch
 	reselect, editNote           int
 	extras                       promptExtras
 	hit                          *session.MessageHit
@@ -349,6 +350,11 @@ func (c *chat) configure(r request) error {
 }
 
 func (w *workspace) inspect(ctx context.Context, name, arg string) (string, error) {
+	return w.readInspection(ctx, request{action: name, value: arg}, &event{})
+}
+
+func (w *workspace) readInspection(ctx context.Context, r request, out *event) (string, error) {
+	name, arg := r.action, r.value
 	p := w.active.proc
 	args := map[string]any{}
 	switch name {
@@ -364,6 +370,10 @@ func (w *workspace) inspect(ctx context.Context, name, arg string) (string, erro
 		args["pattern"] = arg
 	case "read_file":
 		args["absolutePath"] = w.path(arg)
+		// Read from the actual hit even when it lies beyond the first 64 KiB.
+		if r.match != nil {
+			args["startLine"], args["endLine"] = r.line, r.line+199
+		}
 	default:
 		return "", errors.New("unknown inspector")
 	}
@@ -376,14 +386,33 @@ func (w *workspace) inspect(ctx context.Context, name, arg string) (string, erro
 	}
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
-	result := tools.RunReadOnly(tools.Context{RootDir: w.root, Config: config.Load(w.root), GitIgnore: project.NewGitIgnoreChecker(w.root), Ctx: ctx}, name, raw)
+	tc := tools.Context{RootDir: w.root, Config: config.Load(w.root), GitIgnore: project.NewGitIgnoreChecker(w.root), Ctx: ctx}
+	if name == "grep" {
+		tc.OnGrepMatch = func(path string, line int, preview string) {
+			rel, err := filepath.Rel(w.root, path)
+			if err == nil && filepath.IsLocal(rel) && !strings.ContainsAny(rel, "\r\n\t") && clean(rel) == rel {
+				out.matches = append(out.matches, projectMatch{rel, line, clean(preview)})
+			}
+		}
+	}
+	result := tools.RunReadOnly(tc, name, raw)
 	if result.Failed {
 		return "", errors.New(result.Display + " · " + result.LLMResult)
 	}
 	if name == "glob" && result.LLMResult == "" {
 		return "No matching files.", nil
 	}
-	return clean(result.LLMResult), nil
+	body := clean(result.LLMResult)
+	if name == "read_file" && strings.Count(body, "\n") != strings.Count(result.LLMResult, "\n") {
+		return "", errors.New("Redaction changed the line numbers. Choose a smaller range with /attach.")
+	}
+	if r.match != nil {
+		first, _, _ := strings.Cut(body, "\n")
+		if first != r.match.preview && !(strings.HasSuffix(r.match.preview, " [line truncated]") && strings.HasPrefix(first, strings.TrimSuffix(r.match.preview, " [line truncated]"))) {
+			return "", errors.New("This result changed. Search again to see the current line.")
+		}
+	}
+	return body, nil
 }
 func (w *workspace) path(s string) string {
 	if filepath.IsAbs(s) {
@@ -499,9 +528,11 @@ func (w *workspace) run(ctx context.Context, r request, b *bridge) error {
 		}
 		return err
 	case "git_status", "git_diff", "glob", "read_file", "grep":
-		body, err := w.inspect(ctx, r.action, r.value)
+		out := event{kind: "inspect", name: r.action}
+		body, err := w.readInspection(ctx, r, &out)
 		if err == nil {
-			b.emit(event{kind: "inspect", name: r.action, text: body})
+			out.text = body
+			b.emit(out)
 		}
 		return err
 	}

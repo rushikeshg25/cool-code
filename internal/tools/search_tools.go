@@ -217,6 +217,9 @@ var grepTool = Tool{
 					if len(preview) < len(line) {
 						preview += " [line truncated]"
 					}
+					if ctx.OnGrepMatch != nil {
+						ctx.OnGrepMatch(file, lineNo, preview)
+					}
 					matches = append(matches, file+":"+itoa(lineNo)+": "+preview)
 				}
 			}
