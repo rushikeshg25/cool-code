@@ -160,6 +160,7 @@ func (s *screen) answerBody(key string, m *entry) W {
 }
 
 type fileOverlay struct {
+	excerpts  []entry
 	canAttach bool
 	output    *outputView
 	offset    int
@@ -183,6 +184,9 @@ func (s *screen) closeOverlay() {
 	s.fileOverlay = nil
 	s.queueList = nil
 	s.focus = &s.editor
+	if s.searching {
+		s.focus = &s.search
+	}
 	if restoreShell {
 		s.terminal.focus = true
 		s.focus = nil
@@ -194,6 +198,13 @@ func (s *screen) closeOverlay() {
 func (s *screen) overlayView(g C) D {
 	f := s.fileOverlay
 	head := row(flex(s.label(f.path, 14, s.fg, true)), rigid(s.toolButton("file-close", "Close preview", icons.NavigationClose, s.closeOverlay)))
+	if f.excerpts != nil {
+		rows := s.list(&f.list, len(f.excerpts), func(g C, i int) D {
+			r := f.excerpts[i]
+			return pad(0, 7, col(rigid(s.label(r.role, 12, s.muted, true)), gap(4), rigid(s.body(r.body, s.fg, false))))(g)
+		})
+		return pad(18, 12, col(rigid(head), gap(8), rigid(s.lineRule), flex(rows)))(g)
+	}
 	list := s.list(&f.list, len(f.lines), func(g C, i int) D {
 		if f.output != nil && f.output.find.selected(i) {
 			return surface(s.hover, s.accentText, 4, func(g C) D { return s.sourceRow(g, i+1, f.lines[i]) })(g)

@@ -95,6 +95,13 @@ func (s *screen) threadActions(t thread) []threadAction {
 		{pin, mark, func() { p := t.prefs; p.Pinned = !p.Pinned; s.changeThread(t, p) }},
 		{"Rename", icons.EditorModeEdit, s.renameThread},
 	}
+	if t.id != s.active.id && t.updated != "" {
+		actions = append(actions, threadAction{"Preview", icons.ActionVisibility, func() {
+			s.closeThreadMenu()
+			s.drawer = false
+			s.start(request{action: "preview-thread", value: t.id, dialog: true})
+		}})
+	}
 	// Fork copies the loaded conversation, so only offer it on its own row.
 	if t.id == s.active.id && len(s.messages) > 0 {
 		actions = append(actions, threadAction{"Fork thread", icons.EditorMergeType, s.action("fork", "")})

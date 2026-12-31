@@ -231,6 +231,45 @@ func TestLatestAndCopyCode(t *testing.T) {
 	}
 }
 
+func TestPreviewDoesNotSwitchThreads(t *testing.T) {
+	w, b := testWorkspace(t)
+	w.active.proc.Restore(transcript(10), "", nil)
+	if err := w.save(); err != nil {
+		t.Fatal(err)
+	}
+	saved := w.active.thread
+	if err := w.open(""); err != nil {
+		t.Fatal(err)
+	}
+	active := w.active
+	s, press := keyboard(t)
+	s.info = w.info()
+	s.editor.SetText("draft")
+	s.queue = []string{"later"}
+	s.paused = true
+	s.openThreadMenu(saved, 0)
+	press(key.NameF10, 0)
+	s.buttons["thread-Preview"].Click()
+	press(key.NameF10, 0)
+	if len(s.jobs) != 1 || s.menu != nil {
+		t.Fatal("missing preview request")
+	}
+	b.emit = s.receive
+	if err := w.run(t.Context(), (<-s.jobs).req, b); err != nil {
+		t.Fatal(err)
+	}
+	info := w.info()
+	s.receive(event{kind: "done", state: &info})
+	press(key.NameF10, 0)
+	if s.fileOverlay == nil || len(s.fileOverlay.excerpts) == 0 || len(s.fileOverlay.excerpts) > 6 {
+		t.Fatal("missing preview")
+	}
+	press(key.NameEscape, 0)
+	if s.overlayOpen() || w.active != active || s.active.id != active.id || s.editor.Text() != "draft" || len(s.queue) != 1 || s.queue[0] != "later" || !s.paused || len(s.chrome.trail) != 0 || len(s.messages) > 0 {
+		t.Fatal("preview disturbed working thread")
+	}
+}
+
 func TestRestoreArchivedByKeyboard(t *testing.T) {
 	// A key may arrive before another animation or blink triggers a frame.
 	s, press := keyboardFrames(t, image.Pt(1140, 760), 1)
@@ -251,7 +290,7 @@ func TestRestoreArchivedByKeyboard(t *testing.T) {
 		t.Fatal("no menu")
 	}
 	press(key.NameUpArrow, 0)
-	if s.menu == nil || s.menu.index != 2 {
+	if s.menu == nil || s.menu.index != 3 || s.threadActions(s.menu.item)[s.menu.index].label != "Restore" {
 		t.Fatal("first arrow key did not select Restore")
 	}
 	press(key.NameReturn, 0)

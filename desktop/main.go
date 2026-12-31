@@ -371,6 +371,9 @@ func (s *screen) add(row entry) {
 }
 func (s *screen) receive(e event) {
 	switch e.kind {
+	case "preview-thread":
+		s.showFileOverlay("Recent messages", "", 0)
+		s.fileOverlay.excerpts = e.messages
 	case "matches":
 		s.receiveMatches(e)
 	case "draft-error":
@@ -657,6 +660,10 @@ func (s *screen) receive(e event) {
 		if e.failed && s.current.action == "btw" {
 			s.aside.rows = append(s.aside.rows, entry{role: "Error", body: e.text, failed: true})
 			s.aside.list.ScrollTo(len(s.aside.rows))
+			return
+		}
+		if e.failed && s.current.action == "preview-thread" {
+			s.showFileOverlay("Thread preview", e.text, 0)
 			return
 		}
 		if e.failed && s.current.dialog {

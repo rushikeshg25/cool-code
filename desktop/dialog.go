@@ -63,7 +63,9 @@ func (s *screen) dialog(g C) D {
 		content = s.queueView
 	} else if s.fileOverlay != nil {
 		size = image.Pt(g.Dp(900), g.Dp(720))
-		if f := s.fileOverlay; f.canAttach || f.output != nil {
+		if f := s.fileOverlay; f.excerpts != nil {
+			size = image.Pt(g.Dp(590), g.Dp(82)+g.Dp(84)*len(f.excerpts))
+		} else if f.canAttach || f.output != nil {
 			size.Y = min(size.Y, g.Dp(190)+len(f.lines)*g.Dp(24))
 		}
 		content = s.overlayView
