@@ -170,6 +170,8 @@ func (w *workspace) history(b *bridge, older bool) {
 		case llm.RoleUser:
 			if question, ok := strings.CutPrefix(m.Text, "[SYSTEM: USER INTERRUPTED WITH NEW MESSAGE]\n"); ok {
 				m.Text = question
+			} else if question, ok := strings.CutPrefix(m.Text, agent.ImagePromptPrefix); ok {
+				m.Text = "[Image] " + question
 			} else if strings.HasPrefix(m.Text, "[SYSTEM:") {
 				continue
 			}

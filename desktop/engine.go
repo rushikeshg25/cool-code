@@ -78,7 +78,8 @@ func preview(raw json.RawMessage) string {
 				break
 			}
 			if m.Role == llm.RoleUser && !strings.HasPrefix(m.Text, "[SYSTEM:") {
-				return short(security.SanitizeLine(security.Redact(m.Text)), 90)
+				question := strings.TrimPrefix(m.Text, agent.ImagePromptPrefix)
+				return short(security.SanitizeLine(security.Redact(question)), 90)
 			}
 		}
 	}

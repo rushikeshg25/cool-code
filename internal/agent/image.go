@@ -10,6 +10,9 @@ import (
 	"github.com/rushikeshg25/cool-code/internal/tools"
 )
 
+// ImagePromptPrefix records why the attachment is absent from saved history.
+const ImagePromptPrefix = "[User-selected image, available on this request only]\n"
+
 func (p *Processor) ProcessImage(ctx context.Context, path, query string, r Reporter) (string, error) {
 	return p.processImage(ctx, path, query, r, tools.SelectedImage)
 }
@@ -37,5 +40,5 @@ func (p *Processor) processImage(ctx context.Context, path, query string, r Repo
 		return "", err
 	}
 	image := &llm.InlineImage{MIME: mime, Data: base64.StdEncoding.EncodeToString(data)}
-	return p.processQuery(ctx, "[User-selected image, available on this request only]\n"+query, r, image)
+	return p.processQuery(ctx, ImagePromptPrefix+query, r, image)
 }
