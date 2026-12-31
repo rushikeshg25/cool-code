@@ -59,9 +59,13 @@ func (s *screen) dialog(g C) D {
 		content = s.settingsDialog
 	}
 	if s.queueList != nil {
+		size.Y = min(size.Y, g.Dp(100)+len(s.queue)*g.Dp(80))
 		content = s.queueView
 	} else if s.fileOverlay != nil {
 		size = image.Pt(g.Dp(900), g.Dp(720))
+		if f := s.fileOverlay; f.canAttach || f.output != nil {
+			size.Y = min(size.Y, g.Dp(190)+len(f.lines)*g.Dp(24))
+		}
 		content = s.overlayView
 	}
 	if g.Constraints.Max.X < g.Dp(700) || g.Constraints.Max.Y < g.Dp(480) {

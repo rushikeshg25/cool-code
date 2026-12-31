@@ -497,8 +497,8 @@ func (s *screen) receive(e event) {
 		}
 		if s.current.dialog {
 			if s.current.match != nil {
-				s.showFileOverlay(s.current.value, e.text, 0)
-				s.fileOverlay.offset = s.current.line - 1
+				s.showFileOverlay(s.current.value, e.text, max(1, s.current.line-e.lineOffset-2))
+				s.fileOverlay.offset = e.lineOffset
 			} else {
 				s.showFileOverlay(s.current.value, e.text, s.current.line)
 			}

@@ -102,6 +102,8 @@ func (s *screen) outputDialog(g C, f *fileOverlay, head, list W) D {
 	var add func()
 	if o != nil {
 		add = func() {
+			// A single row can still reference the entire snapshot.
+			o.text = strings.Clone(o.text)
 			s.extras.output = o
 			s.closeOverlay()
 			s.terminal.focus = false

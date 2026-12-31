@@ -372,9 +372,9 @@ func (w *workspace) readInspection(ctx context.Context, r request, out *event) (
 		args["pattern"] = arg
 	case "read_file":
 		args["absolutePath"] = w.path(arg)
-		// Read from the actual hit even when it lies beyond the first 64 KiB.
 		if r.match != nil {
-			args["startLine"], args["endLine"] = r.line, r.line+199
+			out.lineOffset = max(0, r.line-1-8)
+			args["startLine"], args["endLine"] = out.lineOffset+1, out.lineOffset+200
 		}
 	default:
 		return "", errors.New("unknown inspector")
@@ -398,21 +398,30 @@ func (w *workspace) readInspection(ctx context.Context, r request, out *event) (
 		}
 	}
 	result := tools.RunReadOnly(tc, name, raw)
+	body := clean(result.LLMResult)
+	// A long line above a hit can exhaust the reader's 64 KiB budget.
+	// Retry at the hit with the same permissions, deadline and size limit.
+	if r.match != nil && out.lineOffset < r.line-1 && (result.Failed || !r.match.matches(body, out.lineOffset)) {
+		out.lineOffset = r.line - 1
+		args["startLine"] = r.line
+		raw, err = json.Marshal(args)
+		if err != nil {
+			return "", err
+		}
+		result = tools.RunReadOnly(tc, name, raw)
+		body = clean(result.LLMResult)
+	}
 	if result.Failed {
 		return "", errors.New(result.Display + " · " + result.LLMResult)
 	}
 	if name == "glob" && result.LLMResult == "" {
 		return "No matching files.", nil
 	}
-	body := clean(result.LLMResult)
 	if name == "read_file" && strings.Count(body, "\n") != strings.Count(result.LLMResult, "\n") {
 		return "", errors.New("Redaction changed the line numbers. Choose a smaller range with /attach.")
 	}
-	if r.match != nil {
-		first, _, _ := strings.Cut(body, "\n")
-		if first != r.match.preview && !(strings.HasSuffix(r.match.preview, " [line truncated]") && strings.HasPrefix(first, strings.TrimSuffix(r.match.preview, " [line truncated]"))) {
-			return "", errors.New("This result changed. Search again to see the current line.")
-		}
+	if r.match != nil && !r.match.matches(body, out.lineOffset) {
+		return "", errors.New("This result changed. Search again to see the current line.")
 	}
 	return body, nil
 }
