@@ -14,25 +14,39 @@ import (
 )
 
 var readFileTool = Tool{
-	Name: "read_file",
-	Description: "Reads and returns the content of a specified file from the local filesystem. " +
-		"Returns at most 2000 lines or 64 KiB with continuation hints. Supports specific line ranges.",
-	ReadOnly: true,
+	Name:        "read_file",
+	Description: "Read up to 2000 lines or 64 KiB with continuation hints. Omit both bounds or set both to 0 for the first page.",
+	ReadOnly:    true,
 	Schema: obj(map[string]any{
-		"absolutePath": strProp("The absolute path to the file to read. Relative paths are not supported."),
-		"startLine":    numProp("Optional: 1-based line to start reading from. Requires endLine."),
-		"endLine":      numProp("Optional: 1-based line to read until. Requires startLine."),
-	}, "absolutePath"),
+		"path":      strProp("Project-relative path preferred. Use an absolute path for added directories."),
+		"startLine": numProp("Optional: 1-based line to start reading from. Requires endLine."),
+		"endLine":   numProp("Optional: 1-based line to read until. Requires startLine."),
+	}, "path"),
 	Execute: func(ctx Context, args json.RawMessage) types.ToolResult {
 		var a struct {
-			AbsolutePath string `json:"absolutePath"`
+			Path         string `json:"path"`
+			AbsolutePath string `json:"absolutePath"` // previous schema and desktop
 			StartLine    *int   `json:"startLine"`
 			EndLine      *int   `json:"endLine"`
 		}
 		if err := json.Unmarshal(args, &a); err != nil {
 			return fail("Invalid arguments", err.Error())
 		}
-		resolved, reason := ResolveReadPath(a.AbsolutePath, ctx)
+		path := a.AbsolutePath
+		if a.Path != "" {
+			if path != "" {
+				return fail("Invalid arguments", "Supply only path.")
+			}
+			path = a.Path
+			if !filepath.IsAbs(path) {
+				// Do not clean away a symlink/.. sequence before validation.
+				if !filepath.IsLocal(path) || strings.Contains("/"+filepath.ToSlash(path)+"/", "/../") {
+					return fail("Invalid path", "Use a project-relative path without parent segments.")
+				}
+				path = filepath.Join(ctx.RootDir, path)
+			}
+		}
+		resolved, reason := ResolveReadPath(path, ctx)
 		if reason != "" {
 			return fail("Blocked by guardrails", reason)
 		}
@@ -40,7 +54,9 @@ var readFileTool = Tool{
 			return fail("Read failed", v)
 		}
 		rel := toRelative(resolved, ctx.RootDir)
-		if a.StartLine == nil && a.EndLine == nil {
+		// Some models fill both optional numeric fields with zero for a whole-file read.
+		zeroPair := a.StartLine != nil && a.EndLine != nil && *a.StartLine == 0 && *a.EndLine == 0
+		if (a.StartLine == nil && a.EndLine == nil) || zeroPair {
 			start, end := 1, int(^uint(0)>>1)
 			a.StartLine, a.EndLine = &start, &end
 		}
