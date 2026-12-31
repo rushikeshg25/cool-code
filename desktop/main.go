@@ -402,6 +402,9 @@ func (s *screen) receive(e event) {
 		s.follow = false
 		s.history.ScrollTo(max(0, n-3))
 	case "history":
+		if s.overlayOpen() {
+			s.closeOverlay()
+		}
 		if s.current.action == "project" {
 			s.activateProject(s.current.value, e.name)
 		}
@@ -459,7 +462,11 @@ func (s *screen) receive(e event) {
 			s.modelMenu.list.ScrollTo(0)
 		}
 	case "action-output":
-		s.showFileOverlay(e.name, e.text, 0)
+		status := "Completed"
+		if e.failed {
+			status = "Failed"
+		}
+		s.showOutput("Project action · "+status+" · "+e.name, e.text, 0)
 	case "aside-answer":
 		s.aside.rows = append(s.aside.rows, entry{role: "Cool-Code", body: e.text})
 		s.aside.list.ScrollTo(len(s.aside.rows))
@@ -854,6 +861,9 @@ func (s *screen) update(g layout.Context) C {
 		return g
 	}
 	if s.overlayOpen() {
+		if f := s.fileOverlay; f != nil && f.output != nil {
+			f.updateOutput(g)
+		}
 		return g
 	}
 	if s.menu == nil && s.pending == nil && !s.drawer {

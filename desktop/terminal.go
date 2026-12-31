@@ -177,14 +177,25 @@ func (s *screen) terminalView(g C) D {
 	if term.overflow.Swap(false) {
 		t.problem = "Terminal input buffer full. Check the current line before continuing."
 	}
-	head := row(flex(s.label(title, 13, s.fg, true)), rigid(s.button("term-copy", "Copy view", icons.ContentContentCopy, false, func() {
+	selectOutput := s.button("term-select", "Find & select", icons.ActionSearch, false, func() {
+		term.mu.Lock()
+		history := term.vt.ScrollbackLen()
+		if term.vt.IsAltScreen() {
+			history = 0
+		}
+		first := history - term.vt.ScrollOffset()
+		text := terminalRows(term.vt, -history, term.vt.Height())
+		term.mu.Unlock()
+		s.showOutput("Terminal", text, first)
+	})
+	head := row(flex(s.label(title, 13, s.fg, true)), rigid(selectOutput), rigid(s.toolButton("term-copy", "Copy view", icons.ContentContentCopy, func() {
 		term.mu.Lock()
 		view := terminalLines(term.vt)
 		term.mu.Unlock()
 		g.Execute(clipboard.WriteCmd{Type: "text/plain", Data: io.NopCloser(strings.NewReader(view))})
 	})), rigid(action))
 	body := surface(s.bg, s.border, 8, pad(10, 8, s.terminalGrid))
-	note, c := "Only you can type here. Output stays out of chat.", s.muted
+	note, c := "Only lines you attach go to chat.", s.muted
 	if t.problem != "" {
 		note, c = t.problem, s.warn
 	}
@@ -199,8 +210,12 @@ func terminalCell(v *cvt.Emulator, x, y int) *uv.Cell {
 }
 
 func terminalLines(v *cvt.Emulator) string {
+	return terminalRows(v, -v.ScrollOffset(), v.Height()-v.ScrollOffset())
+}
+
+func terminalRows(v *cvt.Emulator, first, last int) string {
 	var lines []string
-	for y := -v.ScrollOffset(); y < v.Height()-v.ScrollOffset(); y++ {
+	for y := first; y < last; y++ {
 		var line strings.Builder
 		for x := 0; x < v.Width(); x++ {
 			if cell := terminalCell(v, x, y); cell != nil && cell.Style.Attrs&uv.AttrConceal == 0 {

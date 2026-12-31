@@ -75,7 +75,7 @@ Open **Settings → Projects** or type `/projects`. Add the full path to an exis
 
 - Choose a project to set its display name and a one to three character icon. Link other local checkouts to share the name, icon and actions. Each checkout keeps separate threads. Search by name or path with **Ctrl+O**.
 - Add a **Default action** for all projects or a **Project action** for one project and its checkouts. A project action with the same name replaces its default. An optional shortcut uses Ctrl+Alt+1 through Ctrl+Alt+9 (Cmd+Alt on macOS).
-- Run an action from **Project tools** or its shortcut. Check the command and current folder before choosing **Allow once**. Actions require Bash on PATH, respect a thread's shell denial and time out after five minutes. The result opens in a preview. Actions run locally without a model.
+- Run an action from **Project tools** or its shortcut. Check the command and current folder before choosing **Allow once**. Actions require Bash on PATH, respect a thread's shell denial and time out after five minutes. The result opens in a searchable preview showing whether it succeeded. Actions run locally without a model.
 - Personalizations and commands are saved on this device in `~/.coolcode/desktop-projects.json`. Keep secrets out of commands.
 
 ## Keybindings
@@ -135,10 +135,17 @@ Select the right pane icon in the header or **+** in an open pane. While the pic
 Press **Ctrl + backtick** or use `/terminal` to start an interactive shell in the project folder. Each folder has its own shell. It keeps running when you switch threads or projects. Return to the folder and reopen Terminal to use the same shell. On Unix the desktop starts zsh, bash or fish without your usual interactive configuration, or falls back to `/bin/sh`. On Windows it starts `cmd.exe /D`.
 
 - Scroll with the wheel, drag the scrollbar or use **Shift+Page Up** and **Shift+Page Down**. The shell keeps up to 2,000 lines of scrollback.
+- **Find & select** opens a local snapshot of the terminal and its scrollback. Type to find matching rows. Enter and Shift+Enter move between matches. Closing the snapshot returns to the shell.
 - **Copy view** copies the visible rows. **Ctrl+Shift+V** pastes a single line of up to 4 KiB without control characters. Press Enter to run it.
 - **Ctrl+C** interrupts the foreground command. **End shell** stops the shell. Choose **New shell** to start over. Closing the window ends all its project shells.
 
-Commands you type here run with your account’s permissions, without agent approval prompts. The desktop does not send the terminal buffer to the model or save it in the chat. The agent runs its own commands separately. Both can change files in the same project.
+Commands you type here run with your account’s permissions, without agent approval prompts. The agent runs its own commands separately. Both can change files in the same project.
+
+### Attach output once
+
+In the terminal snapshot, a project action result or the browser’s **Console → Find & select output**, click a line and Shift-click to extend the selection. Check the highlighted rows for sensitive text. Automatic redaction cannot detect every secret. Choose **Attach once** to add an excerpt to the draft, then type your question. Click the attachment to review it or × to remove it before sending.
+
+The desktop sends only the selected rows with that prompt. The excerpt stays out of draft recovery and saved message text. Each prompt accepts one output excerpt of up to 500 rows or 8 KiB, within the 24 KiB attachment budget. Opening a snapshot does not rerun a command or refresh a page.
 
 ## Integrated browser
 

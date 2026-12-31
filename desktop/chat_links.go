@@ -161,6 +161,7 @@ func (s *screen) answerBody(key string, m *entry) W {
 
 type fileOverlay struct {
 	canAttach bool
+	output    *outputView
 	offset    int
 	path      string
 	lines     []string
@@ -178,9 +179,14 @@ func (s *screen) showFileOverlay(path, body string, line int) {
 }
 func (s *screen) overlayOpen() bool { return s.fileOverlay != nil || s.queueList != nil }
 func (s *screen) closeOverlay() {
+	restoreShell := s.fileOverlay != nil && s.fileOverlay.output != nil && s.panel == "Terminal"
 	s.fileOverlay = nil
 	s.queueList = nil
 	s.focus = &s.editor
+	if restoreShell {
+		s.terminal.focus = true
+		s.focus = nil
+	}
 	if s.panel == "Search project" {
 		s.focus = &s.pageSearch
 	}
@@ -189,11 +195,17 @@ func (s *screen) overlayView(g C) D {
 	f := s.fileOverlay
 	head := row(flex(s.label(f.path, 14, s.fg, true)), rigid(s.toolButton("file-close", "Close preview", icons.NavigationClose, s.closeOverlay)))
 	list := s.list(&f.list, len(f.lines), func(g C, i int) D {
-		if f.canAttach {
+		if f.output != nil && f.output.find.selected(i) {
+			return surface(s.hover, s.accentText, 4, func(g C) D { return s.sourceRow(g, i+1, f.lines[i]) })(g)
+		}
+		if f.canAttach || f.output != nil {
 			return s.sourceRow(g, i+1+f.offset, f.lines[i])
 		}
 		return s.codeLine(f.lines[i])(g)
 	})
+	if f.output != nil {
+		return s.outputDialog(g, f, head, list)
+	}
 	if f.canAttach {
 		return pad(16, 10, col(rigid(head), gap(8), flex(list), gap(6), rigid(s.attachLines(f.path))))(g)
 	}

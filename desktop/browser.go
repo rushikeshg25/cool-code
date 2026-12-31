@@ -268,6 +268,11 @@ func (s *screen) browserView(g C) D {
 		if w.tab == "text" {
 			lines = w.snapshot
 		}
+		if w.tab == "console" && len(lines) > 0 {
+			parts = append(parts, rigid(s.button("select-console", "Find & select output", icons.ActionSearch, false, func() {
+				s.showOutput("Browser console", strings.Join(lines, "\n"), w.list.Position.First)
+			})))
+		}
 		body = s.list(&w.list, len(lines), func(g C, i int) D {
 			line := pad(9, 3, s.body(lines[i], s.fg, true))
 			if s.find.selected(i) {
