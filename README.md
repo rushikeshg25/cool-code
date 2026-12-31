@@ -36,7 +36,6 @@ ran the Go tests and displayed the Git diff.*
 
 **Desktop** · [Install a package for Ubuntu, macOS or Windows](docs/desktop.md#install-the-desktop).
 Open a trusted folder and press **Ctrl+M** (**Cmd+M** on macOS) to [connect a model](docs/desktop.md#first-conversation).
-For the [new desktop settings](#desktop), build from source.
 
 **Terminal** · Download a `cool-code_*.tar.gz` archive from [Releases](https://github.com/rushikeshg25/cool-code/releases/latest)
 for Linux or macOS (x64 and Arm64) or Windows (x64). Extract the archive,
@@ -77,8 +76,8 @@ Review the [trust model](SECURITY.md#trust-model) before opening sensitive code.
 
 ## Desktop
 
-The combined model menu, chat preferences, project actions and editable shortcuts require a build newer than v2.11.0.
-On Linux, install the [native build dependencies](docs/desktop.md#build-on-linux)
+[Download the desktop app](https://github.com/rushikeshg25/cool-code/releases/latest) or build it from source.
+To build on Linux, install the [native dependencies](docs/desktop.md#build-on-linux)
 and run these commands from the repository root.
 
 ```sh
@@ -142,7 +141,7 @@ Use `/permissions reset TOOL` to restore the default for one tool.
 `/yolo on` skips default approvals for this run. Explicit ask and deny rules
 still apply. Use `/yolo off` to restore the original settings.
 
-**Upgrading from v2.11.0** · The current source removes the mode picker,
+**Upgrading from v2.11.0** · Version 2.12.0 removes the mode picker,
 related slash commands, `--mode` and `--read-only`. Those flags now fail at
 startup. The JSON output no longer includes `mode` or `read_only`. Older restricted chats keep their
 restrictions as individual tool denials. Review them with `/permissions`.
@@ -333,6 +332,40 @@ and [verification](docs/harness-reliability.md) for tool behavior and examples.
 See the [previous README](README-v1.md) for [earlier releases](README-v1.md#changelog).
 
 <!-- The release workflow extracts notes under a heading of the form ### X.Y.Z: Title. -->
+
+### 2.12.0: A connected desktop workspace and local dictation
+
+Follow a bug from terminal output to source code and Git diff without leaving the conversation. You can now choose exactly which lines to share with the agent.
+
+**Before upgrading from v2.11.0**
+
+The mode picker, mode commands, `--mode` and `--read-only` have been removed. Scripts that pass those flags will fail at startup. JSON output no longer includes `mode` or `read_only`. Existing restricted chats keep their restrictions as individual tool denials. Check `/permissions` before resuming work. Use `/review` or a read-only subagent when you need enforced inspection.
+
+**What changed**
+
+- **Share a smaller example.** Type `@parser` and press Tab to find a file. Select lines in the preview or use `/attach @src/parser.go#20-45` in the terminal. You can also attach selected rows from terminal output, a project action or the browser console to one prompt.
+- **Review changes beside chat.** Search across files, jump between diff hunks and leave local comments for the next turn. Resize the right pane or switch between the terminal, browser, files and agent reports.
+- **Keep your place.** Switch projects in one window, preview saved threads, fork a reply and reorder paused follow-ups. Draft recovery is optional. Markdown renders as replies arrive, and tool calls expand on demand.
+- **Control the agent.** Choose the model, reasoning effort and optional Fast mode in the composer. Fast mode may cost more. Inspect tool permissions, check context estimates, unpin files or stop a background job.
+- **Make the workspace yours.** Customize themes, project actions and keyboard shortcuts. Dictate a draft locally with Parakeet or another supported speech model, then review it before sending.
+
+See [desktop workflows](https://github.com/rushikeshg25/cool-code/blob/v2.12.0/docs/desktop-workflows.md) for examples and [voice setup](https://github.com/rushikeshg25/cool-code/blob/v2.12.0/docs/desktop.md#voice-dictation) for the optional speech engine.
+
+**Desktop downloads**
+
+| System | Intel / AMD x64 | Arm64 |
+| --- | --- | --- |
+| Ubuntu 24.04 | [Debian package](https://github.com/rushikeshg25/cool-code/releases/download/v2.12.0/cool-code-desktop_ubuntu_amd64.deb) | [Debian package](https://github.com/rushikeshg25/cool-code/releases/download/v2.12.0/cool-code-desktop_ubuntu_arm64.deb) |
+| macOS | [Intel app](https://github.com/rushikeshg25/cool-code/releases/download/v2.12.0/cool-code-desktop_macos_amd64.zip) | [Apple silicon app](https://github.com/rushikeshg25/cool-code/releases/download/v2.12.0/cool-code-desktop_macos_arm64.zip) |
+| Windows | [Portable ZIP](https://github.com/rushikeshg25/cool-code/releases/download/v2.12.0/cool-code-desktop_windows_amd64.zip) | — |
+
+The macOS apps are ad-hoc signed and have no Apple notarization. The Windows executable has no Authenticode signature. Your OS may show a warning. See the [installation guide](https://github.com/rushikeshg25/cool-code/blob/v2.12.0/docs/desktop.md#install-the-desktop) for setup and the optional browser driver.
+
+**Terminal downloads**
+
+[Linux x64](https://github.com/rushikeshg25/cool-code/releases/download/v2.12.0/cool-code_linux_amd64.tar.gz) · [Linux Arm64](https://github.com/rushikeshg25/cool-code/releases/download/v2.12.0/cool-code_linux_arm64.tar.gz) · [macOS Intel](https://github.com/rushikeshg25/cool-code/releases/download/v2.12.0/cool-code_darwin_amd64.tar.gz) · [macOS Apple silicon](https://github.com/rushikeshg25/cool-code/releases/download/v2.12.0/cool-code_darwin_arm64.tar.gz) · [Windows x64](https://github.com/rushikeshg25/cool-code/releases/download/v2.12.0/cool-code_windows_amd64.tar.gz)
+
+Each download has a SHA-256 checksum, Sigstore bundle and SPDX software bill of materials.
 
 ### 2.11.0: Cool-Code Desktop and simpler modes
 
