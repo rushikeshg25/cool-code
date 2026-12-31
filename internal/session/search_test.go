@@ -41,6 +41,32 @@ func TestMessageSearch(t *testing.T) {
 	}
 }
 
+func TestPreviewOnlyVisibleTextInCurrentProject(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	d := Data{ID: NewID(), Cwd: "mine", Messages: json.RawMessage("[" + strings.Repeat("{\"role\":\"user\",\"text\":\"first\"},", 6) +
+		"{\"role\":\"assistant\",\"text\":\"reply apiKey: hardcoded-secret-value\"}," +
+		"{\"role\":\"user\",\"text\":\"[SYSTEM: hidden]\"}," +
+		"{\"role\":\"user\",\"text\":\"[User-selected image, private]\"}," +
+		"{\"role\":\"tool\",\"text\":\"log\"}]")}
+	if err := Save(d); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := PreviewMessages("mine", d.ID)
+	if err != nil || len(rows) != 6 || rows[0].Index != 1 || rows[5].Role != "assistant" || !strings.Contains(rows[5].Excerpt, "reply") || strings.Contains(rows[5].Excerpt, "hardcoded") {
+		t.Fatal(rows, err)
+	}
+	if _, err := PreviewMessages("other", d.ID); err == nil {
+		t.Fatal("previewed another project")
+	}
+	path, _ := pathFor(d.ID)
+	if err := os.Truncate(path, 8<<20+1); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := PreviewMessages("mine", d.ID); err == nil || !strings.Contains(err.Error(), "8 MiB") {
+		t.Fatal(err)
+	}
+}
+
 func BenchmarkSearch1000(b *testing.B) {
 	b.Setenv("HOME", b.TempDir())
 	for i := range 1000 {

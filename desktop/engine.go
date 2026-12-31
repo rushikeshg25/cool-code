@@ -467,6 +467,24 @@ func (w *workspace) run(ctx context.Context, r request, b *bridge) error {
 	switch r.action {
 	case "project-action":
 		return w.runAction(ctx, r.script, b)
+	case "preview-thread":
+		rows, err := session.PreviewMessages(w.root, r.value)
+		if err != nil {
+			return err
+		}
+		if len(rows) == 0 {
+			return errors.New("no saved messages to preview")
+		}
+		out := event{kind: "preview-thread"}
+		for _, row := range rows {
+			role := "Assistant"
+			if row.Role == "user" {
+				role = "You"
+			}
+			out.messages = append(out.messages, entry{role: role, body: row.Excerpt})
+		}
+		b.emit(out)
+		return nil
 	case "organize":
 		return w.organizeThread(r.organize, b)
 	case "older":

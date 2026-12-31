@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -16,8 +17,8 @@ import (
 // Index addresses the saved array, including hidden messages and tool calls.
 // Never keep a transcript or an attachment in a search result.
 type MessageHit struct {
-	ID, Title, Updated, Excerpt string
-	Index                       int
+	ID, Title, Updated, Excerpt, Role string
+	Index                             int
 }
 
 func excerpt(s, query string) string {
@@ -37,6 +38,65 @@ func excerpt(s, query string) string {
 		text += "…"
 	}
 	return text
+}
+
+type textSnapshot struct {
+	ID, Cwd, UpdatedAt string
+	Messages           []textMessage
+}
+
+type textMessage struct{ Role, Text string }
+
+func (m textMessage) visible() bool {
+	return (m.Role == "user" || m.Role == "assistant") && !strings.HasPrefix(m.Text, "[SYSTEM:") && !strings.HasPrefix(m.Text, "[User-selected image,")
+}
+
+// Decode just searchable text. Opening a preview must never restore a
+// session's filesystem grants, tool history, images or provider state.
+func readTextSnapshot(path, root, id string) (*textSnapshot, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	data, err := io.ReadAll(io.LimitReader(f, 8<<20+1))
+	var record textSnapshot
+	if err != nil || len(data) > 8<<20 || json.Unmarshal(data, &record) != nil || record.Cwd != root || record.ID != id {
+		return nil, errors.New("cannot preview this saved thread")
+	}
+	return &record, nil
+}
+
+// PreviewMessages returns the most recent visible excerpts in reading order.
+func PreviewMessages(root, id string) ([]MessageHit, error) {
+	path, valid := pathFor(id)
+	if !valid || !safeSessionDir() {
+		return nil, errors.New("invalid saved thread")
+	}
+	st, err := os.Lstat(path)
+	if err != nil || !st.Mode().IsRegular() {
+		return nil, errors.New("saved thread unavailable")
+	}
+	if st.Size() > 8<<20 {
+		return nil, errors.New("thread exceeds the 8 MiB preview limit")
+	}
+	record, err := readTextSnapshot(path, root, id)
+	if err != nil {
+		return nil, err
+	}
+	var rows []MessageHit
+	for i := len(record.Messages) - 1; i >= 0 && len(rows) < 6; i-- {
+		m := record.Messages[i]
+		if !m.visible() || strings.TrimSpace(m.Text) == "" {
+			continue
+		}
+		text := security.SanitizeLine(security.Redact(m.Text))
+		if text != "" {
+			rows = append(rows, MessageHit{ID: id, Index: i, Role: m.Role, Excerpt: excerpt(text, "")})
+		}
+	}
+	slices.Reverse(rows)
+	return rows, nil
 }
 
 // Match only visible text. Decode one bounded snapshot at a time instead of
@@ -100,20 +160,8 @@ func SearchMessages(ctx context.Context, root, query string, allowed map[string]
 				return true, nil
 			}
 			budget -= int(st.Size())
-			f, e := os.Open(path)
-			if e != nil {
-				continue
-			}
-			data, e := io.ReadAll(io.LimitReader(f, 8<<20+1))
-			f.Close()
-			if e != nil || len(data) > 8<<20 {
-				continue
-			}
-			var record struct {
-				ID, Cwd, UpdatedAt string
-				Messages           []struct{ Role, Text string }
-			}
-			if json.Unmarshal(data, &record) != nil || record.Cwd != root || record.ID != id {
+			record, err := readTextSnapshot(path, root, id)
+			if err != nil {
 				continue
 			}
 			title := security.SanitizeLine(security.Redact(names[id].Name))
@@ -121,7 +169,7 @@ func SearchMessages(ctx context.Context, root, query string, allowed map[string]
 				if ctx.Err() != nil {
 					return partial, ctx.Err()
 				}
-				if m.Role != "user" && m.Role != "assistant" || strings.HasPrefix(m.Text, "[SYSTEM:") || strings.HasPrefix(m.Text, "[User-selected image,") {
+				if !m.visible() {
 					continue
 				}
 				if (title != "" || m.Role != "user") && !strings.Contains(strings.ToLower(m.Text), q) {
