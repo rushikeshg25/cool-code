@@ -138,3 +138,21 @@ func TestModelSwitchDoesNotCarryConnectionOverrides(t *testing.T) {
 		t.Fatal("generic credential must not cross providers")
 	}
 }
+
+func TestOpenAICompatibleModelIDs(t *testing.T) {
+	t.Setenv("COOLCODE_API_KEY", "test")
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/v1/models" || r.Header.Get("Authorization") != "Bearer test" {
+			t.Error("wrong catalog request")
+		}
+		fmt.Fprint(w, `{"data":[{"id":"vendor/local-coder"},{"id":"local-embedding"},{"id":"gpt-image-2"}]}`)
+	}))
+	defer srv.Close()
+	got, err := ListModels(t.Context(), config.LLM{Provider: "openai", Model: "vendor/local-coder", BaseURL: srv.URL + "/v1"})
+	if err != nil || len(got) != 1 || got[0].ID != "vendor/local-coder" || got[0].Provider != "openai" {
+		t.Fatalf("catalog=%v err=%v", got, err)
+	}
+	if InferProvider("o4-mini") != "openai" {
+		t.Error("o4-mini was routed to the wrong provider")
+	}
+}

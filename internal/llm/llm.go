@@ -27,9 +27,11 @@ const (
 
 // ToolCall is a model request to invoke a tool.
 type ToolCall struct {
-	ID        string          `json:"id"`
-	Name      string          `json:"name"`
-	Arguments json.RawMessage `json:"arguments"`
+	// Gemini requires this opaque value on the same part when replaying a call.
+	GeminiSignature string          `json:"geminiSignature,omitempty"`
+	ID              string          `json:"id"`
+	Name            string          `json:"name"`
+	Arguments       json.RawMessage `json:"arguments"`
 }
 
 // Usage reports token counts from the provider for one completion.
@@ -101,7 +103,7 @@ func InferProvider(model string) string {
 	if strings.Contains(m, "/") {
 		return "openrouter"
 	}
-	if strings.Contains(m, "gpt") || strings.HasPrefix(m, "o1") || strings.HasPrefix(m, "o3") {
+	if strings.Contains(m, "gpt") || strings.HasPrefix(m, "o1") || strings.HasPrefix(m, "o3") || strings.HasPrefix(m, "o4") {
 		return "openai"
 	}
 	if strings.Contains(m, "claude") {

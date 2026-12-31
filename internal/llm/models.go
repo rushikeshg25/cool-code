@@ -244,7 +244,8 @@ func ListModels(ctx context.Context, cfg config.LLM) ([]ModelInfo, error) {
 			if len(m.Endpoints) > 0 && name == "openrouter" && !slices.Contains(m.Endpoints, "/api/v1/chat/completions") {
 				continue
 			}
-			if name == "openai" && !chatModelID(m.ID) {
+			// A custom gateway can serve chat models outside the public OpenAI naming scheme.
+			if name == "openai" && !chatModelID(m.ID, base.baseURL != "") {
 				continue
 			}
 			if m.Name == "" {
@@ -315,9 +316,15 @@ func readModelCatalog(req *http.Request) ([]byte, error) {
 
 // OpenAI's list API has no endpoint/capability metadata. Exclude known
 // non-chat families; keep live IDs (including fine-tunes), never a static list.
-func chatModelID(id string) bool {
+func chatModelID(id string, custom bool) bool {
 	id = strings.ToLower(id)
-	if nonChatModelID(id) || strings.Contains(id, "codex") || strings.HasSuffix(id, "-pro") || strings.Contains(id, "-pro-") {
+	if nonChatModelID(id) {
+		return false
+	}
+	if custom {
+		return true
+	}
+	if strings.Contains(id, "codex") || strings.HasSuffix(id, "-pro") || strings.Contains(id, "-pro-") {
 		return false
 	}
 	return strings.HasPrefix(id, "gpt-") || strings.HasPrefix(id, "chatgpt-") || strings.HasPrefix(id, "o1") || strings.HasPrefix(id, "o3") || strings.HasPrefix(id, "o4") || strings.HasPrefix(id, "ft:")
