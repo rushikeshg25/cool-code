@@ -97,7 +97,9 @@ The percentage below the composer shows how much of the model’s context window
 
 ## Chat preferences
 
-In **Changes**, click a diff line or press **Ctrl+Shift+R** (**Cmd+Shift+R** on macOS). Use ↑ and ↓ to choose a line, Shift+↓ to extend the range, then Enter to add a note. Enter saves it locally and Esc cancels. Use **Comments** above the composer to inspect, edit, reselect or remove a note, or return to its source. Comments stay with this open draft and go together in one normal message. You can send them with or without a typed question. Nothing is posted to GitHub. **Review** still reviews the whole diff.
+In **Changes**, click the file name to see additions and deletions for each file with text changes. Pick a file or use the up and down arrows to move between change blocks. The list covers complete text diffs in the selected working or staged view. Binary changes and incomplete diffs remain in the original view.
+
+To leave feedback, click a diff line or press **Ctrl+Shift+R** (**Cmd+Shift+R** on macOS). Use ↑ and ↓ to choose a line, Shift+↓ to extend the range, then Enter to add a note. Enter saves it locally and Esc cancels. Use **Comments** above the composer to inspect, edit, reselect or remove a note, or return to its source. Comments stay with this open draft and go together in one normal message. You can send them with or without a typed question. Nothing is posted to GitHub. **Review** still reviews the whole diff.
 
 Each note covers up to 20 lines on one side of one working or staged hunk. Deleted lines use the old file. Renames can appear as separate additions and deletions. The desktop checks the current permitted diff again before sending. Reselect or remove stale notes, and refresh incomplete diffs. Each excerpt and note is limited to 2 KiB, with up to 12 notes and 24 KiB total including file selections and labels.
 

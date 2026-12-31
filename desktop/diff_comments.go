@@ -17,6 +17,7 @@ const (
 
 type commentState struct {
 	diff      diffIndex
+	nav       diffNavigation
 	selecting bool
 	row, end  int
 	replace   int // one-based when editing an existing note
@@ -27,6 +28,7 @@ type commentState struct {
 func (s *screen) showDiff() {
 	c := &s.comments
 	*c = commentState{diff: indexDiff(s.lines, s.inspectArg)}
+	c.nav = navigationFor(c.diff)
 	if src := s.current.source; src != nil {
 		row, err := c.diff.locate(*src)
 		if err != nil {
@@ -67,6 +69,7 @@ func (s *screen) pickComment() {
 	}
 	c.end = c.diff.points[c.row].line
 	c.selecting = true
+	c.nav.choosing = false
 	s.pageError = ""
 	s.panelList.ScrollTo(max(0, c.row-2))
 	s.focus = nil

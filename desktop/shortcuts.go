@@ -140,6 +140,8 @@ func (s *screen) shortcut(g C, k key.Event) {
 			s.speech.abort()
 		case s.pending != nil:
 			s.respond(decision{})
+		case s.panel == "Changes" && s.comments.nav.choosing:
+			s.comments.nav.choosing = false
 		case s.panel == "Changes" && s.comments.selecting:
 			s.comments.selecting = false
 			s.comments.replace = 0
