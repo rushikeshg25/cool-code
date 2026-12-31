@@ -76,7 +76,7 @@ Press **F1** or choose **Settings → Keybindings**. Filter by command, key or f
 
 Click a condition to cycle through **Outside terminal**, **Always**, **Right pane open** and **Composer focused**. Choose Zed, VS Code or Cursor as the local editor. Its launcher must be on PATH.
 
-- Ctrl+[ and Ctrl+] move through visited threads. Ctrl+Shift+F searches project files for literal text using the thread’s grep permissions. Matches are grouped by file. Click a match or use ↑, ↓ and Enter to preview up to 200 lines starting at the match. Escape returns to the results. Choose **Search** to refresh them after a file changes.
+- Ctrl+[ and Ctrl+] move through visited threads. Ctrl+Shift+F searches project files for literal text using the thread’s grep permissions. Matches are grouped by file. Click a match or use ↑, ↓ and Enter to preview up to 200 lines around the match. Escape returns to the results. Choose **Search** to refresh them after a file changes.
 - Ctrl+Alt+B toggles the pane. Ctrl+T chooses another tool and Ctrl+W hides an open pane. Ctrl+Alt+J opens side chat. Ctrl+Alt+O opens the project in the selected editor.
 
 ## Reading replies

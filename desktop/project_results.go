@@ -16,6 +16,17 @@ type projectMatch struct {
 	preview string
 }
 
+func (m projectMatch) matches(body string, offset int) bool {
+	index := m.line - 1 - offset
+	lines := strings.SplitN(body, "\n", index+2)
+	if index < 0 || index >= len(lines) {
+		return false
+	}
+	line := lines[index]
+	prefix, truncated := strings.CutSuffix(m.preview, " [line truncated]")
+	return line == m.preview || (truncated && strings.HasPrefix(line, prefix))
+}
+
 func (s *screen) openMatch(i int) {
 	if i < 0 || i >= len(s.results) || s.busy() || s.pending != nil {
 		return

@@ -47,7 +47,7 @@ func TestSearchIntoLargeFile(t *testing.T) {
 	press(key.NameReturn, 0)
 	selected := s.current
 	run()
-	if f := s.fileOverlay; f == nil || f.offset != 2201 || f.lines[0] != "two: Needle" || s.lineRange.Text() != "2202" {
+	if f := s.fileOverlay; f == nil || f.offset != 2193 || len(f.lines) != 11 || f.lines[0] != "another line of text long enough" || f.lines[2202-1-f.offset] != "two: Needle" || s.lineRange.Text() != "2202" {
 		t.Fatal("preview did not open at source line")
 	}
 	press(key.NameF10, 0)
@@ -74,6 +74,23 @@ func TestSearchIntoLargeFile(t *testing.T) {
 	w.active.proc.Permissions([]string{"deny", "read_file"})
 	if err := w.run(t.Context(), selected, b); err == nil || !strings.Contains(err.Error(), "restricted") {
 		t.Fatal("blocked file opened", err)
+	}
+}
+
+func TestSearchPreviewWithOversizedPrecedingLines(t *testing.T) {
+	w, _ := testWorkspace(t)
+	m := projectMatch{path: "big.txt", line: 3, preview: "target"}
+	r := request{action: "read_file", value: m.path, line: m.line, match: &m}
+	for _, size := range []int{40000, 70000} {
+		body := strings.Repeat(strings.Repeat("z", size)+"\n", 2) + "target\nafter"
+		if err := os.WriteFile(w.path(m.path), []byte(body), 0600); err != nil {
+			t.Fatal(err)
+		}
+		var out event
+		got, err := w.readInspection(t.Context(), r, &out)
+		if err != nil || out.lineOffset != 2 || got != "target\nafter" {
+			t.Fatalf("size %d: line offset %d, result %.40q, error %v", size, out.lineOffset, got, err)
+		}
 	}
 }
 
