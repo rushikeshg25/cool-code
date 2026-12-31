@@ -292,6 +292,17 @@ func SupportsImages(provider, model string) bool {
 			return false
 		}
 	}
+	// The proxy catalog does not describe input modalities. Only send
+	// user-selected images to routes verified with an image request.
+	if provider == "cliproxy" {
+		switch model {
+		case "gpt-6-astra", "gpt-6.2-astra", "gpt-6.3-astra",
+			"gpt-6-sol", "gpt-6.1-sol", "gpt-6.2-sol",
+			"gpt-6-luna", "gpt-5.6-luna", "gpt-6.1-terra", "codex-auto-review":
+			return true
+		}
+		return false
+	}
 	if provider == "openrouter" {
 		provider, model, _ = strings.Cut(model, "/")
 	}

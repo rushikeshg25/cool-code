@@ -104,3 +104,19 @@ func TestCLIProxyStreamingToolCalls(t *testing.T) {
 		t.Fatalf("message = %+v, error = %v", msg, err)
 	}
 }
+
+func TestProxyImageCapability(t *testing.T) {
+	for _, id := range []string{
+		"gpt-6-astra", "gpt-6.2-astra", "gpt-6.3-astra", "gpt-6-sol", "gpt-6.1-sol", "gpt-6.2-sol",
+		"gpt-6.1-terra", "gpt-6-luna", "gpt-5.6-luna", "codex-auto-review",
+	} {
+		if !SupportsImages("cliproxy", id) {
+			t.Errorf("verified image route rejected for %s", id)
+		}
+	}
+	for _, id := range []string{"unknown", "gpt-image-2", "gpt-6-astra-text-only", "gpt-6-chat-thinking", "gpt-5.6-sol"} {
+		if SupportsImages("cliproxy", id) {
+			t.Errorf("unverified image route allowed for %s", id)
+		}
+	}
+}
