@@ -121,8 +121,9 @@ func (s *screen) panelView(g C) D {
 		if s.tasks != "" {
 			note(s.tasks)
 		}
+		rows = append(rows, s.budgetRows()...)
 		for _, item := range []struct{ label, action, arg string }{
-			{"Pinned files and budget", "context", ""}, {"Available tools", "tools", ""}, {"Verification settings", "checks", ""},
+			{"Available tools", "tools", ""}, {"Verification settings", "checks", ""},
 			{"Edit checkpoint", "checkpoint", ""}, {"Preview compaction", "compact", "preview"},
 		} {
 			add(s.option("activity-"+item.action, item.label, "", icons.ActionSubject, false, s.action(item.action, item.arg)))

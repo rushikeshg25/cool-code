@@ -640,6 +640,17 @@ func (w *workspace) run(ctx context.Context, r request, b *bridge) error {
 		if err == nil {
 			b.line("aside-answer", answer)
 		}
+	case "budget":
+		if r.value != "" {
+			if !slices.Contains(p.PinnedFiles(), r.value) {
+				return errors.New("file is no longer pinned")
+			}
+			p.UnpinFile(r.value)
+			if err := w.save(); err != nil {
+				return fmt.Errorf("unpinned locally only: %w", err)
+			}
+		}
+		b.emit(event{kind: "budget", budget: &budgetView{p.RequestBudget(), p.PinnedFiles()}})
 	case "context":
 		b.note(p.BudgetDetails() + "\nPinned files\n" + strings.Join(p.PinnedFiles(), "\n"))
 	case "tools":

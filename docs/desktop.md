@@ -87,6 +87,8 @@ Headings, emphasis, nested lists, quotes, tables and code appear as replies stre
 
 The percentage below the composer shows how much of the model’s context window is in use. Hover for token counts or click to open **Activity**. Cool-Code uses the last reported input count when available and marks estimates in the details. If the window size is unknown, the footer shows a token count instead.
 
+In **Activity → Pinned files and budget**, check the estimated cost in tokens of system instructions, pinned files, tool definitions and history. The input budget accounts for the reply reserve and local limits. It excludes your unsent draft and one-time attachments. Unpin a file to recalculate the estimate. This view makes no model request.
+
 ## Chat preferences
 
 In **Changes**, click the file name to see additions and deletions for each file with text changes. Pick a file or use the up and down arrows to move between change blocks. The list covers complete text diffs in the selected working or staged view. Binary changes and incomplete diffs remain in the original view.
