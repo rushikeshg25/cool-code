@@ -1,5 +1,9 @@
 # Benchmarks
 
+## CLI speed and token use
+
+[Provider checks and harness comparison](benchmarks/provider-audit.md) covers 24 trials on UUID and Hugo, with results for both Cool-Code tool menus, OpenCode and Claude Code. Compact mode reduced median input tokens by 54% on UUID and 32% on Hugo. The [individual trials](benchmarks/harness-runs.jsonl) include request counts and cache reads. [Recompute the table](benchmarks/summarize.py) offline.
+
 ## Initial desktop builds on Linux
 
 The [Gio desktop](desktop.md) opened a new thread in under 200 ms at the median on both branches. Typing landed just above the 30 ms p95 goal. Treat these as local observations from 30 December 2026. Hardware, the compositor and project size matter.
