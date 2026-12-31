@@ -338,6 +338,36 @@ See the [previous README](README-v1.md) for [earlier releases](README-v1.md#chan
 
 <!-- The release workflow extracts notes under a heading of the form ### X.Y.Z: Title. -->
 
+### 2.13.0: Compact tools and more reliable provider connections
+
+Use `--compact-tools` to start a terminal session or a scripted run with a smaller tool list. The agent can discover more tools as needed. The full list remains the default and permissions stay the same.
+
+- Gemini can continue after a signed tool call, including when you reopen a saved chat. Provider errors now surface during streaming.
+- Changing an API key preserves other sign-in data. Custom OpenAI-compatible endpoints can list models with their own naming conventions.
+- Token totals now include Gemini thinking tokens and Anthropic cache reads and writes.
+- The desktop displays tabs as indentation, distinguishes common file names from code symbols and uses your image question as the chat title.
+- Go reference searches work with both older and newer versions of gopls.
+
+On two repository questions, compact mode reduced median total input tokens by 54% on UUID and 32% on Hugo. These figures include cache reads. See the [benchmark report](https://github.com/rushikeshg25/cool-code/blob/v2.13.0/docs/benchmarks/provider-audit.md) for timings, scoring and limitations.
+
+**Upgrading from v2.11 or earlier** · The mode picker, `--mode` and `--read-only` were removed in v2.12. Review `/permissions` before resuming older sessions.
+
+**Desktop downloads**
+
+| System | Intel / AMD x64 | Arm64 |
+| --- | --- | --- |
+| Ubuntu 24.04 | [Debian package](https://github.com/rushikeshg25/cool-code/releases/download/v2.13.0/cool-code-desktop_ubuntu_amd64.deb) | [Debian package](https://github.com/rushikeshg25/cool-code/releases/download/v2.13.0/cool-code-desktop_ubuntu_arm64.deb) |
+| macOS | [Intel app](https://github.com/rushikeshg25/cool-code/releases/download/v2.13.0/cool-code-desktop_macos_amd64.zip) | [Apple silicon app](https://github.com/rushikeshg25/cool-code/releases/download/v2.13.0/cool-code-desktop_macos_arm64.zip) |
+| Windows | [Portable ZIP](https://github.com/rushikeshg25/cool-code/releases/download/v2.13.0/cool-code-desktop_windows_amd64.zip) | — |
+
+The macOS apps are ad-hoc signed and have no Apple notarization. The Windows executable has no Authenticode signature. Your OS may show a warning. See the [installation guide](https://github.com/rushikeshg25/cool-code/blob/v2.13.0/docs/desktop.md#install-the-desktop) for setup and the optional browser driver.
+
+**Terminal downloads**
+
+[Linux x64](https://github.com/rushikeshg25/cool-code/releases/download/v2.13.0/cool-code_linux_amd64.tar.gz) · [Linux Arm64](https://github.com/rushikeshg25/cool-code/releases/download/v2.13.0/cool-code_linux_arm64.tar.gz) · [macOS Intel](https://github.com/rushikeshg25/cool-code/releases/download/v2.13.0/cool-code_darwin_amd64.tar.gz) · [macOS Apple silicon](https://github.com/rushikeshg25/cool-code/releases/download/v2.13.0/cool-code_darwin_arm64.tar.gz) · [Windows x64](https://github.com/rushikeshg25/cool-code/releases/download/v2.13.0/cool-code_windows_amd64.tar.gz)
+
+Each download has a SHA-256 checksum, Sigstore bundle and SPDX software bill of materials.
+
 ### 2.12.0: A connected desktop workspace and local dictation
 
 Follow a bug from terminal output to source code and Git diff without leaving the conversation. You can now choose exactly which lines to share with the agent.
