@@ -228,3 +228,60 @@ func TestStreamRejectsMissingEvents(t *testing.T) {
 		}
 	}
 }
+
+func BenchmarkLongStream(b *testing.B) {
+	const part = "abcdefghijklmnop"
+	const count = 2048
+	stream := strings.Repeat("data: "+`{"choices":[{"delta":{"content":"`+part+`"}}]}`+"\n\n", count) + "data: [DONE]\n\n"
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, stream) }))
+	defer srv.Close()
+	p := &openaiProvider{baseProvider{model: "fixture", baseURL: srv.URL}}
+	b.ReportAllocs()
+	for b.Loop() {
+		n := 0
+		msg, err := p.Stream(b.Context(), Request{}, func(s string) { n += len(s) })
+		if err != nil || n != count*len(part) || len(msg.Text) != n {
+			b.Fatalf("got %d bytes, err=%v", n, err)
+		}
+	}
+}
+
+func TestLongStreamPreservesAllFragments(t *testing.T) {
+	for name, event := range map[string]string{
+		"openai":    `{"choices":[{"delta":{"content":"界!"}}]}`,
+		"google":    `{"candidates":[{"content":{"parts":[{"text":"界!"}]}}]}`,
+		"anthropic": `{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"界!"}}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			stream := strings.Repeat("data: "+event+"\n\n", 1024)
+			if name == "anthropic" {
+				stream = "data: " + `{"type":"content_block_start","index":0,"content_block":{"type":"text"}}` + "\n\n" + stream
+			}
+			if got := runProviderStream(t, stream, name); got.Text != strings.Repeat("界!", 1024) {
+				t.Fatal("lost streamed text")
+			}
+		})
+	}
+}
+
+func TestAnthropicPromptCacheIsOptInAndDirectOnly(t *testing.T) {
+	req := Request{Tools: []ToolDef{{Name: "read_file"}}, Messages: []Message{{Role: RoleUser, Text: "hello"}}}
+	for _, tc := range []struct {
+		flag, base  string
+		tools, want bool
+	}{
+		{"", "", true, false}, {"1", "", true, true}, {"1", "https://gateway.invalid", true, false}, {"1", "", false, false},
+	} {
+		t.Setenv("COOLCODE_ANTHROPIC_PROMPT_CACHE", tc.flag)
+		r := req
+		if !tc.tools {
+			r.Tools = nil
+		}
+		body, _ := (&anthropicProvider{baseProvider{baseURL: tc.base}}).buildBody(r)
+		cache, ok := body["cache_control"]
+		data, _ := json.Marshal(cache)
+		if ok != tc.want || (ok && string(data) != `{"type":"ephemeral"}`) {
+			t.Fatalf("unexpected cache settings %s", data)
+		}
+	}
+}

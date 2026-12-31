@@ -57,11 +57,41 @@ type Message struct {
 	Usage      Usage        `json:"usage,omitzero"`
 }
 
+// Assemble fragments without copying the entire response on every delta.
+// Keep the builder local to one reply and return only the finished message.
+type messageBuilder struct {
+	Message
+	text      strings.Builder
+	reasoning strings.Builder
+}
+
+func (b *messageBuilder) finish() Message {
+	b.Text = b.text.String()
+	b.Reasoning = b.reasoning.String()
+	return b.Message
+}
+
 // ToolDef describes a tool for the provider (JSON-schema parameters).
 type ToolDef struct {
 	Name        string
 	Description string
 	Parameters  map[string]any
+	jsonSize    int
+}
+
+// WithCachedSize is for immutable built-in definitions. Budgeting can then
+// sum a filtered menu without re-encoding its nested parameter maps.
+func (d ToolDef) WithCachedSize() ToolDef {
+	d.jsonSize = d.JSONSize()
+	return d
+}
+
+func (d ToolDef) JSONSize() int {
+	if d.jsonSize != 0 {
+		return d.jsonSize
+	}
+	raw, _ := json.Marshal(d)
+	return len(raw)
 }
 
 // Request is a single completion request.

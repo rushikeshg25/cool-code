@@ -224,6 +224,7 @@ func streamSSE(ctx context.Context, url string, headers map[string]string, body 
 	return lastErr.err
 }
 
+// Event data borrows the scanner buffer until onEvent returns.
 func scanSSE(r io.Reader, onEvent func(event string, data []byte)) error {
 	scanner := bufio.NewScanner(r)
 	scanner.Buffer(make([]byte, 0, 64*1024), 4*1024*1024)
@@ -231,21 +232,21 @@ func scanSSE(r io.Reader, onEvent func(event string, data []byte)) error {
 	received := false
 scan:
 	for scanner.Scan() {
-		line := scanner.Text()
+		line := scanner.Bytes()
 		switch {
-		case strings.HasPrefix(line, "event:"):
-			event = strings.TrimSpace(line[len("event:"):])
-		case strings.HasPrefix(line, "data:"):
-			data := strings.TrimSpace(line[len("data:"):])
-			if data == "[DONE]" {
+		case bytes.HasPrefix(line, []byte("event:")):
+			event = string(bytes.TrimSpace(line[len("event:"):]))
+		case bytes.HasPrefix(line, []byte("data:")):
+			data := bytes.TrimSpace(line[len("data:"):])
+			if bytes.Equal(data, []byte("[DONE]")) {
 				break scan
 			}
-			if data == "" {
+			if len(data) == 0 {
 				continue
 			}
 			received = true
-			onEvent(event, []byte(data))
-		case line == "":
+			onEvent(event, data)
+		case len(line) == 0:
 			event = ""
 		}
 	}

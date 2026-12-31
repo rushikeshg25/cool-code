@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"os"
 )
 
 type anthropicProvider struct{ baseProvider }
@@ -99,6 +100,11 @@ func (p *anthropicProvider) buildBody(req Request) (map[string]any, map[string]s
 	}
 	if len(tools) > 0 {
 		body["tools"] = tools
+		// Cache writes are billable. Only opt in on the direct Messages
+		// endpoint, never implicitly on a user-configured gateway.
+		if p.baseURL == "" && os.Getenv("COOLCODE_ANTHROPIC_PROMPT_CACHE") == "1" {
+			body["cache_control"] = map[string]string{"type": "ephemeral"}
+		}
 	}
 	if req.Temperature != nil {
 		body["temperature"] = *req.Temperature
@@ -149,7 +155,7 @@ func (p *anthropicProvider) Stream(ctx context.Context, req Request, onDelta fun
 	body, headers := p.buildBody(req)
 	body["stream"] = true
 
-	out := Message{Role: RoleAssistant}
+	out := messageBuilder{Message: Message{Role: RoleAssistant}}
 	type blockState struct {
 		kind string // "text" or "tool_use"
 		id   string
@@ -206,10 +212,10 @@ func (p *anthropicProvider) Stream(ctx context.Context, req Request, onDelta fun
 			}
 			switch ev.Delta.Type {
 			case "text_delta":
-				out.Text += ev.Delta.Text
+				out.text.WriteString(ev.Delta.Text)
 				onDelta(ev.Delta.Text)
 			case "thinking_delta":
-				out.Reasoning += ev.Delta.Thinking
+				out.reasoning.WriteString(ev.Delta.Thinking)
 			case "input_json_delta":
 				b.args = append(b.args, ev.Delta.PartialJSON...)
 			}
@@ -229,9 +235,9 @@ func (p *anthropicProvider) Stream(ctx context.Context, req Request, onDelta fun
 		}
 	})
 	if err != nil {
-		return out, err
+		return out.finish(), err
 	}
-	return out, providerErr
+	return out.finish(), providerErr
 }
 
 func isToolResultTurn(m anthropicMessage) bool {

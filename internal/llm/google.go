@@ -114,7 +114,7 @@ type geminiResponse struct {
 	}
 }
 
-func (r geminiResponse) appendTo(out *Message, onDelta func(string)) error {
+func (r geminiResponse) appendTo(out *messageBuilder, onDelta func(string)) error {
 	if err := completionError(r.Error); err != nil {
 		return err
 	}
@@ -126,11 +126,11 @@ func (r geminiResponse) appendTo(out *Message, onDelta func(string)) error {
 	}
 	for _, part := range r.Candidates[0].Content.Parts {
 		if part.Thought {
-			out.Reasoning += part.Text
+			out.reasoning.WriteString(part.Text)
 			continue
 		}
 		if part.Text != "" {
-			out.Text += part.Text
+			out.text.WriteString(part.Text)
 			if onDelta != nil {
 				onDelta(part.Text)
 			}
@@ -152,14 +152,14 @@ func (p *googleProvider) Complete(ctx context.Context, req Request) (Message, er
 	if err := postJSON(ctx, url, p.authHeaders(), p.buildBody(req), &resp); err != nil {
 		return Message{}, err
 	}
-	out := Message{Role: RoleAssistant}
+	out := messageBuilder{Message: Message{Role: RoleAssistant}}
 	err := resp.appendTo(&out, nil)
-	return out, err
+	return out.finish(), err
 }
 
 func (p *googleProvider) Stream(ctx context.Context, req Request, onDelta func(string)) (Message, error) {
 	url := providerEndpoint("google", p.baseURL) + p.model + ":streamGenerateContent?alt=sse"
-	out := Message{Role: RoleAssistant}
+	out := messageBuilder{Message: Message{Role: RoleAssistant}}
 	var providerErr error
 	err := streamSSE(ctx, url, p.authHeaders(), p.buildBody(req), func(_ string, data []byte) {
 		if providerErr != nil {
@@ -173,9 +173,9 @@ func (p *googleProvider) Stream(ctx context.Context, req Request, onDelta func(s
 		providerErr = chunk.appendTo(&out, onDelta)
 	})
 	if err != nil {
-		return out, err
+		return out.finish(), err
 	}
-	return out, providerErr
+	return out.finish(), providerErr
 }
 
 func (p *googleProvider) authHeaders() map[string]string {
