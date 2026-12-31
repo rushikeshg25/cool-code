@@ -142,6 +142,7 @@ type screen struct {
 	panel, selectedProvider                string
 	parents                                []panelLocation
 	pageError, formAction, rulesText       string
+	budget                                 *budgetView
 	inspectArg, commandPrefix, filePattern string
 	pageSearch                             widget.Editor
 	pageIndex, credentialRow               int
@@ -231,6 +232,7 @@ func (s *screen) start(r request) {
 	if s.busy() {
 		return
 	}
+	s.budget = nil
 	if r.action == "open" && r.value == "" {
 		_, saved := s.drafts[""]
 		r.resumeDraft = saved || (s.active.updated == "" && (s.editor.Len() > 0 || len(s.queue) > 0))
@@ -297,6 +299,7 @@ func (s *screen) show(panel string) {
 		s.crew.choosing = false
 	}
 	s.panel = panel
+	s.budget = nil
 	s.results = nil
 	s.focus = &s.editor
 	if panel == "Settings" {
@@ -371,6 +374,10 @@ func (s *screen) add(row entry) {
 }
 func (s *screen) receive(e event) {
 	switch e.kind {
+	case "budget":
+		if s.panel == "Activity" {
+			s.budget = e.budget
+		}
 	case "preview-thread":
 		s.showFileOverlay("Recent messages", "", 0)
 		s.fileOverlay.excerpts = e.messages
@@ -660,6 +667,12 @@ func (s *screen) receive(e event) {
 		if e.failed && s.current.action == "btw" {
 			s.aside.rows = append(s.aside.rows, entry{role: "Error", body: e.text, failed: true})
 			s.aside.list.ScrollTo(len(s.aside.rows))
+			return
+		}
+		if e.failed && s.current.action == "budget" {
+			if s.panel == "Activity" {
+				s.pageError = e.text
+			}
 			return
 		}
 		if e.failed && s.current.action == "preview-thread" {

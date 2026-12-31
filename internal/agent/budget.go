@@ -161,13 +161,29 @@ func (p *Processor) nextRequest(ctx context.Context, reporter Reporter, recovery
 	}
 }
 
-func (p *Processor) BudgetDetails() string {
+// RequestBudget estimates the next input before a new prompt or one-time
+// attachments. The local input limit can differ from the model window.
+type RequestBudget struct {
+	Input, InputLimit, OutputReserve    int
+	System, Tools, ToolCount, AfterTrim int
+}
+
+func (p *Processor) RequestBudget() RequestBudget {
 	sys, msgs := p.ctxMgr.requestContext()
 	sys += p.testGuidance(msgs)
 	defs := p.availableTools()
 	req := llm.Request{System: sys, Messages: msgs, Tools: defs}
 	n := requestSize(req)
 	limit, out := p.limits(0)
+	return RequestBudget{
+		Input: n, InputLimit: limit, OutputReserve: out,
+		System: estimateTokens(sys), Tools: requestSize(llm.Request{Tools: defs}), ToolCount: len(defs),
+		AfterTrim: trimReads(&req, limit*85/100),
+	}
+}
+
+func (p *Processor) BudgetDetails() string {
+	b := p.RequestBudget()
 	effort := p.cfg.LLM.ReasoningEffort
 	if effort == "" {
 		effort = "provider default"
@@ -176,5 +192,5 @@ func (p *Processor) BudgetDetails() string {
 	} else {
 		effort += " (requested, effect unverified)"
 	}
-	return "Effort · " + effort + "\n" + fmt.Sprintf("Next request estimate ~%d / %d input tokens · %d output reserved\nSystem ~%d · tools %d (~%d tokens) · after trimming ~%d", n, limit, out, estimateTokens(sys), len(defs), requestSize(llm.Request{Tools: defs}), trimReads(&req, limit*85/100))
+	return "Effort · " + effort + "\n" + fmt.Sprintf("Next request estimate ~%d / %d input tokens · %d output reserved\nSystem ~%d · tools %d (~%d tokens) · after trimming ~%d", b.Input, b.InputLimit, b.OutputReserve, b.System, b.ToolCount, b.Tools, b.AfterTrim)
 }

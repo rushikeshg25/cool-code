@@ -30,6 +30,7 @@ type entry struct {
 	failed                           bool
 }
 type event struct {
+	budget           *budgetView
 	selection        tools.LineSelection
 	matches          []projectMatch
 	lineOffset       int
