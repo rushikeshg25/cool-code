@@ -128,3 +128,33 @@ func TestRealGoNavigation(t *testing.T) {
 		t.Fatal(r)
 	}
 }
+
+func TestGoReferencesPositionFallback(t *testing.T) {
+	ctx := navigationProject(t)
+	ctx.Gopls = filepath.Join(t.TempDir(), "gopls")
+	query := args(t, map[string]any{"filePath": "a/a.go", "action": "references", "pattern": "Same", "line": 2, "column": 6})
+	for _, tc := range []struct {
+		message      string
+		wantFallback bool
+	}{
+		{"flag provided but not defined: -pos", true},
+		{"workspace load failed", false},
+	} {
+		// Accept the positional form only after a specific unsupported flag error.
+		script := `#!/bin/sh
+if [ "$2" = "-pos" ]; then
+    echo "` + tc.message + `" >&2
+    exit 2
+fi
+[ "$#" = 2 ] && [ "$1" = references ] || exit 1
+case "$2" in *a/a.go:2:6) echo "c/c.go:3:14-18" ;; *) exit 1 ;; esac
+`
+		if err := os.WriteFile(ctx.Gopls, []byte(script), 0700); err != nil {
+			t.Fatal(err)
+		}
+		result := Run(ctx, "find_symbol", query)
+		if result.Failed == tc.wantFallback || strings.Contains(result.LLMResult, "c/c.go") != tc.wantFallback {
+			t.Errorf("%q: %+v", tc.message, result)
+		}
+	}
+}
