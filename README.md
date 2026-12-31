@@ -145,7 +145,7 @@ Use `/permissions reset TOOL` to restore the default for one tool.
 `/yolo on` skips default approvals for this run. Explicit ask and deny rules
 still apply. Use `/yolo off` to restore the original settings.
 
-**Upgrading from v2.11.0** · The current source removes the mode picker,
+**Upgrading from v2.11.0** · Version 2.12.0-dev.1 removes the mode picker,
 related slash commands, `--mode` and `--read-only`. Those flags now fail at
 startup. The JSON output no longer includes `mode` or `read_only`. Older restricted chats keep their
 restrictions as individual tool denials. Review them with `/permissions`.
@@ -357,6 +357,26 @@ and [verification](docs/harness-reliability.md) for tool behavior and examples.
 See the [previous README](README-v1.md) for [earlier releases](README-v1.md#changelog).
 
 <!-- The release workflow extracts notes under a heading of the form ### X.Y.Z: Title. -->
+
+### 2.12.0-dev.1: A connected desktop workspace and local dictation
+
+Follow a bug from terminal output to source code and Git diff without leaving the conversation. You can now choose exactly which lines to share with the agent.
+
+**Before upgrading from v2.11.0**
+
+The mode picker, mode commands, `--mode` and `--read-only` have been removed. Scripts that pass those flags will fail at startup. JSON output no longer includes `mode` or `read_only`. Existing restricted chats keep their restrictions as individual tool denials. Check `/permissions` before resuming work. Use `/review` or a read-only subagent when you need enforced inspection.
+
+**What changed**
+
+- **Share a smaller example.** Type `@parser` and press Tab to find a file. Select lines in the preview or use `/attach @src/parser.go#20-45` in the terminal. You can also attach selected rows from terminal output, a project action or the browser console to one prompt.
+- **Review changes beside chat.** Search across files, jump between diff hunks and leave local comments for the next turn. Resize the right pane or switch between the terminal, browser, files and agent reports.
+- **Keep your place.** Switch projects in one window, preview saved threads, fork a reply and reorder paused follow-ups. Draft recovery is optional. Markdown renders as replies arrive, and tool calls expand on demand.
+- **Control the agent.** Choose the model, reasoning effort and optional Fast mode in the composer. Fast mode may cost more. Inspect tool permissions, check context estimates, unpin files or stop a background job.
+- **Make the workspace yours.** Customize themes, project actions and keyboard shortcuts. Dictate a draft locally with Parakeet or another supported speech model, then review it before sending.
+
+See [desktop workflows](https://github.com/rushikeshg25/cool-code/blob/dev/docs/desktop-workflows.md) for examples and [voice setup](https://github.com/rushikeshg25/cool-code/blob/dev/docs/desktop.md#voice-dictation) for the optional speech engine.
+
+The dev build also includes CLI proxy support and usage logging. Stable downloads use the providers on `main`.
 
 ### 2.11.0-dev.1: Cool-Code Desktop and simpler modes
 
