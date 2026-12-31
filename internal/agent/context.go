@@ -33,6 +33,7 @@ type contextManager struct {
 	historyEpoch  uint64 // changes when history is replaced or trimmed
 	fileTree      string
 	index         []repoPath
+	focus         *focusedMap
 	skillsCatalog string
 	pinned        []string
 	extraDirs     []string // additional /add-dir roots
@@ -164,7 +165,8 @@ func (c *contextManager) buildSystemLocked() string {
 	if len(c.pinned) > 0 {
 		state.WriteString("\n--- Pinned Files ---\n")
 		toolCtx := tools.Context{RootDir: c.rootDir, ExtraDirs: append([]string(nil), c.extraDirs...), Config: c.cfg, GitIgnore: c.gitIgnore}
-		left := 32768
+		var buf [32769]byte
+		left := len(buf) - 1
 		for _, p := range c.pinned {
 			if left <= 0 {
 				state.WriteString("[Pin budget reached. Read remaining files by range.]\n")
@@ -176,7 +178,7 @@ func (c *contextManager) buildSystemLocked() string {
 				state.WriteString("File: " + rel + " (blocked by guardrails)\n")
 				continue
 			}
-			raw, err := boundedRead(resolved, left+1)
+			raw, err := boundedRead(resolved, buf[:left+1])
 			if err != nil {
 				state.WriteString("File: " + rel + " (error reading)\n")
 				continue
@@ -221,6 +223,7 @@ func (c *contextManager) refreshTree() {
 	c.mu.Lock()
 	c.fileTree = tree
 	c.index = index
+	c.focus = nil
 	c.mu.Unlock()
 }
 

@@ -62,9 +62,12 @@ func ToolActivityLabel(root string, call llm.ToolCall) string {
 	var path string
 	switch call.Name {
 	case "read_file", "open_file_at", "format_file":
-		var a struct{ AbsolutePath string }
+		var a struct{ AbsolutePath, Path string }
 		_ = json.Unmarshal(call.Arguments, &a)
 		path = a.AbsolutePath
+		if path == "" && call.Name != "format_file" {
+			path = a.Path
+		}
 	case "edit_file", "new_file", "git_diff":
 		var a struct{ FilePath string }
 		_ = json.Unmarshal(call.Arguments, &a)

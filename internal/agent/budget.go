@@ -2,7 +2,6 @@ package agent
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"strings"
 	"unicode/utf8"
@@ -50,8 +49,18 @@ func (p *Processor) summaryBudget(in *summaryInput) int {
 }
 
 func requestSize(req llm.Request) int {
-	schemas, _ := json.Marshal(req.Tools)
-	n := estimateTokens(req.System) + estimateTokens(string(schemas)) + 16 + len(req.Tools)*8
+	// Match json.Marshal of the current menu, including brackets and commas.
+	schemaBytes := 2
+	if req.Tools == nil {
+		schemaBytes = len("null")
+	}
+	for i, d := range req.Tools {
+		if i > 0 {
+			schemaBytes++
+		}
+		schemaBytes += d.JSONSize()
+	}
+	n := estimateTokens(req.System) + (schemaBytes+3)/4 + 16 + len(req.Tools)*8
 	for _, m := range req.Messages {
 		n += messageTokens(m) + 8 + estimateTokens(m.ToolName+m.ToolCallID)
 	}
@@ -68,33 +77,68 @@ func shorten(s string, n int) string {
 	return s[:n]
 }
 
-// Mask only repeatable observations on a private request slice. Keep every
-// call/result pair, verification, mutation, refusal and most recent read.
+func repeatableRead(m llm.Message) bool {
+	if m.Role != llm.RoleTool || m.Failed || len(m.Text) < 1024 || strings.HasPrefix(m.Text, "User declined") || strings.HasPrefix(m.Text, "[") {
+		return false
+	}
+	switch m.ToolName {
+	case "read_file", "open_file_at", "grep", "glob", "list_recent_files":
+		return true
+	}
+	return false
+}
+
+// Keep the earliest full result to preserve the request prefix. Compare
+// actual redacted output, never just paths or arguments. Each call still
+// runs and retains its own result ID and complete saved transcript.
+func foldReads(messages []llm.Message, size int) int {
+	type observation struct{ tool, text string }
+	seen := make(map[observation]int)
+	ordinal := 0
+	for i, m := range messages {
+		if m.Role == llm.RoleTool {
+			ordinal++
+		}
+		if !repeatableRead(m) {
+			continue
+		}
+		key := observation{m.ToolName, m.Text}
+		if first, ok := seen[key]; ok {
+			text := fmt.Sprintf("[Output identical to tool result #%d above.]", first)
+			size -= estimateTokens(m.Text) - estimateTokens(text)
+			messages[i].Text = text
+		} else {
+			seen[key] = ordinal
+		}
+	}
+	return size
+}
+
+// Mask only repeatable observations on a private request slice. If exact
+// folding alone cannot fit, shorten oldest reads first, then fold only
+// surviving full copies so a reference can never target a shortened result.
 func trimReads(req *llm.Request, target int) int {
 	size := requestSize(*req)
 	if size <= target {
-		return size
+		return foldReads(req.Messages, size)
+	}
+	folded := append([]llm.Message(nil), req.Messages...)
+	if n := foldReads(folded, size); n <= target {
+		req.Messages = folded
+		return n
 	}
 	for i, m := range req.Messages {
 		if i >= len(req.Messages)-2 || size <= target {
 			break
 		}
-		if m.Role != llm.RoleTool || m.Failed || len(m.Text) < 1024 {
-			continue
-		}
-		switch m.ToolName {
-		case "read_file", "open_file_at", "grep", "glob", "list_recent_files":
-		default:
-			continue
-		}
-		if strings.HasPrefix(m.Text, "User declined") || strings.HasPrefix(m.Text, "[") {
+		if !repeatableRead(m) {
 			continue
 		}
 		text := shorten(m.Text, 320) + fmt.Sprintf("\n[Older %s output shortened from %d bytes. Re-read the original path or range if needed.]", m.ToolName, len(m.Text))
 		size -= estimateTokens(m.Text) - estimateTokens(text)
 		req.Messages[i].Text = text
 	}
-	return size
+	return foldReads(req.Messages, size)
 }
 
 // Choose the oldest complete turns that leave roughly half the input budget.

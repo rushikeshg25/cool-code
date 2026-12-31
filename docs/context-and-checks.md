@@ -2,11 +2,18 @@
 
 Use `/context` to see the estimated next request, tool schemas, output reserve and requested reasoning effort. The estimate can differ from billing. The CLI accounts for a known model window and adjusts conservatively when the provider reports more input than estimated. For an unknown window, set `llm.contextWindow` to the actual capacity.
 
+## Spend less context on routine work
+
+- Start with `--compact-tools` or switch with `/tools compact` when a small set of tools covers the task. Use `/tools all` when repeated discovery costs extra turns.
+- Pin only files needed throughout the conversation. Pins are reread on every request. The focused repository map ranks paths at the start of a turn and after an index refresh. It checks access and reads up to 16 KiB per selected source file again before reusing extracted declarations.
+- Ask for matching paths first and read only the relevant lines. Use `read_tool_output` to search retained output before rerunning a long command.
+- For direct Anthropic requests that include tools, set `COOLCODE_ANTHROPIC_PROMPT_CACHE=1` in the launching shell to request [automatic prefix caching](https://platform.claude.com/docs/en/build-with-claude/prompt-caching). The default lifetime is five minutes. Cache writes cost extra and short prompts may miss the cache. Leave it unset to disable this option. A configured custom base URL bypasses it.
+
 ## When history gets large
 
-The preflight runs on each main model round, including rounds after tools. It aims for 85% of the input budget. It first shortens older repeatable file and search results in a request copy. It preserves stored output, tool IDs, failures and active user instructions. Older turns can then be summarized. A confirmed provider context overflow permits one smaller retry before any output. A turn too large to send safely produces an error.
+The preflight runs on each main model round, including rounds after tools. It aims for 85% of the input budget. On a private request copy, Cool-Code keeps the first full copy of a large read or search result and refers back to it when the same tool returns identical redacted text. Each call still runs. Only eligible results of at least 1 KiB qualify. When that saves too little space, older reads can be shortened and any references are rebuilt. It preserves stored output, tool IDs, failures and active user instructions. Older turns can then be summarized. A confirmed provider context overflow permits one smaller retry before any output. A turn too large to send safely produces an error.
 
-`features.maxContextTokens` caps input. `features.compactAfter` still controls post-turn summarization when message history also exceeds half the budget. Zero disables automatic summaries. Manual compaction keeps the most recent 20 messages aligned to a user boundary. Automatic pressure relief chooses a boundary by estimated size.
+`features.maxContextTokens` caps input. `features.compactAfter` still controls post-turn summarization when message history still exceeds half the budget after identical results are counted once plus references. Zero disables automatic summaries. Manual compaction keeps the most recent 20 messages aligned to a user boundary. Automatic pressure relief chooses a boundary by estimated size.
 
 | Command | Effect |
 | --- | --- |

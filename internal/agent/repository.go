@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -49,20 +50,69 @@ func indexRepo(root string, check project.GitIgnoreChecker, depth int) (string, 
 var keywords = regexp.MustCompile(`[[:alnum:]]{3,}`)
 var declarations = regexp.MustCompile(`(?m)^[\t ]*(?:export |pub |async |public |private |static |default )*(?:func(?: \([^)]*\))?|function|class|type|interface|def|struct|fn|enum)\s+([[:alpha:]_][[:alnum:]_]*)`)
 
+// Rank once at the user turn boundary. Calls from this turn already
+// appear in the messages. Moving their paths into the system prompt would
+// invalidate the shared prefix on each new read.
+type focusedMap struct {
+	epoch uint64
+	turn  int
+	paths []focusedPath
+}
+
+type focusedPath struct {
+	path    string
+	digest  [sha256.Size]byte
+	symbols string
+}
+
 func (c *contextManager) relevantPaths() string {
 	if len(c.index) == 0 {
 		return ""
 	}
+	turn := len(c.messages) - 1
+	for turn >= 0 && c.messages[turn].Role != llm.RoleUser {
+		turn--
+	}
+	if turn < 0 {
+		return ""
+	}
+	if c.focus == nil || c.focus.epoch != c.historyEpoch || c.focus.turn != turn {
+		c.focus = &focusedMap{epoch: c.historyEpoch, turn: turn, paths: c.rankPaths(turn)}
+	}
+	var b strings.Builder
+	var buf [16384]byte
+	for i := range c.focus.paths {
+		if b.Len() >= 5600 {
+			break
+		}
+		file := &c.focus.paths[i]
+		b.WriteString(file.path)
+		if symbols := c.symbols(file, buf[:]); symbols != "" {
+			b.WriteString(" · " + symbols)
+		}
+		b.WriteByte('\n')
+	}
+	return shorten(b.String(), 6000)
+}
+
+func (c *contextManager) rankPaths(turn int) []focusedPath {
 	var terms []string
 	recent := make(map[string]bool)
-	for i := len(c.messages) - 1; i >= 0 && i >= len(c.messages)-24; i-- {
+	for i := turn; i >= 0 && i > turn-24; i-- {
 		m := c.messages[i]
 		if m.Role == llm.RoleUser && len(terms) == 0 {
 			terms = keywords.FindAllString(strings.ToLower(m.Text), 16)
 		}
 		for _, call := range m.ToolCalls {
-			var args struct{ AbsolutePath, FilePath string }
+			var args struct{ AbsolutePath, FilePath, Path string }
 			if json.Unmarshal(call.Arguments, &args) == nil {
+				if call.Name == "read_file" && args.Path != "" {
+					if filepath.IsLocal(args.Path) {
+						recent[filepath.Clean(args.Path)] = true
+					} else {
+						args.AbsolutePath = args.Path
+					}
+				}
 				for _, path := range []string{args.AbsolutePath, args.FilePath} {
 					if rel, err := filepath.Rel(c.rootDir, path); err == nil {
 						recent[rel] = true
@@ -98,44 +148,45 @@ func (c *contextManager) relevantPaths() string {
 			best = best[:16]
 		}
 	}
-	var b strings.Builder
-	for _, file := range best {
-		if b.Len() >= 5600 {
-			break
-		}
-		b.WriteString(file.path)
-		if symbols := c.symbols(file.path); len(symbols) > 0 {
-			b.WriteString(" · " + strings.Join(symbols, ", "))
-		}
-		b.WriteByte('\n')
+	paths := make([]focusedPath, len(best))
+	for i, hit := range best {
+		paths[i].path = hit.path
 	}
-	return shorten(b.String(), 6000)
+	return paths
 }
 
-func (c *contextManager) symbols(rel string) []string {
+// Always resolve and read the allowed prefix, including after external
+// edits. Reuse only declaration extraction, never file data or permissions.
+func (c *contextManager) symbols(file *focusedPath, buf []byte) string {
+	rel := file.path
 	switch filepath.Ext(rel) {
 	case ".go", ".py", ".js", ".ts", ".tsx", ".jsx", ".java", ".rs", ".kt", ".cs", ".cpp", ".rb":
 	default:
-		return nil
+		return ""
 	}
 	full := filepath.Join(c.rootDir, rel)
 	ctx := tools.Context{RootDir: c.rootDir, Config: c.cfg, GitIgnore: c.gitIgnore}
 	path, why := tools.ResolveReadPath(full, ctx)
 	if why != "" || path != full {
-		return nil
+		return ""
 	}
-	raw, err := boundedRead(path, 16384)
+	raw, err := boundedRead(path, buf)
 	if err != nil {
-		return nil
+		return ""
 	}
-	var names []string
-	for _, match := range declarations.FindAllSubmatch(raw, 8) {
-		names = append(names, security.Redact(shorten(string(match[1]), 64)))
+	digest := sha256.Sum256(raw)
+	if digest != file.digest {
+		var names []string
+		for _, match := range declarations.FindAllSubmatch(raw, 8) {
+			names = append(names, shorten(string(match[1]), 64))
+		}
+		file.digest = digest
+		file.symbols = strings.Join(names, ", ")
 	}
-	return names
+	return security.Redact(file.symbols)
 }
 
-func boundedRead(path string, n int) ([]byte, error) {
+func boundedRead(path string, buf []byte) ([]byte, error) {
 	info, err := os.Lstat(path)
 	if err != nil || !info.Mode().IsRegular() {
 		return nil, fmt.Errorf("not a regular file")
@@ -145,5 +196,9 @@ func boundedRead(path string, n int) ([]byte, error) {
 		return nil, err
 	}
 	defer f.Close()
-	return io.ReadAll(io.LimitReader(f, int64(n)))
+	n, err := io.ReadFull(f, buf)
+	if err == io.EOF || err == io.ErrUnexpectedEOF {
+		err = nil
+	}
+	return buf[:n], err
 }
