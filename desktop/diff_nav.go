@@ -106,7 +106,7 @@ func (s *screen) changeBar(g C) D {
 	if index+1 < len(nav.hunks) {
 		next = func() { s.jumpChange(index + 1) }
 	}
-	return row(flex(pick), rigid(s.label(fmt.Sprintf("%d / %d", index+1, len(nav.hunks)), 12, s.muted, false)),
+	return row(flex(pick), gap(8), rigid(s.label(fmt.Sprintf("%d / %d", index+1, len(nav.hunks)), 12, s.muted, false)),
 		rigid(s.toolButton("change-prev", "Previous change", icons.NavigationArrowUpward, prev)),
 		rigid(s.toolButton("change-next", "Next change", icons.NavigationArrowDownward, next)))(g)
 }

@@ -40,6 +40,8 @@ func TestComposeWithMention(t *testing.T) {
 		press(key.NameF10, 0)
 	}
 	draft := "Résumé @sam please"
+	s.lineRange.SetText("4-9")
+	s.lineAnchor = 9
 	s.editor.SetText(draft)
 	s.editor.SetCaret(11, 11)
 	press(key.NameF10, 0)
@@ -66,6 +68,9 @@ func TestComposeWithMention(t *testing.T) {
 	if s.editor.Text() != draft || s.overlayOpen() || !s.extras.empty() {
 		t.Fatal("cancel lost draft")
 	}
+	if s.lineRange.Text() != "4-9" || s.lineAnchor != 9 {
+		t.Fatal("cancel lost earlier line selection")
+	}
 	press(key.NameTab, 0)
 	run("glob")
 	press(key.NameDownArrow, 0)
@@ -75,6 +80,9 @@ func TestComposeWithMention(t *testing.T) {
 	s.buttons["attach-lines"].Click()
 	press(key.NameF10, 0)
 	run("attach")
+	if s.lineRange.Text() != "4-9" || s.lineAnchor != 9 {
+		t.Fatal("picker changed earlier line selection")
+	}
 	if s.overlayOpen() || s.editor.Text() != "Résumé my sample.go please" || len(s.extras.lines) != 1 || s.extras.lines[0].Text != "two" {
 		t.Fatalf("draft %q, selection %+v", s.editor.Text(), s.extras.lines)
 	}
