@@ -156,7 +156,7 @@ func (p *openaiProvider) Stream(ctx context.Context, req Request, onDelta func(s
 	body["stream"] = true
 	body["stream_options"] = map[string]any{"include_usage": true}
 
-	out := Message{Role: RoleAssistant}
+	out := messageBuilder{Message: Message{Role: RoleAssistant}}
 	type callState struct {
 		id   string
 		name string
@@ -205,7 +205,7 @@ func (p *openaiProvider) Stream(ctx context.Context, req Request, onDelta func(s
 		}
 		delta := chunk.Choices[0].Delta
 		if delta.Content != "" {
-			out.Text += delta.Content
+			out.text.WriteString(delta.Content)
 			onDelta(delta.Content)
 		}
 		for _, tc := range delta.ToolCalls {
@@ -238,7 +238,7 @@ func (p *openaiProvider) Stream(ctx context.Context, req Request, onDelta func(s
 		}
 		out.ToolCalls = append(out.ToolCalls, ToolCall{ID: c.id, Name: c.name, Arguments: json.RawMessage(args)})
 	}
-	return out, nil
+	return out.finish(), nil
 }
 
 // OpenRouter may report an upstream failure inside an HTTP 200 response or SSE
