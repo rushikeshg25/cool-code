@@ -11,10 +11,13 @@ import (
 	"github.com/rushikeshg25/cool-code/internal/config"
 	"github.com/rushikeshg25/cool-code/internal/llm"
 	"github.com/rushikeshg25/cool-code/internal/security"
+	"github.com/rushikeshg25/cool-code/internal/session"
 )
 
 type pickerItem struct{ label, description, value, provider string }
 type selectionPicker struct {
+	matches   []session.MessageHit
+	partial   bool
 	kind      string
 	items     []pickerItem
 	filtered  []int
@@ -204,6 +207,9 @@ func (m *model) handlePickerKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		item := p.items[p.filtered[p.selected]]
 		if p.kind == "session" {
 			m.closePicker()
+			if len(p.matches) > 0 {
+				return m.revealMessage(p.matches[p.filtered[p.selected]])
+			}
 			return m.resumeSession(item.value)
 		}
 		var err error

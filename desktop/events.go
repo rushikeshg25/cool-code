@@ -19,6 +19,7 @@ import (
 )
 
 type entry struct {
+	savedIndex                       int
 	rendered                         *replyMarkdown
 	role, body                       string
 	toolLabel                        string
@@ -29,6 +30,8 @@ type entry struct {
 	failed                           bool
 }
 type event struct {
+	search           *messageSearch
+	hit              *session.MessageHit
 	speech           *speechResult
 	toolSlot         int
 	toolLabel        string
@@ -202,7 +205,7 @@ func (w *workspace) history(b *bridge, older bool) {
 				}
 				body = task + "\n" + body
 			}
-			row := entry{role: role, failed: m.Failed, fork: m.Fork}
+			row := entry{savedIndex: m.Index + 1, role: role, failed: m.Failed, fork: m.Fork}
 			if m.Role == llm.RoleTool {
 				row.toolLabel = labels[m.ToolCallID]
 				row.body = toolBody(m.ToolName, body)

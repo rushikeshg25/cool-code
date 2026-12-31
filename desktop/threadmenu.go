@@ -21,6 +21,11 @@ type threadMenu struct {
 }
 
 func (s *screen) chooseThread(t thread) {
+	if t.hit != nil && !s.busy() {
+		s.show("")
+		s.start(request{action: "open", value: t.id, hit: t.hit})
+		return
+	}
 	if t.prefs.Archived {
 		s.openThreadMenu(t, 0)
 	} else if !s.busy() {

@@ -266,6 +266,9 @@ func (m *model) dispatchCommand(raw string) (tea.Model, tea.Cmd) {
 	case "/fork":
 		return m.forkSession()
 	case "/sessions":
+		if len(parts) > 1 && parts[1] == "--text" {
+			return m.searchMessages(strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(strings.TrimPrefix(raw, parts[0])), "--text")))
+		}
 		m.openSessionPicker(strings.Join(parts[1:], " "))
 	case "/install-skill":
 		if arg == "" {

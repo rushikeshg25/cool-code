@@ -191,7 +191,7 @@ and how many failed. The final transcript lists results in request order.
 | Check task progress | `/tasks` |
 | Check command and edit approvals | `/permissions` |
 | Adjust reasoning effort or see estimated spend when available | `/effort` and `/cost` |
-| Find a saved conversation | `/sessions` or `/sessions parser` |
+| Find a saved conversation | `/sessions` for titles or `/sessions --text parser` for message text |
 | Quit | `/exit` (alias `/quit`) |
 
 See [context, checkpoints and automatic checks](docs/context-and-checks.md) for limits and examples.

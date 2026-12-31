@@ -28,6 +28,7 @@ const (
 var threadFilters = [...]string{"All threads", "Last 7 days", "With drafts", "Pinned", "Archived"}
 
 type threadBarState struct {
+	messages       *messageSearch
 	filter, choice int
 	open           bool
 	hint           string
@@ -35,7 +36,12 @@ type threadBarState struct {
 }
 
 func (s *screen) filteredThreads() []thread {
-	query := strings.ToLower(strings.TrimSpace(s.search.Text()))
+	if m := s.bar.messages; m != nil {
+		return m.rows
+	}
+	return s.threadSource(strings.ToLower(strings.TrimSpace(s.search.Text())))
+}
+func (s *screen) threadSource(query string) []thread {
 	if query == "" && s.bar.filter == allThreads {
 		return s.chats
 	}
@@ -74,6 +80,9 @@ func (s *screen) filteredThreads() []thread {
 func (s *screen) setThreadFilter(i int) {
 	s.bar.open = false
 	s.bar.filter = i
+	if s.bar.messages != nil {
+		s.searchMessages()
+	}
 	s.threadIndex = 0
 	s.threads.ScrollTo(0)
 	s.focus = &s.search

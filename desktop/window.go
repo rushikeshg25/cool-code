@@ -131,6 +131,9 @@ func (s *screen) sidebar(g C) D {
 	rows := s.filteredThreads()
 	shortWindow := g.Constraints.Max.Y < g.Dp(380)
 	threads := s.list(&s.threads, len(rows), func(g C, i int) D {
+		if rows[i].hit != nil {
+			return s.messageResult(rows[i], i)(g)
+		}
 		return s.threadRow(g, rows[i], i, shortWindow)
 	})
 	if len(rows) == 0 {
@@ -142,6 +145,27 @@ func (s *screen) sidebar(g C) D {
 			}
 		}
 		threads = pad(11, 7, s.label(empty, 12, s.muted, false))
+	}
+	if s.searching {
+		toggle := s.button("messages-toggle", "Search messages", icons.ActionSearch, s.bar.messages != nil, func() {
+			if s.bar.messages == nil {
+				s.searchMessages()
+			} else {
+				s.stopMessageSearch()
+				s.threadIndex = 0
+				s.threads.ScrollTo(0)
+				s.focus = &s.search
+			}
+		})
+		if m := s.bar.messages; m != nil && m.note != "" {
+			note := pad(10, 4, s.caption(m.note, s.muted))
+			if len(rows) == 0 {
+				threads = note
+			} else {
+				threads = col(rigid(note), flex(threads))
+			}
+		}
+		threads = col(rigid(toggle), flex(threads))
 	}
 	if s.prefsError != "" {
 		threads = col(rigid(pad(8, 4, s.body(s.prefsError, s.warn, false))), flex(threads))
