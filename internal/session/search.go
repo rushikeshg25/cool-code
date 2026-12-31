@@ -21,11 +21,12 @@ type MessageHit struct {
 }
 
 func excerpt(s, query string) string {
-	i := strings.Index(strings.ToLower(s), query)
+	lower := strings.ToLower(s)
+	i := strings.Index(lower, query)
 	if i < 0 {
 		return ""
 	}
-	left := utf8.RuneCountInString(strings.ToLower(s)[:i])
+	left := utf8.RuneCountInString(lower[:i])
 	start := max(0, left-20)
 	runes := []rune(s)
 	text := string(runes[start:min(len(runes), start+108)])

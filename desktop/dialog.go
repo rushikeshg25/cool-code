@@ -41,6 +41,12 @@ func (s *screen) dialog(g C) D {
 	}
 	content := func(g C) D { return s.searchDialog(g, projects) }
 	if s.panel == commentsPanel || s.panel == notePanel {
+		if s.panel == notePanel {
+			size.Y = g.Dp(300)
+			if a, err := s.commentDraft(); err == nil {
+				size.Y += g.Dp(19) * min(10, strings.Count(a.excerpt, "\n"))
+			}
+		}
 		content = s.panelView
 	}
 	if s.panel == "Run command" {
