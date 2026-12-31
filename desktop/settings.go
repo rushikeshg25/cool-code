@@ -4,6 +4,7 @@ import (
 	"errors"
 	"io/fs"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"gioui.org/layout"
@@ -277,9 +278,14 @@ func (s *screen) permissionAction(action string) func() {
 	return s.idle(func() {
 		value := action
 		if action == "ask" || action == "deny" || action == "reset" {
-			tool := strings.TrimSpace(s.pageSearch.Text())
+			tool := strings.ToLower(strings.TrimSpace(s.pageSearch.Text()))
 			if len(strings.Fields(tool)) != 1 {
 				s.pageError = "Enter one tool name, such as edit_file."
+				s.focus = &s.pageSearch
+				return
+			}
+			if !slices.Contains(ruleNames, tool) {
+				s.pageError = "Select a matching tool before changing its rule."
 				s.focus = &s.pageSearch
 				return
 			}
