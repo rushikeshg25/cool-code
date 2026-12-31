@@ -161,6 +161,7 @@ func (s *screen) answerBody(key string, m *entry) W {
 
 type fileOverlay struct {
 	canAttach bool
+	offset    int
 	path      string
 	lines     []string
 	list      widget.List
@@ -176,11 +177,23 @@ func (s *screen) showFileOverlay(path, body string, line int) {
 	s.fileOverlay = f
 }
 func (s *screen) overlayOpen() bool { return s.fileOverlay != nil || s.queueList != nil }
-func (s *screen) closeOverlay()     { s.fileOverlay = nil; s.queueList = nil; s.focus = &s.editor }
+func (s *screen) closeOverlay() {
+	s.fileOverlay = nil
+	s.queueList = nil
+	s.focus = &s.editor
+	if s.panel == "Search project" {
+		s.focus = &s.pageSearch
+	}
+}
 func (s *screen) overlayView(g C) D {
 	f := s.fileOverlay
 	head := row(flex(s.label(f.path, 14, s.fg, true)), rigid(s.toolButton("file-close", "Close preview", icons.NavigationClose, s.closeOverlay)))
-	list := s.list(&f.list, len(f.lines), func(g C, i int) D { return s.codeLine(f.lines[i])(g) })
+	list := s.list(&f.list, len(f.lines), func(g C, i int) D {
+		if f.canAttach {
+			return s.sourceRow(g, i+1+f.offset, f.lines[i])
+		}
+		return s.codeLine(f.lines[i])(g)
+	})
 	if f.canAttach {
 		return pad(16, 10, col(rigid(head), gap(8), flex(list), gap(6), rigid(s.attachLines(f.path))))(g)
 	}

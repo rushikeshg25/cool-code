@@ -409,6 +409,7 @@ func (s *screen) searchProject() {
 	q := strings.TrimSpace(s.pageSearch.Text())
 	if q != "" && !s.busy() && s.pending == nil {
 		s.pageError = ""
+		s.results, s.lines = nil, nil
 		s.start(request{action: "grep", value: q})
 	}
 }

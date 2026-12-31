@@ -139,9 +139,7 @@ func (s *screen) updatePage(g C) {
 		}
 		return
 	case "Search project":
-		if _, enter := searchKeys(g, &s.pageSearch); enter {
-			s.searchProject()
-		}
+		s.updateProjectResults(g)
 		return
 	case "Open project":
 		s.updateProjects(g)

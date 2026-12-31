@@ -142,8 +142,9 @@ func (s *screen) panelView(g C) D {
 		rows, top = s.bindingRows()
 	case "Search project":
 		top = row(flex(s.edit(&s.pageSearch, "Search in project files")), gap(8), rigid(s.button("search-project", "Search", icons.ActionSearch, false, s.idle(s.searchProject))))
+		rows = s.projectResultRows()
 		for _, line := range s.lines {
-			add(s.codeLine(line))
+			note(line)
 		}
 	case "Run command":
 		add(s.section("Command"))
@@ -259,7 +260,7 @@ func (s *screen) inspectorLine(g C, i int, line string) D {
 		return wide(s.button("file"+strconv.Itoa(i), s.inspectorText(line), icons.ActionCode, false, s.action("read_file", line)))(g)
 	}
 	if s.panel == "File preview" {
-		return row(rigid(width(45, s.label(strconv.Itoa(i+1), 11, s.muted, false))), flex(s.codeLine(line)))(g)
+		return s.sourceRow(g, i+1, line)
 	}
 	if s.panel == "Changes" {
 		return s.diffLine(g, i, line)

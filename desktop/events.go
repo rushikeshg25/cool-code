@@ -31,6 +31,7 @@ type entry struct {
 }
 type event struct {
 	selection        tools.LineSelection
+	matches          []projectMatch
 	search           *messageSearch
 	hit              *session.MessageHit
 	speech           *speechResult

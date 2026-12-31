@@ -31,6 +31,8 @@ type Context struct {
 	AskQuestion QuestionHandler
 	Processes   *BackgroundProcesses
 	Outputs     *OutputStore
+	// OnGrepMatch provides local UI coordinates without parsing model-facing text.
+	OnGrepMatch func(path string, line int, preview string)
 	Gopls       string // granted to the Agent turn only
 }
 
