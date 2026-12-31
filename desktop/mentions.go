@@ -16,6 +16,8 @@ import (
 type fileChooser struct {
 	start, end     int
 	fragment       string
+	priorRange     string
+	priorAnchor    int
 	input          widget.Editor
 	list           widget.List
 	focus          bool
@@ -60,6 +62,7 @@ func (s *screen) chooseFile() {
 		return
 	}
 	c := &fileChooser{start: start, end: end, fragment: part, focus: true}
+	c.priorRange, c.priorAnchor = s.lineRange.Text(), s.lineAnchor
 	c.input.SingleLine = true
 	c.input.SetText(part)
 	c.input.SetCaret(c.input.Len(), c.input.Len())
@@ -121,6 +124,9 @@ func (s *screen) chooserView(g C) D {
 		return wide(s.button("suggest-"+strconv.Itoa(i), c.matches[i], icons.ActionCode, c.index == i, s.idle(func() { s.previewChoice(i) })))(g)
 	})
 	note := fmt.Sprintf("%d files · ↑ ↓ to move · Enter to preview", len(c.matches))
+	if len(c.matches) == 1 {
+		note = "1 file · Enter to preview"
+	}
 	if c.limited {
 		note = "Showing matches from the first 20,000 files"
 	}
@@ -143,7 +149,15 @@ func (s *screen) insertMention(c *fileChooser, path string) {
 		s.editor.SetCaret(c.start, c.end)
 		s.editor.Insert(filepath.ToSlash(path))
 	}
-	s.chooser = nil
-	s.fileOverlay = nil
+	s.finishChooser()
 	s.focusChat()
+}
+
+// A docked file can have its own pending line selection behind the picker.
+func (s *screen) finishChooser() {
+	s.lineAnchor = s.chooser.priorAnchor
+	s.lineRange.SetText(s.chooser.priorRange)
+	s.fileOverlay = nil
+	s.chooser = nil
+	s.focus = &s.editor
 }

@@ -187,9 +187,7 @@ func (s *screen) closeOverlay() {
 			s.fileOverlay = nil
 			c.focus = true
 		} else {
-			s.fileOverlay = nil
-			s.chooser = nil
-			s.focus = &s.editor
+			s.finishChooser()
 		}
 		return
 	}

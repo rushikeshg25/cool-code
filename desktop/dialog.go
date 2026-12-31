@@ -59,6 +59,8 @@ func (s *screen) dialog(g C) D {
 		content = s.settingsDialog
 	}
 	if s.chooser != nil && s.fileOverlay == nil {
+		// Base height on the full list so filtering never moves the input.
+		size.Y = min(size.Y, g.Dp(108)+g.Dp(36)*max(2, len(s.chooser.paths)))
 		content = s.chooserView
 	} else if s.queueList != nil {
 		size.Y = min(size.Y, g.Dp(100)+len(s.queue)*g.Dp(80))
@@ -68,7 +70,11 @@ func (s *screen) dialog(g C) D {
 		if f := s.fileOverlay; f.excerpts != nil {
 			size = image.Pt(g.Dp(590), g.Dp(82)+g.Dp(84)*len(f.excerpts))
 		} else if f.canAttach || f.output != nil {
-			size.Y = min(size.Y, g.Dp(190)+len(f.lines)*g.Dp(24))
+			chrome := g.Dp(130)
+			if f.output != nil {
+				chrome = g.Dp(190)
+			}
+			size.Y = min(size.Y, chrome+len(f.lines)*g.Dp(24))
 		}
 		content = s.overlayView
 	}
