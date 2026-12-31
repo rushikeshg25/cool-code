@@ -102,6 +102,7 @@ type screen struct {
 	extras                     promptExtras
 	comments                   commentState
 	queueExtras                []promptExtras
+	queueList                  *widget.List
 	lineRange                  widget.Editor
 	recovery                   *recovery
 	root                       string
@@ -428,6 +429,9 @@ func (s *screen) receive(e event) {
 			return
 		}
 		s.speech.stopDictation()
+		if s.overlayOpen() {
+			s.closeOverlay()
+		}
 		s.pending = e.prompt
 		if s.searching {
 			s.closeSearch()
@@ -827,7 +831,7 @@ func (s *screen) update(g layout.Context) C {
 		}
 		return g
 	}
-	if s.fileOverlay != nil {
+	if s.overlayOpen() {
 		return g
 	}
 	if s.menu == nil && s.pending == nil && !s.drawer {

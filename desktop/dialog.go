@@ -19,7 +19,7 @@ func (s *screen) dialogOpen() bool {
 	if s.pending != nil || s.drawer {
 		return false
 	}
-	if s.fileOverlay != nil {
+	if s.overlayOpen() {
 		return true
 	}
 	switch s.panel {
@@ -58,7 +58,9 @@ func (s *screen) dialog(g C) D {
 		margin = g.Dp(68)
 		content = s.settingsDialog
 	}
-	if s.fileOverlay != nil {
+	if s.queueList != nil {
+		content = s.queueView
+	} else if s.fileOverlay != nil {
 		size = image.Pt(g.Dp(900), g.Dp(720))
 		content = s.overlayView
 	}
@@ -75,7 +77,7 @@ func (s *screen) dialog(g C) D {
 	paint.Fill(g.Ops, shade)
 	if s.chrome.outside.Clicked(g) && s.root != "" {
 		s.after = s.back
-		if s.fileOverlay != nil {
+		if s.overlayOpen() {
 			s.after = s.closeOverlay
 		}
 	}

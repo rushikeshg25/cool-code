@@ -175,7 +175,8 @@ func (s *screen) showFileOverlay(path, body string, line int) {
 	}
 	s.fileOverlay = f
 }
-func (s *screen) closeOverlay() { s.fileOverlay = nil; s.focus = &s.editor }
+func (s *screen) overlayOpen() bool { return s.fileOverlay != nil || s.queueList != nil }
+func (s *screen) closeOverlay()     { s.fileOverlay = nil; s.queueList = nil; s.focus = &s.editor }
 func (s *screen) overlayView(g C) D {
 	f := s.fileOverlay
 	head := row(flex(s.label(f.path, 14, s.fg, true)), rigid(s.toolButton("file-close", "Close preview", icons.NavigationClose, s.closeOverlay)))

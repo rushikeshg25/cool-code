@@ -38,10 +38,14 @@ func (s *screen) takeExtras() promptExtras {
 	return x
 }
 
-func (s *screen) queuePrompt(text string, x promptExtras) {
+func (s *screen) alignQueue() {
 	for len(s.queueExtras) < len(s.queue) {
 		s.queueExtras = append(s.queueExtras, promptExtras{})
 	}
+}
+
+func (s *screen) queuePrompt(text string, x promptExtras) {
+	s.alignQueue()
 	s.queue = append(s.queue, text)
 	s.queueExtras = append(s.queueExtras, x)
 }

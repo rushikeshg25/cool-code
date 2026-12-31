@@ -1,6 +1,10 @@
 package main
 
-import "gioui.org/widget"
+import (
+	"slices"
+
+	"gioui.org/widget"
+)
 
 // The new-thread composer has one slot per project
 // because it has no saved session ID to reopen from the sidebar.
@@ -54,6 +58,7 @@ func (s *screen) restoreDraft(key string) {
 	s.editor.SetCaret(d.start, d.end)
 	s.queue = d.queue
 	s.extras, s.queueExtras = d.extras, d.queued
+	s.queueList = nil
 	s.paused = len(d.queue) > 0
 	s.drawer = false
 }
@@ -77,29 +82,36 @@ func (s *screen) sendNext() {
 	s.start(request{action: "query", value: next, extras: x})
 }
 
-func (s *screen) removeNext() {
-	if len(s.queue) == 0 {
+func (s *screen) removeNext() { s.removeQueued(0) }
+
+func (s *screen) removeQueued(i int) {
+	if i < 0 || i >= len(s.queue) {
 		return
 	}
-	if len(s.queueExtras) > 0 {
-		s.queueExtras[0] = promptExtras{}
-		s.queueExtras = s.queueExtras[1:]
+	if i < len(s.queueExtras) {
+		s.queueExtras = slices.Delete(s.queueExtras, i, i+1)
 	}
-	s.queue[0] = ""
-	s.queue = s.queue[1:]
+	s.queue = slices.Delete(s.queue, i, i+1)
 	if len(s.queue) == 0 {
 		s.paused = false
+		if s.queueList != nil {
+			s.closeOverlay()
+		}
 	}
 }
 
-func (s *screen) editNext() {
-	if s.editor.Len() != 0 || len(s.queue) == 0 || !s.extras.empty() {
+func (s *screen) editNext() { s.editQueued(0) }
+
+func (s *screen) editQueued(i int) {
+	if s.editor.Len() != 0 || !s.extras.empty() || i < 0 || i >= len(s.queue) {
 		return
 	}
-	s.extras = s.firstExtras()
-	s.editor.SetText(s.queue[0])
+	if i < len(s.queueExtras) {
+		s.extras = s.queueExtras[i]
+	}
+	s.editor.SetText(s.queue[i])
 	s.editor.SetCaret(s.editor.Len(), s.editor.Len())
-	s.removeNext()
+	s.removeQueued(i)
 	s.paused = len(s.queue) > 0
-	s.focus = &s.editor
+	s.closeOverlay()
 }
