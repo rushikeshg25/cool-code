@@ -2,6 +2,7 @@ package tools
 
 import (
 	"bufio"
+	"bytes"
 	"crypto/sha256"
 	"errors"
 	"fmt"
@@ -51,7 +52,7 @@ func SelectLines(tc Context, ref string) (LineSelection, error) {
 	if e1 != nil || e2 != nil || start < 1 || end < start || end-start >= 500 {
 		return zero, errors.New("select 1 to 500 consecutive lines, starting at line 1 or later")
 	}
-	if len(path) > 1024 || security.SanitizeLine(path) != path || path == "" {
+	if len(path) > 1024 || security.SanitizeTerminal(path) != path || strings.ContainsAny(path, "\t\n") || path == "" {
 		return zero, errors.New("use a plain project file path")
 	}
 	full := path
@@ -117,7 +118,7 @@ func SelectLines(tc Context, ref string) (LineSelection, error) {
 			return zero, err
 		}
 		line := scanner.Bytes()
-		if !utf8.Valid(line) || strings.IndexByte(string(line), 0) >= 0 {
+		if !utf8.Valid(line) || bytes.IndexByte(line, 0) >= 0 {
 			return zero, errors.New("choose a UTF-8 text file, not binary data")
 		}
 		if n < start || n > end {

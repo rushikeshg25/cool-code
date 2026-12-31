@@ -98,3 +98,31 @@ func TestDraftRecoveryIsolationAndClear(t *testing.T) {
 		t.Fatal("clear failed", err)
 	}
 }
+
+func TestSentDraftStaysGoneAfterRestart(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	s, _ := keyboard(t)
+	s.root = "project"
+	s.active = thread{id: "thread", updated: "saved"}
+	s.connected = true
+	s.chatOptions.Recover = true
+	s.beginRecovery(true)
+	s.editor.SetText("unsent")
+	s.endRecovery()
+	s.editor.SetText("")
+	s.beginRecovery(true)
+	s.restoreDraft("thread")
+	if s.editor.Text() != "unsent" {
+		t.Fatal("missing saved draft after clean close")
+	}
+	s.submit()
+	if s.current.action != "query" {
+		t.Fatal("nothing submitted")
+	}
+	s.captureDraft()
+	s.endRecovery()
+	file, err := readLocal[recoveryFile](draftFile)
+	if err != nil || len(file.restore(s.root)) != 0 {
+		t.Fatal("submitted draft recovered", err)
+	}
+}

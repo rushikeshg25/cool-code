@@ -13,14 +13,14 @@ import (
 func TestLineSelectionOneRequest(t *testing.T) {
 	root := t.TempDir()
 	t.Setenv("HOME", t.TempDir())
-	file := filepath.Join(root, "hello world.go")
+	file := filepath.Join(root, "hello  world.go")
 	original := "omitAbove\r\n世界\r\nβeta\r\nomitBelow\r\n"
 	if err := os.WriteFile(file, []byte(original), 0600); err != nil {
 		t.Fatal(err)
 	}
 	fake := &fakeProvider{}
 	p := newTestProcessor(t, root, fake)
-	line, err := p.SelectLines(t.Context(), "@hello world.go#2-3")
+	line, err := p.SelectLines(t.Context(), "@hello  world.go#2-3")
 	if err != nil || line.Text != "世界\nβeta" {
 		t.Fatal(line, err)
 	}

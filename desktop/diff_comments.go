@@ -131,6 +131,11 @@ func (s *screen) beginComment(row, end int) {
 	}
 	c.row, c.end, c.selecting = row, end, false
 	c.note = widget.Editor{Submit: true}
+	if c.replace > len(s.extras.comments) {
+		c.replace = 0
+		s.pageError = "This comment is no longer in the draft."
+		return
+	}
 	if c.replace > 0 {
 		c.note.SetText(s.extras.comments[c.replace-1].note)
 	}
@@ -213,8 +218,11 @@ func (s *screen) commentFooter() W {
 		return row(flex(s.label("↑ ↓ select · Shift extends", 12, s.muted, false)),
 			rigid(s.button("confirm-range", "Comment", nil, true, func() { s.beginComment(s.comments.row, s.comments.end) })))
 	}
-	return row(flex(s.button("pick-comment", "Add comment", nil, false, s.idle(s.pickComment))),
-		rigid(s.button("list-comments", fmt.Sprintf("Notes (%d)", len(s.extras.comments)), nil, false, s.goTo(commentsPanel))))
+	end := s.label(shortcutLabel("Shift+R"), 11, s.muted, false)
+	if n := len(s.extras.comments); n > 0 {
+		end = s.button("list-comments", fmt.Sprintf("Comments (%d)", n), nil, false, s.goTo(commentsPanel))
+	}
+	return row(flex(s.button("pick-comment", "Add comment", nil, false, s.idle(s.pickComment))), rigid(end))
 }
 
 func (s *screen) diffLine(g C, i int, line string) D {

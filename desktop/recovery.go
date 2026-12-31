@@ -110,6 +110,7 @@ type recovery struct {
 	last    recoveryFile // UI thread only
 	mu      sync.Mutex
 	pending recoveryFile
+	urgent  bool
 	wake    chan struct{}
 	done    chan struct{}
 }
@@ -136,7 +137,15 @@ func newRecovery(report func(error)) (*recovery, error) {
 			select {
 			case _, ok := <-r.wake:
 				if ok {
-					timer.Reset(350 * time.Millisecond)
+					r.mu.Lock()
+					urgent := r.urgent
+					r.mu.Unlock()
+					if urgent {
+						timer.Stop()
+						r.flush(&base, report)
+					} else {
+						timer.Reset(350 * time.Millisecond)
+					}
 					continue
 				}
 			case <-timer.C:
@@ -154,6 +163,7 @@ func (r *recovery) flush(base *recoveryFile, report func(error)) {
 	r.mu.Lock()
 	p := r.pending
 	r.pending = recoveryFile{}
+	r.urgent = false
 	r.mu.Unlock()
 	if len(p.Projects) > 0 {
 		if err := base.merge(p); err != nil {
@@ -170,6 +180,8 @@ func (r *recovery) observe(root, id string, d savedDraft) {
 	d.Queue = slices.Clone(d.Queue)
 	r.last.put(root, id, d)
 	r.mu.Lock()
+	// A send or discard must not sit behind later keystrokes.
+	r.urgent = r.urgent || (d.Text == "" && prev.Text != "") || len(d.Queue) < len(prev.Queue)
 	r.pending.put(root, id, d)
 	r.mu.Unlock()
 	select {
