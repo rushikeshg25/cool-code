@@ -78,6 +78,22 @@ func TestStreamingMarkdownTableAndDiscard(t *testing.T) {
 	}
 }
 
+func TestMarkdownMatchingFileLinkShowsLineOnce(t *testing.T) {
+	s := &screen{root: t.TempDir()}
+	m := &entry{body: "[total.go](total.go#L4) [alias](other.go#L5) [https://example.org](https://example.org#L2)"}
+	r := s.reply(m)
+	var text strings.Builder
+	for _, span := range r.blocks[0].spans {
+		text.WriteString(span.Content)
+	}
+	if got := text.String(); got != "total.go:4 alias (other.go#L5) https://example.org (https://example.org#L2)" {
+		t.Fatalf("unexpected link text: %s", got)
+	}
+	if !slices.Equal(r.refs, []fileRef{{"total.go", 4}, {"other.go", 5}}) {
+		t.Fatalf("lost file actions: %+v", r.refs)
+	}
+}
+
 func TestMarkdownLiteralFencesAndLinks(t *testing.T) {
 	s := &screen{root: t.TempDir()}
 	body := "~~~~txt\n[file](skip.go)\n```\n~~~~\n\n    `also-skip.go`\n\n[ok](file.go#L12) [outside](../deny.go) ![img](img.png) <https://example.org>\n\n<div>**plain**</div>"

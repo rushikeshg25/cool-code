@@ -48,6 +48,10 @@ From a terminal, omit the path to use the current directory. When you launch fro
 
 The desktop reads the CLI’s `~/.coolcode/settings.json`, `~/.coolcode/credentials.json`, permitted project preferences and inherited environment. It does not load a project’s `.env`. For a custom endpoint, supply credentials through the trusted environment settings described in [Providers](../README.md#providers). The window remembers the provider, model and reasoning effort you choose for each thread, even after switching between three or more chats. A fresh thread uses your configured defaults. Restoring a choice still uses the normal credential and endpoint checks. The provider may limit which effort levels a model supports.
 
+For shell commands, check the project path and the quoted command before choosing **Allow once**. A different working directory appears separately. Scroll inside a long approval to see all the details. The action buttons stay in place. **Deny** leaves a visible decline in the activity list without running the command.
+
+If a saved conversation ends with an unanswered prompt, the desktop marks it when you reopen the chat. Use the pencil beside a text prompt to edit it in a new thread. Reopening the original chat never sends the message again.
+
 ### Model and reasoning
 
 - Press **Ctrl+M** or use `/model` between turns. The current model starts at the top. An exact model ID takes priority when you search. Press **Enter** to choose the highlighted result. Refresh fetches the selected provider’s list again. If discovery fails, enter the full ID and choose **Use ID**.
