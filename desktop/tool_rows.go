@@ -76,7 +76,12 @@ func (s *screen) toolRow(g C, i int) D {
 			}
 			items := []layout.FlexChild{rigid(icon), gap(7), flex(label)}
 			if summary.failed > 0 && !summary.single {
-				items = append(items, gap(8), rigid(s.label(strconv.Itoa(summary.failed)+" failed", 12, s.warn, false)))
+				if summary.declined > 0 {
+					items = append(items, gap(8), rigid(s.label(strconv.Itoa(summary.declined)+" blocked", 12, s.warn, false)))
+				}
+				if failed := summary.failed - summary.declined; failed > 0 {
+					items = append(items, gap(8), rigid(s.label(strconv.Itoa(failed)+" failed", 12, s.warn, false)))
+				}
 			}
 			items = append(items, gap(4), rigid(s.icon(chevron, fg, 14)))
 			return surface(bg, ink{}, 6, pad(6, 6, row(items...)))

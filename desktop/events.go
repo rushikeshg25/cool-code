@@ -27,7 +27,7 @@ type entry struct {
 	running, toolsOpen, activityOpen bool
 	child                            *agentRun
 	fork                             *agent.ForkPoint
-	failed                           bool
+	failed, unanswered               bool
 }
 type event struct {
 	paths            []string
@@ -225,6 +225,11 @@ func (w *workspace) history(b *bridge, older bool) {
 	kind := "older"
 	if reset {
 		kind = "history"
+		// Transport errors aren't saved in model history. Keep an unanswered
+		// prompt visible without inventing a reply or changing row indexes.
+		if last := len(rows) - 1; last >= 0 && rows[last].role == "You" {
+			rows[last].unanswered = true
+		}
 		children = append(children, w.active.reports...)
 	}
 	b.emit(event{kind: kind, name: w.active.id, messages: rows, more: next != nil, children: children})

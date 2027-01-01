@@ -117,13 +117,17 @@ func TestDeclineIsReturnedToModel(t *testing.T) {
 	p := newTestProcessor(t, t.TempDir(), provider)
 	p.allowDangerous = false
 	p.confirm = func(string) bool { return false }
-	if _, err := p.ProcessQuery(context.Background(), "test", nil); err != nil {
+	rep := new(blockCapture)
+	if _, err := p.ProcessQuery(context.Background(), "test", rep); err != nil {
 		t.Fatal(err)
 	}
 	msgs := provider.lastReq.Messages
 	last := msgs[len(msgs)-1]
 	if last.Role != llm.RoleTool || last.ToolCallID != "test-1" || last.ToolName != "shell_command" || last.Text != "User declined to run a potentially dangerous tool." {
 		t.Fatalf("missing decline feedback: %+v", last)
+	}
+	if rep.reason != last.Text || len(rep.tools) != 0 {
+		t.Fatalf("decline should be visible without recording execution: %q, %v", rep.reason, rep.tools)
 	}
 }
 

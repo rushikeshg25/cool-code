@@ -472,7 +472,7 @@ func (s *screen) message(g C, i int) D {
 		})(g)
 	}
 	if m.role == "You" {
-		return pad(24, 10, wide(func(g C) D {
+		prompt := wide(func(g C) D {
 			return layout.E.Layout(g, func(g C) D {
 				bubble := surface(s.hover, ink{}, 10, pad(14, 9, s.body(m.body, s.fg, false)))
 				actions := copyButton
@@ -489,7 +489,13 @@ func (s *screen) message(g C, i int) D {
 				g.Constraints.Max.X = g.Constraints.Max.X * 9 / 10
 				return row(rigid(actions), gap(4), rigid(bubble))(g)
 			})
-		}))(g)
+		})
+		if m.unanswered {
+			prompt = col(rigid(prompt), gap(5), rigid(wide(func(g C) D {
+				return layout.E.Layout(g, s.caption("No reply was saved for this message.", s.muted))
+			})))
+		}
+		return pad(24, 10, prompt)(g)
 	}
 	c := s.muted
 	if m.failed {

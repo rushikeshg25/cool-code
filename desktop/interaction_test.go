@@ -86,6 +86,24 @@ func transcript(n int) []llm.Message {
 	return messages
 }
 
+func TestOnlyLatestUnansweredPromptIsMarked(t *testing.T) {
+	w, b := testWorkspace(t)
+	var s screen
+	b.emit = s.receive
+	w.active.proc.Restore(transcript(1), "", nil)
+	w.history(b, false)
+	if len(s.messages) != 1 || !s.messages[0].unanswered || s.messages[0].fork == nil {
+		t.Fatalf("expected an editable unanswered prompt: %+v", s.messages)
+	}
+	// The older page ends with a prompt whose reply is on the latest page.
+	w.active.proc.Restore(transcript(76), "", nil)
+	w.history(b, false)
+	w.history(b, true)
+	if len(s.messages) != 76 || s.messages[0].unanswered || s.messages[75].unanswered {
+		t.Fatal("a page boundary was mistaken for a missing reply")
+	}
+}
+
 func TestBoundedHistory(t *testing.T) {
 	w, b := testWorkspace(t)
 	messages := transcript(900)
