@@ -152,6 +152,24 @@ func TestToolActivityPanelOpensIndependently(t *testing.T) {
 	}
 }
 
+func TestFileActivityCaptionsFollowCompletion(t *testing.T) {
+	var s screen
+	b := &bridge{emit: s.receive}
+	b.ToolStarted(0, 1, "Creating file  total_test.go")
+	if got := s.messages[0].toolCaption(); got != "Creating file total_test.go" {
+		t.Fatal(got)
+	}
+	b.ToolFinished(0, false)
+	b.ToolResult(0, "new_file", "File written", "contents", false)
+	if got := s.messages[0].toolCaption(); got != "Created total_test.go" {
+		t.Fatal(got)
+	}
+	saved := entry{role: toolPrefix + "edit_file", toolLabel: "Editing file  total.go", failed: true}
+	if got := saved.toolCaption(); got != "Couldn’t edit total.go" {
+		t.Fatal(got)
+	}
+}
+
 func TestToolActivityMultilineCommand(t *testing.T) {
 	m := entry{role: toolPrefix + "shell_command", body: toolBody("shell_command",
 		`{"command":"set -e\ngo test ./...","exit_code":0,"stdout":"hidden output"}`)}
