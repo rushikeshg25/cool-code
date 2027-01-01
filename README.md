@@ -377,6 +377,15 @@ See the [previous README](README-v1.md) for [earlier releases](README-v1.md#chan
 
 <!-- The release workflow extracts notes under a heading of the form ### X.Y.Z: Title. -->
 
+### 2.15.0-dev.1: Control a laptop session from Android
+
+- Pair an Android 11 or newer phone with a running terminal or desktop session. You can also run `cool-code-dev mobile` to share a project without opening a window.
+- Follow replies as they arrive, send prompts, inspect files and diffs, check subagents and answer approval requests. The laptop runs the tools and keeps your provider credentials.
+- Android 0.1.1 adds a more reliable USB connection and retries interrupted connections in the background. Keep the laptop awake. Phone power settings can delay alerts.
+- The CLI now catches retired mode commands before they reach the model.
+
+See the [Android setup guide](docs/mobile.md) for pairing with the Dev CLI or desktop. CLI proxy support stays on this branch.
+
 ### 2.14.2-dev.1: Terminal paste and clearer test results
 
 - In the integrated terminal, Ctrl+Shift+V pastes a single line into the shell. On macOS, use Cmd+Shift+V. Press Enter to run it.

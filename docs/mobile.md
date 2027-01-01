@@ -10,13 +10,9 @@ runs on each device. For a cable connection, go to [USB with ADB](#usb-with-adb)
 
 ## First connection
 
-1. The [0.1.0 APK and Linux x86-64 host](https://github.com/rushikeshg25/cool-code/releases/tag/mobile-dev-v0.1.0)
-   include the original client and a compatible laptop host. The new USB
-   route and reconnect changes require Android app **0.1.1 or later**.
-   Use an updated signed APK or [build the app](#build-and-test).
-   Check downloaded files against `SHA256SUMS`. Install the APK, and extract the host
-   archive into its own directory. The v2.14.2 desktop and CLI predate mobile
-   sharing. On another laptop platform, build the host from this branch.
+1. Use the **Cool-Code Mobile Dev 0.1.1** APK and the **2.15.0-dev.1** CLI
+   or desktop from this branch. For a local build, see [Build and test](#build-and-test).
+   The older 0.1.0 preview lacks the new USB connection and retry behavior.
 2. Configure a provider locally in Cool-Code. In a trusted project, run **one**
    of the commands below from a terminal. Replace the example with a private
    address assigned to the laptop. Use the full path to the new binary if it
