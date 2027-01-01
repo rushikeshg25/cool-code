@@ -118,3 +118,47 @@ func TestConsoleSnapshotIsLocal(t *testing.T) {
 		t.Fatal("unexpected refresh")
 	}
 }
+
+func TestTerminalResizeKeepsTopLine(t *testing.T) {
+	for _, limit := range []int{2000, 50} {
+		v := cvt.NewEmulator(64, 28)
+		defer v.Close()
+		v.SetScrollbackSize(limit)
+		for i := 1; i <= 300; i++ {
+			fmt.Fprintf(v, "line %03d\r\n", i)
+		}
+		v.SetScrollOffset(27)
+		top := func() string { return terminalRows(v, -v.ScrollOffset(), 1-v.ScrollOffset()) }
+		original := top()
+		for _, grid := range [][2]int{{64, 17}, {64, 28}, {47, 17}, {70, 30}, {64, 28}} {
+			resizeTerminal(v, grid[0], grid[1])
+			if got := top(); got != original {
+				t.Fatalf("history %d, grid %v: viewport moved from %q to %q", limit, grid, original, got)
+			}
+		}
+		v.SetScrollOffset(0)
+		resizeTerminal(v, 40, 10)
+		if v.ScrollOffset() != 0 {
+			t.Fatal("resizing at bottom scrolled away from live output")
+		}
+	}
+}
+
+func TestTerminalResizeRewrapBelowReader(t *testing.T) {
+	v := cvt.NewEmulator(70, 6)
+	defer v.Close()
+	for i := 1; i <= 40; i++ {
+		fmt.Fprintf(v, "entry %02d about a long build step with a lot of text\r\n", i)
+	}
+	v.SetScrollOffset(18)
+	top := func() string { return terminalRows(v, -v.ScrollOffset(), 1-v.ScrollOffset()) }
+	original := top()
+	resizeTerminal(v, 30, 6)
+	if !strings.HasPrefix(original, top()) || !strings.HasPrefix(top(), "entry ") {
+		t.Fatalf("rewrap moved from %q to %q", original, top())
+	}
+	resizeTerminal(v, 70, 6)
+	if got := top(); got != original {
+		t.Fatalf("restoring width moved from %q to %q", original, got)
+	}
+}
