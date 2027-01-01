@@ -2,6 +2,7 @@ package dev.coolcode.mobile
 
 import android.widget.TextView
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -113,7 +114,7 @@ import org.json.JSONObject
 }
 
 @Composable private fun Review(s: Session, p: JSONObject) {
-    val activity = LocalContext.current as MainActivity
+    val activity = LocalActivity.current as? MainActivity
     val expected = s.state
     var reply by remember { mutableStateOf("") }
     val question = p.optString("Kind") == "question"
@@ -122,7 +123,7 @@ import org.json.JSONObject
         Heading(if (question) "Agent question" else "Review action")
         Mono(p.optString("Title"))
         if (p.optString("Detail").isNotBlank()) Mono(p.optString("Detail"))
-        if (p.optString("Kind") == "local") {
+        if (p.optString("Kind") == "local" || (!question && activity == null)) {
             Text("Review the complete request on your laptop.", color = Fault)
             return@Column
         }
@@ -135,7 +136,7 @@ import org.json.JSONObject
                 Text(if (question) "Dismiss" else "Deny", color = Fault)
             }
             if (question) Button({ s.act("answer", reply, expected) }, enabled = s.ready && reply.isNotBlank()) { Text("Reply") }
-            else Button({ activity.confirm(s) { s.act("approve", expected = expected) } }, enabled = s.ready) { Text("Approve once") }
+            else if (activity != null) Button({ activity.confirm(s) { s.act("approve", expected = expected) } }, enabled = s.ready) { Text("Approve once") }
         }
     }
 }

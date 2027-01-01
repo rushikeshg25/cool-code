@@ -8,8 +8,15 @@ import okhttp3.Response
 import okhttp3.WebSocket
 import okhttp3.WebSocketListener
 import org.json.JSONObject
+import java.security.cert.CertificateException
 import java.util.concurrent.Executors
-import javax.net.ssl.SSLException
+import javax.net.ssl.SSLPeerUnverifiedException
+
+// A dropped connection during the handshake can also throw an SSLException.
+// Only a rejected identity or credential makes this pairing unusable.
+internal fun Throwable.identityRejected() = generateSequence(this) { it.cause }.take(12).any {
+    it is CertificateException || it is SSLPeerUnverifiedException
+}
 
 internal val main = Handler(Looper.getMainLooper())
 internal val worker = Executors.newFixedThreadPool(4)
@@ -56,7 +63,10 @@ class CompanionApp : Application() {
             var stage = "Paste the whole invitation from the laptop."
             try {
                 val peer = Endpoint.parse(code)
-                stage = "Check the laptop address, network and invitation."
+                stage = if (peer.loopback) {
+                    val port = peer.address.substringAfterLast(':')
+                    "Check USB and run adb reverse --no-rebind localabstract:cool-code-$port tcp:$port on the laptop."
+                } else "Check the laptop address, network and invitation."
                 val result = peer.post(peer.client(), "pair")
                 stage = "Could not store the connection securely. Restart sharing and pair again."
                 val value = "cc1|${peer.address}|${peer.pin}|${result.getString("token")}"
@@ -64,10 +74,9 @@ class CompanionApp : Application() {
                 main.post { selected = add(Endpoint.parse(value)) }
             } catch (e: Exception) {
                 main.post {
-                    problem = when (e) {
-                        is AccessDenied -> "Invitation expired or already used. Restart sharing on the laptop."
-                        is java.net.SocketTimeoutException -> "Laptop timed out. Check Wi-Fi, VPN and app network access."
-                        is SSLException -> "Laptop identity could not be verified. Scan a fresh invitation."
+                    problem = when {
+                        e is AccessDenied -> "Invitation expired or already used. Restart sharing on the laptop."
+                        e.identityRejected() -> "Laptop identity could not be verified. Scan a fresh invitation."
                         else -> stage
                     }
                 }
@@ -100,6 +109,7 @@ class CompanionApp : Application() {
 class Session(private val app: CompanionApp, val endpoint: Endpoint) {
     private val client = endpoint.client()
     private var socket: WebSocket? = null
+    private var accessEnded = false
     private var attempt = 0
     private var generation = 0
     var state by mutableStateOf(JSONObject())
@@ -126,11 +136,20 @@ class Session(private val app: CompanionApp, val endpoint: Endpoint) {
         socket?.cancel()
         socket = null
         connected = false
-        phase = "Disconnected"
+        if (!accessEnded) phase = "Disconnected"
+    }
+
+    // A suspended route may leave a socket open with no live peer. Refresh
+    // the snapshot only. POSTs may have reached the host and must not replay.
+    fun refresh() {
+        if (accessEnded || !(app.watching || app.visible)) return
+        pause()
+        client.connectionPool.evictAll()
+        connect()
     }
 
     fun connect() {
-        if (socket != null) return
+        if (socket != null || accessEnded) return
         phase = if (attempt == 0) "Connecting" else "Reconnecting"
         val id = ++generation
         socket = client.newWebSocket(endpoint.request("live").build(), object : WebSocketListener() {
@@ -150,6 +169,7 @@ class Session(private val app: CompanionApp, val endpoint: Endpoint) {
                     }
                     state = data
                     connected = data.optString("Session").isNotEmpty()
+                    if (connected) phase = "Connected"
                     if (app.watching) LiveService.alert(app, this@Session, old, data)
                 }
             }
@@ -160,13 +180,14 @@ class Session(private val app: CompanionApp, val endpoint: Endpoint) {
             }
 
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) =
-                lost(t is SSLException || response?.code in listOf(401, 403))
+                lost(t.identityRejected() || response?.code == 401 || response?.code == 403)
 
             private fun lost(expired: Boolean) {
                 main.post {
                     if (id != generation) return@post
                     connected = false
                     socket = null
+                    accessEnded = expired
                     phase = if (expired) "Pair again" else "Reconnecting"
                     if (!expired) {
                         val delay = (1000L shl attempt.coerceAtMost(5))
@@ -200,7 +221,9 @@ class Session(private val app: CompanionApp, val endpoint: Endpoint) {
                     issue = when (it) {
                         is ActionError -> it.message.orEmpty()
                         is AccessDenied -> "Access ended. Pair with the laptop again."
-                        else -> "No confirmation from the laptop. Check the chat before retrying."
+                        else -> if (inspect) {
+                            "Could not load the result. Check the connection and try again."
+                        } else "No confirmation from the laptop. Check the chat before retrying."
                     }
                 }
             }

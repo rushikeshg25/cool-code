@@ -7,6 +7,7 @@ import android.app.Instrumentation
 import android.os.Bundle
 import android.os.SystemClock
 import java.io.File
+import org.json.JSONObject
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
@@ -15,9 +16,15 @@ import java.util.concurrent.TimeUnit
 class DeviceCheck : Instrumentation() {
     private var ui = false
     private var startScreen = false
+    private var background = false
+    private var externalDrop = false
+    private var testAddress: String? = null
     override fun onCreate(arguments: Bundle?) {
         ui = arguments?.getString("ui") == "true"
-        startScreen = ui || arguments?.getString("foreground") == "true"
+        background = arguments?.getString("background") == "true"
+        externalDrop = arguments?.getString("externalDrop") == "true"
+        testAddress = arguments?.getString("testAddress")
+        startScreen = ui || background || arguments?.getString("foreground") == "true"
         super.onCreate(arguments)
         start()
     }
@@ -74,17 +81,34 @@ class DeviceCheck : Instrumentation() {
             val code = input.readText().trim()
             check(input.delete())
             val ep = Endpoint.parse(code)
-            check(ep.address.startsWith("127.0.0.1:"))
+            check(testAddress?.let { ep.address == it } ?: ep.address.startsWith("127.0.0.1:"))
+            check(!background || !ui)
             if (startScreen) {
                 step = "open screen"
-                startActivitySync(Intent(targetContext, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-            }
-            if (startScreen) {
+                val intent = Intent(targetContext, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                val activity = if (background) {
+                    // A locked screen can defer the first draw indefinitely.
+                    // Observe launch without requiring a frame on the display.
+                    val monitor = addMonitor(MainActivity::class.java.name, null, false)
+                    targetContext.startActivity(intent)
+                    checkNotNull(waitForMonitorWithTimeout(monitor, 20000))
+                } else startActivitySync(intent)
                 step = "start background monitoring"
                 runOnMainSync { LiveService.watch(app, true) }
                 val deadline = SystemClock.elapsedRealtime() + 8000
                 while (!app.watching && SystemClock.elapsedRealtime() < deadline) Thread.sleep(100)
                 check(app.watching)
+                if (background) {
+                    step = "move activity to background"
+                    runOnMainSync { activity.moveTaskToBack(true) }
+                    val until = SystemClock.elapsedRealtime() + 5000
+                    var hidden = false
+                    while (!hidden && SystemClock.elapsedRealtime() < until) {
+                        runOnMainSync { hidden = app.watching && !app.visible }
+                        if (!hidden) Thread.sleep(100)
+                    }
+                    check(hidden)
+                }
             }
             step = "pin rejection"
             val split = code.split('|').toMutableList()
@@ -92,18 +116,27 @@ class DeviceCheck : Instrumentation() {
             val wrong = Endpoint.parse(split.joinToString("|"))
             val rejected = runCatching { wrong.post(wrong.client(), "pair") }.exceptionOrNull()
             if (rejected !is javax.net.ssl.SSLException) throw rejected ?: error("unexpected acceptance")
+            check(rejected.identityRejected())
+            check(!javax.net.ssl.SSLHandshakeException("Interrupted").identityRejected())
             step = "pair and receive first snapshot"
             if (ui) {
                 if (app.sessions.isNotEmpty()) tap("+  Pair another project")
                 enter(code)
                 findNode { it.text?.toString() == "Connect" && it.isEnabled }
                 tap("Connect")
-            } else runOnMainSync { app.visible = true; app.pair(code) }
+            } else runOnMainSync {
+                if (!startScreen) app.visible = true
+                app.pair(code)
+            }
             fun await(condition: () -> Boolean) {
                 val end = SystemClock.elapsedRealtime() + 30000
                 while (SystemClock.elapsedRealtime() < end) {
                     var ready = false
-                    runOnMainSync { ready = condition() }
+                    runOnMainSync {
+                        ready = condition()
+                        if (app.selected?.phase == "Pair again") report.putString("last_phase", "Pair again")
+                    }
+                    if (report.getString("last_phase") == "Pair again") error("pairing lost")
                     if (ready) return
                     Thread.sleep(70)
                 }
@@ -134,10 +167,14 @@ class DeviceCheck : Instrumentation() {
             await { session.busy || session.rows.any { it.optString("Role") == "assistant" } }
             report.putLong("first_update_ms", SystemClock.elapsedRealtime() - sent)
             step = "disconnect then recover"
-            runOnMainSync { session.pause() }
-            Thread.sleep(1800)
+            if (externalDrop) {
+                await { !session.connected }
+            } else {
+                runOnMainSync { session.pause() }
+                Thread.sleep(1800)
+            }
             val recon = SystemClock.elapsedRealtime()
-            runOnMainSync { session.connect() }
+            if (!externalDrop) runOnMainSync { session.connect() }
             await { session.connected && !session.busy && session.rows.any { it.optString("Role") == "assistant" && it.optString("Text").contains("Mobile test", true) } }
             report.putLong("recover_ms", SystemClock.elapsedRealtime() - recon)
             if (ui) {
@@ -155,6 +192,25 @@ class DeviceCheck : Instrumentation() {
                 findNode { it.text?.toString() == "Current chat" }
                 tap("Chat")
             }
+            step = "confirm single delivery"
+            runOnMainSync { check(session.rows.count { it.optString("Role") == "user" && it.optString("Text") == message } == 1) }
+            if (background) {
+                step = "confirm background monitoring"
+                runOnMainSync { check(app.watching && !app.visible) }
+                val manager = app.getSystemService(android.app.NotificationManager::class.java)
+                if (manager.areNotificationsEnabled()) {
+                    step = "completion notification"
+                    await { manager.activeNotifications.any { it.tag == ep.pin && it.id == 2 } }
+                    report.putString("notification", "posted")
+                }
+            }
+            step = "missed and duplicate updates"
+            fun frame(turn: String) = JSONObject().put("Session", "one").put("Turn", turn).put("Status", "Done")
+            val last = frame("end")
+            check(LiveService.alertText(frame("start"), last) == "An agent finished")
+            check(LiveService.alertText(last, last) == null)
+            check(LiveService.alertText(JSONObject(), last) == null)
+            check(LiveService.alertText(frame("other").put("Session", "two"), last) == null)
             step = "revoke"
             runOnMainSync { session.act("revoke") }
             await { session !in app.sessions }
