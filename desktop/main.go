@@ -936,6 +936,7 @@ func (s *screen) update(g layout.Context) C {
 		s.updateFind(g)
 	}
 	if s.pending == nil && s.menu == nil && (s.panel == "" || s.split) {
+		s.pageChat(g)
 		if _, _, _, ok := s.atFile(); ok && g.Focused(&s.editor) {
 			if e, ok := g.Event(key.Filter{Focus: &s.editor, Name: key.NameTab}); ok && e.(key.Event).State == key.Press {
 				s.chooseFile()

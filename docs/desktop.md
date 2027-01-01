@@ -227,7 +227,7 @@ Zoom is per window and works in menus, previews and the startup project picker. 
 | Apply or save a theme in the picker | Ctrl+S |
 | Switch between Dark and Light | **Settings → General → Use Light** or **Use Dark** |
 
-Find counts matching messages or lines. Load earlier messages to include them. With files, changes or a browser snapshot open, Find searches that panel. Beside other tools, it searches chat. Press **Ctrl+L** first if the terminal has focus. In short windows, Find temporarily hides the idle composer so you can read the results. **Esc** or **Ctrl+L** returns to your draft after a chat search.
+Find counts matching messages or lines. Inside a long reply, it jumps to the first matching paragraph, table row or line of code. You can keep scrolling with Find open. Load earlier messages to include them. With files, changes or a browser snapshot open, Find searches that panel. Beside other tools, it searches chat. Press **Ctrl+L** first if the terminal has focus. In short windows, Find temporarily hides the idle composer so you can read the results. **Esc** or **Ctrl+L** returns to your draft after a chat search.
 
 During a turn, you can still zoom, check activity, find text, steer the turn or queue a message. Thread switching and configuration shortcuts are disabled until the turn finishes. A pending approval takes priority. Ctrl+Enter cannot grant permission. Escape declines the request and Ctrl+. stops the turn.
 
@@ -269,7 +269,7 @@ Search, the filter icon and the pencil share one row at the top of the sidebar. 
 - The **Edit prompt** pencil opens a separate fork just before that prompt and puts the text in the composer. Revise it and press **Enter** to send. One-time images and slash commands cannot be replayed this way.
 - Click **Copy code** to copy only a code block. A check mark confirms the copy.
 - Consecutive tool calls share one line. The label shimmers while a tool runs, then shows a summary with any failures. Click the line to see individual calls. Click a finished call to read or copy its output. **Find** opens a matching result automatically. In **Activity**, each result opens independently of chat.
-- In long chats, the ticks on the left show your reading position in the accent color. Longer ticks mark prompts. Hover to preview a prompt, click to jump, or drag through a long reply. Scroll with the wheel or trackpad. To return to the newest reply, click **Jump to latest**, the down arrow beside Commands in the composer.
+- In long chats, the ticks on the left show your reading position in the accent color. Longer ticks mark prompts. Hover to preview a prompt, click to jump, or drag through a long reply. Scroll anywhere in the chat pane with the wheel or trackpad. With the empty composer focused, **Page Up** and **Page Down** scroll the conversation. Zooming or resizing keeps the current passage in view. To return to the newest reply, click **Jump to latest**, the down arrow beside Commands in the composer.
 - By default, closing the window discards unsent text, queued prompts and per-thread model choices. Enable **Settings → Chat → Recover drafts on this device** to save plain text, selections and follow-ups privately in ~/.coolcode/desktop-drafts.json, outside the transcript. Each project has a new-chat draft and one slot per saved chat. Recovered queues always wait for **Resume**. Attachments and approval decisions stay out of recovery. **Clear saved drafts** keeps the open copies in memory. Turning recovery off also clears saved copies.
 
 ## What persists

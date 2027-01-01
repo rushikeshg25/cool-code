@@ -40,7 +40,7 @@ func (s *screen) progressEnabled(g C) bool {
 
 func (s *screen) updateProgress(g C, count int) {
 	r := &s.progress
-	width, scale := g.Constraints.Max.X, g.Dp(100)
+	width, scale := min(g.Constraints.Max.X, g.Dp(chatWidth)), g.Dp(100)
 	if r.width != width || r.scale != scale || len(r.heights) > count {
 		*r = chatProgress{width: width, scale: scale}
 	}
@@ -172,7 +172,7 @@ func (s *screen) progressHint(i int) string {
 	return prefix
 }
 
-func (s *screen) drawProgress(g C, paneWidth, height int) {
+func (s *screen) drawProgress(g C, height int) {
 	s.progressTicks(g, height)
 	r := &s.progress
 	if len(r.ticks) == 0 {
@@ -180,7 +180,7 @@ func (s *screen) drawProgress(g C, paneWidth, height int) {
 	}
 	// Stay near the pane edge on wide screens and inside the existing
 	// message padding on narrow ones. Do not shift the reading column.
-	x := min(g.Dp(8), g.Dp(24)-(paneWidth-g.Constraints.Max.X)/2)
+	x := min(g.Dp(24), g.Dp(8)+(g.Constraints.Max.X-r.width)/2)
 	bounds := image.Rect(x-g.Dp(4), r.top-r.pitch/2, x+g.Dp(16), height-r.top+r.pitch/2)
 	if s.progressEnabled(g) {
 		area := clip.Rect(bounds).Push(g.Ops)
