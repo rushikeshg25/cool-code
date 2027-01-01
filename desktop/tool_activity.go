@@ -111,6 +111,16 @@ func (m *entry) declineLabel() string {
 	return ""
 }
 
+// File tool labels retain their target across live events and saved chats.
+// A completed operation should no longer read as if it is in progress.
+var fileOutcomes = map[string]struct{ success, failure string }{
+	"Reading file":     {"Read", "Couldn’t read"},
+	"Creating file":    {"Created", "Couldn’t create"},
+	"Editing file":     {"Edited", "Couldn’t edit"},
+	"Formatting file":  {"Formatted", "Couldn’t format"},
+	"Reading git diff": {"Read diff for", "Couldn’t read diff for"},
+}
+
 // The list shows the operation, never a preview of stdout or file contents.
 func (m *entry) toolCaption() string {
 	if m.child != nil {
@@ -120,10 +130,13 @@ func (m *entry) toolCaption() string {
 		return reason
 	}
 	label := m.toolLabel
-	if file, ok := strings.CutPrefix(label, "Reading file  "); ok && !m.running {
-		label = "Read " + file
-		if m.failed {
-			label = "Couldn’t read " + file
+	if action, file, ok := strings.Cut(label, "  "); ok && !m.running {
+		if outcome, known := fileOutcomes[action]; known {
+			verb := outcome.success
+			if m.failed {
+				verb = outcome.failure
+			}
+			label = verb + " " + file
 		}
 	}
 	if m.toolSlot == 0 && (m.toolName() == "shell_command" || m.toolName() == "run_tests") {
