@@ -2,6 +2,7 @@ package main
 
 import (
 	"image"
+	"io"
 	"runtime"
 	"strings"
 	"testing"
@@ -12,6 +13,7 @@ import (
 	"gioui.org/io/input"
 	"gioui.org/io/key"
 	"gioui.org/io/pointer"
+	"gioui.org/io/transfer"
 	"gioui.org/op"
 )
 
@@ -71,6 +73,23 @@ func TestNarrowDock(t *testing.T) {
 	}
 }
 
+func waitTerminalText(t *testing.T, session *terminalSession, want string) {
+	t.Helper()
+	until := time.Now().Add(4 * time.Second)
+	for {
+		session.mu.Lock()
+		body := terminalLines(session.vt)
+		session.mu.Unlock()
+		if strings.Contains(body, want) {
+			return
+		}
+		if time.Now().After(until) {
+			t.Fatalf("missing %q in %q", want, body)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
 func TestLocalShell(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("POSIX shell fixture")
@@ -84,29 +103,13 @@ func TestLocalShell(t *testing.T) {
 	}
 	defer session.close()
 	send := func(text string) { session.mu.Lock(); defer session.mu.Unlock(); session.vt.SendText(text + "\r") }
-	wait := func(want string) {
-		t.Helper()
-		until := time.Now().Add(4 * time.Second)
-		for {
-			session.mu.Lock()
-			body := terminalLines(session.vt)
-			session.mu.Unlock()
-			if strings.Contains(body, want) {
-				return
-			}
-			if time.Now().After(until) {
-				t.Fatalf("missing %q in %q", want, body)
-			}
-			time.Sleep(10 * time.Millisecond)
-		}
-	}
 	send("pwd; echo KEY=$COOLCODE_API_KEY:")
-	wait(root)
-	wait("KEY=:")
+	waitTerminalText(t, session, root)
+	waitTerminalText(t, session, "KEY=:")
 	send("cd ..; pwd; stty size")
-	wait("7 100")
+	waitTerminalText(t, session, "7 100")
 	send("seq 1 30; echo END-$((1+1))")
-	wait("END-2")
+	waitTerminalText(t, session, "END-2")
 	session.mu.Lock()
 	session.vt.SetScrollOffset(8)
 	view := terminalLines(session.vt)
@@ -167,6 +170,42 @@ func TestDockDrag(t *testing.T) {
 	drag(pointer.Release, 900, 0)
 	if d.dragging || d.left(1000, 340) != 660 {
 		t.Fatalf("expected minimum width on release: %+v", d)
+	}
+}
+
+func TestTerminalClipboard(t *testing.T) {
+	if runtime.GOOS != "windows" {
+		t.Setenv("SHELL", "/bin/sh")
+	}
+	var router input.Router
+	s, press := keyboardRouter(t, image.Pt(1200, 800), 1, &router)
+	s.connected, s.root = true, t.TempDir()
+	t.Cleanup(s.terminal.close)
+	s.editor.SetText("keep draft")
+	press("`", key.ModShortcut)
+	paste := func(text string) {
+		t.Helper()
+		press("V", key.ModShortcut|key.ModShift)
+		if !router.ClipboardRequested() {
+			t.Fatal("terminal did not request clipboard text")
+		}
+		router.WakeupTime() // Ignore any wakeup from the shortcut itself.
+		router.Queue(transfer.DataEvent{Type: "application/text", Open: func() io.ReadCloser {
+			return io.NopCloser(strings.NewReader(text))
+		}})
+		press(key.NameF10, 0)
+	}
+	paste("echo one\necho two")
+	if !strings.Contains(s.terminal.problem, "single line") {
+		t.Fatalf("missing multiline paste warning: %q", s.terminal.problem)
+	}
+	if _, ok := router.WakeupTime(); !ok {
+		t.Fatal("paste warning needs a frame without additional input")
+	}
+	paste("echo clipboard-test")
+	waitTerminalText(t, s.terminal.session, "clipboard-test")
+	if s.terminal.problem != "" || s.editor.Text() != "keep draft" {
+		t.Fatalf("valid paste failed or changed chat: %q %q", s.terminal.problem, s.editor.Text())
 	}
 }
 

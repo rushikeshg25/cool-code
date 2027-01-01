@@ -99,7 +99,7 @@ func (t *terminalPanel) input(g C, lineHeight int) {
 		ev, ok := g.Event(
 			key.FocusFilter{Target: t}, key.Filter{Focus: t, Name: key.NameTab, Optional: key.ModShift},
 			key.Filter{Focus: t, Optional: key.ModCtrl | key.ModShift | key.ModAlt | key.ModCommand},
-			transfer.TargetFilter{Target: t, Type: "text/plain"},
+			transfer.TargetFilter{Target: t, Type: "application/text"},
 			pointer.Filter{Target: t, Kinds: pointer.Press | pointer.Scroll, ScrollY: pointer.ScrollRange{Min: -8192, Max: 8192}},
 		)
 		if !ok {
@@ -132,6 +132,7 @@ func (t *terminalPanel) input(g C, lineHeight int) {
 			}
 			if err != nil || len(data) > 4096 || strings.IndexFunc(string(data), unicode.IsControl) >= 0 {
 				t.problem = "Paste a single line, up to 4 KiB, without control characters."
+				g.Execute(op.InvalidateCmd{}) // The footer was laid out before the grid handled the paste.
 				continue
 			}
 			t.problem = ""
