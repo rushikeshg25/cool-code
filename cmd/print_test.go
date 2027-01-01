@@ -74,3 +74,15 @@ func (w *writerRecorder) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 func (w *writerRecorder) String() string { return string(w.b) }
+
+func TestPrintRejectsRetiredModeCommandsBeforeProviderSetup(t *testing.T) {
+	t.Chdir(t.TempDir())
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("GOOGLE_GENERATIVE_AI_API_KEY", "")
+	t.Setenv("COOLCODE_API_KEY", "")
+	for _, input := range []string{"/plan inspect", "  /ASK", "/agent", "/impl", "/mode plan"} {
+		if err := runPrint(rootFlags{print: true}, []string{input}); err == nil || !strings.Contains(err.Error(), "removed") {
+			t.Errorf("%q was not rejected locally: %v", input, err)
+		}
+	}
+}

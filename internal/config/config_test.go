@@ -280,3 +280,16 @@ func TestContextWindowIsProjectLocal(t *testing.T) {
 		t.Errorf("zero window = %d, want 0", got)
 	}
 }
+
+func TestSetRejectsRemovedModeSettingsWithoutWriting(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	dir := t.TempDir()
+	for _, path := range []string{"mode", "readOnly", "features.mode", "features.readOnly"} {
+		if _, err := Set(dir, path, "plan"); err == nil {
+			t.Errorf("setting %s reported success", path)
+		}
+	}
+	if _, err := os.Stat(Path(dir)); !os.IsNotExist(err) {
+		t.Fatalf("invalid settings wrote a project config: %v", err)
+	}
+}

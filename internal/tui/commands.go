@@ -63,13 +63,25 @@ func commandName(token string) string {
 	return name
 }
 
+// IsRetiredModeCommand keeps an old slash command from becoming a model
+// prompt, even when pasted with arguments or piped into the CLI.
+func IsRetiredModeCommand(input string) bool {
+	input = strings.TrimSpace(input)
+	if !strings.HasPrefix(input, "/") {
+		return false
+	}
+	switch strings.ToLower(strings.Fields(input)[0]) {
+	case "/ask", "/plan", "/agent", "/impl", "/mode":
+		return true
+	}
+	return false
+}
+
 func localCommand(input string) string {
 	fields := strings.Fields(input)
 	if len(fields) > 0 && strings.HasPrefix(fields[0], "/") {
 		name := commandName(fields[0])
-		// Keep retired local commands out of queued model prompts.
-		switch name {
-		case "/ask", "/plan", "/agent", "/impl", "/mode":
+		if IsRetiredModeCommand(name) {
 			return name
 		}
 		for _, c := range commands {
@@ -92,6 +104,10 @@ func matchCommands(input string) []slashCommand {
 		return commands
 	}
 	first := token[0]
+	// Enter must not silently complete /mode to /model.
+	if IsRetiredModeCommand(first) {
+		return nil
+	}
 	if len(first) <= 1 {
 		return commands
 	}

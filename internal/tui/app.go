@@ -159,7 +159,7 @@ var connectOptions = []connectOption{
 
 func newModel(proc *agent.Processor, rootDir, version string, copyOut bool, sessionID string) *model {
 	ti := textarea.New()
-	ti.Placeholder = "Ask, plan, or build something…"
+	ti.Placeholder = "Describe a task or ask a question…"
 	ti.Prompt = "❯ "
 	ti.FocusedStyle.Prompt = promptGlyph
 	ti.ShowLineNumbers = false

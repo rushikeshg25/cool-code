@@ -224,7 +224,7 @@ func (m *model) renderTasks() string {
 	} else if done == len(m.tasks.Items) {
 		label = "Complete · /tasks for details"
 	}
-	line := taskStyle.Render(glyph+" Plan ") + count + taskStyle.Render("  ·  "+security.SanitizeLine(label))
+	line := taskStyle.Render(glyph+" Tasks ") + count + taskStyle.Render("  ·  "+security.SanitizeLine(label))
 	return ansi.Truncate(line, maxInt(1, m.width), "…")
 }
 

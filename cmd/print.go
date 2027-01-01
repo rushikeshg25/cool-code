@@ -12,6 +12,7 @@ import (
 	"github.com/rushikeshg25/cool-code/internal/agent"
 	"github.com/rushikeshg25/cool-code/internal/config"
 	"github.com/rushikeshg25/cool-code/internal/security"
+	"github.com/rushikeshg25/cool-code/internal/tui"
 	"github.com/rushikeshg25/cool-code/internal/types"
 )
 
@@ -28,6 +29,9 @@ func runPrint(flags rootFlags, args []string) error {
 	prompt, err := printPrompt(args)
 	if err != nil {
 		return err
+	}
+	if tui.IsRetiredModeCommand(prompt) {
+		return fmt.Errorf("mode commands were removed. Describe the task directly")
 	}
 	if strings.TrimSpace(prompt) == "" {
 		return fmt.Errorf("no prompt given: pass one as an argument or pipe it on stdin")

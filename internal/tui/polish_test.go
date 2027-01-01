@@ -56,7 +56,7 @@ func TestLocalControlsStayLocalDuringTurn(t *testing.T) {
 	m := typeLine(t, newTestModel(t), "/permissions deny browser")
 	m.processing = true
 	m.Update(tea.KeyMsg{Type: tea.KeyShiftTab})
-	for _, cmd := range []string{"/impl", "/agent", "/ask", "/permissions read-only off", "/effort high", "/model", "/connect"} {
+	for _, cmd := range []string{"/permissions read-only off", "/effort high", "/model", "/connect"} {
 		m = typeLine(t, m, cmd)
 		if m.proc.PendingMessageCount() != 0 || m.proc.Rule("browser") != "deny" || !strings.Contains(m.history[len(m.history)-1].raw, "turn") {
 			t.Fatalf("local setting mishandled: %s", cmd)

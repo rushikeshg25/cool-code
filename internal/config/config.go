@@ -3,6 +3,7 @@
 package config
 
 import (
+	"bytes"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -479,8 +480,12 @@ func SetByPath(c *Config, path string, value any) error {
 	if err != nil {
 		return err
 	}
+	// Reject unsupported settings before reporting a successful write.
+	// Loading existing files remains permissive for backwards compatibility.
 	var merged Config
-	if err := json.Unmarshal(data, &merged); err != nil {
+	decoder := json.NewDecoder(bytes.NewReader(data))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&merged); err != nil {
 		return err
 	}
 	*c = merged
