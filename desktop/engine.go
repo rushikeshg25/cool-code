@@ -209,6 +209,8 @@ func (w *workspace) save() error {
 }
 
 type info struct {
+	connection                config.LLM
+	multiRoot                 bool
 	monitor                   tools.JobMonitor
 	active                    thread
 	chats, archived           []thread
@@ -249,6 +251,8 @@ func (w *workspace) info() info {
 		cfg := p.LLMConfig()
 		s.active = w.decorate(c.thread)
 		s.status = p.GetStatus()
+		s.connection = cfg
+		s.multiRoot = len(p.ExtraDirs()) > 0
 		s.provider = llm.ResolveProvider(cfg)
 		s.model = cfg.Model
 		s.effort = cfg.ReasoningEffort
@@ -268,6 +272,7 @@ func (w *workspace) info() info {
 }
 
 type request struct {
+	phoneConfig                  *config.LLM
 	chooser                      *fileChooser
 	source                       *diffAnchor
 	match                        *projectMatch
@@ -559,6 +564,15 @@ func (w *workspace) run(ctx context.Context, r request, b *bridge) error {
 		return nil
 	case "connect":
 		return w.active.configure(r)
+	case "phone-model":
+		if r.phoneConfig == nil {
+			return errors.New("missing model configuration")
+		}
+		if err := p.ConfigureLLM(*r.phoneConfig); err != nil {
+			return err
+		}
+		w.rememberModel()
+		return nil
 	case "model", "effort", "fast":
 		if err := w.active.configure(r); err != nil {
 			return err

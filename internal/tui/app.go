@@ -4,6 +4,7 @@ package tui
 import (
 	"context"
 	"fmt"
+	"github.com/rushikeshg25/cool-code/internal/mobile"
 	"strings"
 	"time"
 
@@ -85,6 +86,8 @@ func (b *bridge) confirmEdit(message, preview string) bool {
 }
 
 type model struct {
+	phone             *mobile.Host
+	phoneID           string
 	selections        []tools.LineSelection
 	pendingAttachment *attachedTurn
 	proc              *agent.Processor

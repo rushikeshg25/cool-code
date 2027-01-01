@@ -30,6 +30,10 @@ func (m *model) dispatchCommand(raw string) (tea.Model, tea.Cmd) {
 		}
 	}
 
+	if m.phone != nil && (name == "/add-dir" || name == "/yolo") {
+		m.appendError("Stop mobile sharing before broadening access.")
+		return m, nil
+	}
 	switch name {
 	case "/exit":
 		return m.quit()

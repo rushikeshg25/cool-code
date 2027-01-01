@@ -21,6 +21,8 @@ import (
 var Version = "2.14.2-dev.1"
 
 type rootFlags struct {
+	mobile         string
+	headless       bool
 	compactTools   bool
 	yes            bool
 	noInit         bool
@@ -69,9 +71,20 @@ func Execute() {
 	root.Flags().BoolVar(&flags.printJSON, "json", false, "Like --print, but emit a JSON object")
 	root.Flags().BoolVarP(&flags.verbose, "verbose", "v", false, "With --print, report tool activity on stderr")
 
+	root.Flags().StringVar(&flags.mobile, "mobile", "", "Share this terminal with Android on a private IP:port")
 	root.SetVersionTemplate("cool-code v{{.Version}}\n")
 	root.AddCommand(configCmd(), scanCmd(), skillCmd(), taskCmd(), modelsCmd())
 
+	mobileFlags := rootFlags{headless: true}
+	serve := &cobra.Command{Use: "mobile", Short: "Serve this project to a paired Android device", Args: cobra.NoArgs, RunE: func(*cobra.Command, []string) error {
+		if mobileFlags.mobile == "" {
+			return fmt.Errorf("choose a private address with --listen")
+		}
+		return runInteractive(mobileFlags)
+	}}
+	serve.Flags().StringVar(&mobileFlags.mobile, "listen", "127.0.0.1:7443", "Private IP:port for Android pairing")
+	serve.Flags().StringVar(&mobileFlags.resumeID, "resume", "", "Start from a saved project chat")
+	root.AddCommand(serve)
 	if err := root.Execute(); err != nil {
 		fmt.Fprintln(os.Stderr, "Error:", err)
 		os.Exit(1)
@@ -164,7 +177,11 @@ func runInteractive(flags rootFlags) error {
 	if flags.compactTools {
 		proc.ToolMenu("compact")
 	}
+	if flags.mobile != "" && (proc.YOLO() || len(proc.ExtraDirs()) > 0) {
+		return fmt.Errorf("share a single workspace without YOLO or extra directories")
+	}
 	return tui.Run(tui.RunOptions{
+		Mobile: flags.mobile, Headless: flags.headless,
 		Processor: proc,
 		RootDir:   rootDir,
 		Version:   Version,

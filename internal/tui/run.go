@@ -1,6 +1,9 @@
 package tui
 
 import (
+	"errors"
+	"github.com/rushikeshg25/cool-code/internal/mobile"
+	"io"
 	"os"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -10,6 +13,8 @@ import (
 
 // RunOptions configure an interactive session.
 type RunOptions struct {
+	Mobile    string
+	Headless  bool
 	Processor *agent.Processor
 	RootDir   string
 	Version   string
@@ -33,7 +38,41 @@ func Run(opts RunOptions) error {
 	br := &bridge{}
 	m.bridge = br
 
-	prog := tea.NewProgram(m, tea.WithAltScreen(), tea.WithMouseCellMotion(), tea.WithOutput(keyboardOutput{os.Stdout}))
+	options := []tea.ProgramOption{tea.WithAltScreen(), tea.WithMouseCellMotion(), tea.WithOutput(keyboardOutput{os.Stdout})}
+	if opts.Headless {
+		options = []tea.ProgramOption{tea.WithInput(nil), tea.WithoutRenderer(), tea.WithOutput(io.Discard)}
+	}
+	prog := tea.NewProgram(m, options...)
+	if opts.Mobile != "" {
+		if len(opts.Processor.ExtraDirs()) != 0 {
+			return errors.New("mobile sharing requires a single project directory")
+		}
+		kind := "Terminal"
+		if opts.Headless {
+			kind = "Service"
+		}
+		h, code, err := mobile.Listen(opts.RootDir, opts.Mobile, kind)
+		if err != nil {
+			return err
+		}
+		defer h.Close()
+		m.phone = h
+		m.syncPhone()
+		mobile.PrintPairing(os.Stderr, code)
+		if !opts.Headless {
+			m.appendSystem("Mobile pairing · private · expires in 5 minutes\n" + code)
+		}
+		go func() {
+			for {
+				select {
+				case <-h.Done():
+					return
+				case r := <-h.Requests():
+					prog.Send(r)
+				}
+			}
+		}()
+	}
 	br.prog = prog
 	opts.Processor.SetConfirmHandlers(br.confirm, br.confirmEdit)
 	opts.Processor.SetTestConfirmHandler(br.confirmTest)
