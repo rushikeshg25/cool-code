@@ -50,11 +50,34 @@ func TestTypingUpdatesInput(t *testing.T) {
 }
 
 func TestRetiredCommandsStayLocal(t *testing.T) {
-	m := newTestModel(t)
-	for _, command := range []string{"/ask", "/model", "/agent", "/impl", "/mode"} {
-		m = typeLine(t, m, command)
-		if m.processing || !strings.Contains(m.history[len(m.history)-1].raw, "Unknown command") {
-			t.Fatal(command)
+	for _, command := range []string{"/mode", "/plan", "/ask", "/agent", "/impl", "/MODE plan", "/plan explain"} {
+		t.Run(command, func(t *testing.T) {
+			m := typeLine(t, newTestModel(t), "/permissions deny edit_file")
+			for _, busy := range []bool{false, true} {
+				m.processing = busy
+				before := len(m.history)
+				m = typeLine(t, m, command)
+				if m.picker != nil || m.processing != busy || m.proc.PendingMessageCount() != 0 || m.proc.Rule("edit_file") != "deny" {
+					t.Fatalf("%q affected the session (busy=%v, picker=%v)", command, busy, m.picker != nil)
+				}
+				if len(m.history) != before+1 || !strings.Contains(m.history[before].raw, "removed") {
+					t.Fatalf("%q should explain the removal immediately (busy=%v)", command, busy)
+				}
+			}
+			m.setInput(command)
+			m.sendQueuedNow()
+			if m.proc.PendingMessageCount() != 0 || len(m.sendNowMessages) != 0 || m.cancelling {
+				t.Fatal("send now forwarded a retired command or interrupted the turn")
+			}
+		})
+	}
+}
+
+func TestModelStillOpensFromComposer(t *testing.T) {
+	for _, text := range []string{"/model", "/mod"} {
+		m := typeLine(t, newTestModel(t), text)
+		if m.picker == nil || m.picker.kind != "model" {
+			t.Fatalf("%q should open the model picker", text)
 		}
 	}
 }

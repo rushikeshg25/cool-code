@@ -145,10 +145,13 @@ Use `/permissions reset TOOL` to restore the default for one tool.
 `/yolo on` skips default approvals for this run. Explicit ask and deny rules
 still apply. Use `/yolo off` to restore the original settings.
 
-**Upgrading from v2.11.0** · Version 2.12.0-dev.1 removes the mode picker,
-related slash commands, `--mode` and `--read-only`. Those flags now fail at
-startup. The JSON output no longer includes `mode` or `read_only`. Older restricted chats keep their
-restrictions as individual tool denials. Review them with `/permissions`.
+**Upgrading from v2.11 or earlier** · The CLI uses one chat for questions,
+planning and edits. It rejects `--mode`, `--read-only` and the retired
+`/ask`, `/plan`, `/agent`, `/impl` and `/mode` commands. This also applies to
+prompts passed through `--print` or `--json`. Use `/model` to select a model.
+The JSON output no longer includes `mode` or `read_only`.
+
+Older restricted chats keep their tool denials. Review them with `/permissions`.
 For enforced inspection, use a read-only subagent or `/review`.
 
 The agent can apply edits without asking by default. To request approval when

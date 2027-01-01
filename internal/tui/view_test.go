@@ -148,11 +148,11 @@ func TestActivityRendersAboveTaskAndStatus(t *testing.T) {
 
 	footer := ansi.Strip(m.footer())
 	activity := strings.Index(footer, "Thinking")
-	plan := strings.Index(footer, "Plan")
+	tasks := strings.Index(footer, "Tasks 0/1")
 	// "ctx" belongs to the status bar alone; the header shows identity.
 	status := strings.Index(footer, "ctx")
-	if activity < 0 || plan < 0 || status < 0 || !(activity < plan && plan < status) {
-		t.Fatalf("footer order should be activity, plan, status:\n%s", footer)
+	if activity < 0 || tasks < 0 || status < 0 || !(activity < tasks && tasks < status) {
+		t.Fatalf("footer order should be activity, tasks, status:\n%s", footer)
 	}
 }
 
@@ -184,7 +184,7 @@ func TestSidebarShowsIndividualTasks(t *testing.T) {
 		t.Errorf("sidebar has no title on the header row: %q", first)
 	}
 	// The stacked task summary must not also be drawn.
-	if strings.Contains(ansi.Strip(m.footer()), "Plan 1/3") {
+	if strings.Contains(ansi.Strip(m.footer()), "Tasks 1/3") {
 		t.Error("task summary duplicated in the footer while the sidebar is shown")
 	}
 }

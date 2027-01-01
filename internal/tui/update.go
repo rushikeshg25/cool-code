@@ -164,7 +164,7 @@ func (m *model) handleDone(msg doneMsg) (tea.Model, tea.Cmd) {
 	m.status = ""
 	m.turnStart = time.Time{}
 	m.tools = toolProgress{}
-	m.ti.Placeholder = "Ask, plan, or build something…"
+	m.ti.Placeholder = "Describe a task or ask a question…"
 	m.cancelTurn = nil
 	m.subagents = nil
 	m.streamIdx = -1
@@ -605,6 +605,10 @@ func (m *model) submit() (tea.Model, tea.Cmd) {
 	}
 	if strings.HasPrefix(value, "/") && localCommand(value) != "/image" {
 		m.proc.TraceInput("command", value)
+	}
+	if IsRetiredModeCommand(value) {
+		m.appendError("Mode commands were removed. Describe the task directly or check /permissions.")
+		return m, nil
 	}
 	m.inputHist = append(m.inputHist, value)
 	m.histIdx = len(m.inputHist)
