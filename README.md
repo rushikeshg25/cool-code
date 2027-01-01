@@ -14,6 +14,7 @@
 <p align="center">
   <a href="#quickstart"><strong>Quickstart</strong></a> ·
   <a href="#desktop">Desktop</a> ·
+  <a href="docs/mobile.md">Android</a> ·
   <a href="docs/benchmarks.md">Benchmarks</a> ·
   <a href="#working-with-the-agent">Working with the agent</a> ·
   <a href="#providers">Providers</a> ·
@@ -33,6 +34,8 @@ desktop share saved conversations. You can also [script a single turn](#scriptin
 ran the Go tests and displayed the Git diff.*
 
 ## Quickstart
+
+**Android** · [Pair your phone with a laptop session](docs/mobile.md) to follow live replies, review changes, answer approvals and control agents on the go.
 
 **Desktop** · [Install a package for Ubuntu, macOS or Windows](docs/desktop.md#install-the-desktop).
 Open a trusted folder and press **Ctrl+M** (**Cmd+M** on macOS) to [connect a model](docs/desktop.md#first-conversation).
