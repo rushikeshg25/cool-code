@@ -18,7 +18,7 @@ import (
 )
 
 // Version is the CLI version, overridable at build time via -ldflags.
-var Version = "2.14.0"
+var Version = "2.14.1"
 
 type rootFlags struct {
 	compactTools   bool

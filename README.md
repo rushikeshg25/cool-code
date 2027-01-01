@@ -340,6 +340,33 @@ See the [previous README](README-v1.md) for [earlier releases](README-v1.md#chan
 
 <!-- The release workflow extracts notes under a heading of the form ### X.Y.Z: Title. -->
 
+### 2.14.1: Smoother scrolling and more precise search in Desktop
+
+Cool-Code Desktop keeps your place in long conversations when you zoom, resize the window or open a side panel.
+
+- Find jumps to the matching paragraph, table row or line of code in a reply. You can scroll away with Find still open.
+- Scroll from either margin of the chat. With an empty composer focused, Page Up and Page Down move through the conversation. Jump to latest resumes following the reply.
+- The integrated terminal keeps the top line in view when possible as you zoom or drag the divider.
+- Approval prompts keep long commands readable at higher zoom levels. Chat shows declined actions and marks unanswered prompts when you reopen a conversation.
+- Completed file operations use the past tense. Markdown file links have simpler labels.
+- On Linux, the desktop now matches EGL to the active X11 or Wayland window before drawing the first frame. This fixes a startup crash when the two display settings disagree.
+
+**Desktop downloads**
+
+| System | Intel / AMD x64 | Arm64 |
+| --- | --- | --- |
+| Ubuntu 24.04 | [Debian package](https://github.com/rushikeshg25/cool-code/releases/download/v2.14.1/cool-code-desktop_ubuntu_amd64.deb) | [Debian package](https://github.com/rushikeshg25/cool-code/releases/download/v2.14.1/cool-code-desktop_ubuntu_arm64.deb) |
+| macOS | [Intel app](https://github.com/rushikeshg25/cool-code/releases/download/v2.14.1/cool-code-desktop_macos_amd64.zip) | [Apple silicon app](https://github.com/rushikeshg25/cool-code/releases/download/v2.14.1/cool-code-desktop_macos_arm64.zip) |
+| Windows | [Portable ZIP](https://github.com/rushikeshg25/cool-code/releases/download/v2.14.1/cool-code-desktop_windows_amd64.zip) | — |
+
+The macOS apps are ad-hoc signed and have no Apple notarization. The Windows executable has no Authenticode signature. Your OS may show a warning. See the [installation guide](https://github.com/rushikeshg25/cool-code/blob/v2.14.1/docs/desktop.md#install-the-desktop) for setup and the optional browser driver.
+
+**Terminal downloads**
+
+[Linux x64](https://github.com/rushikeshg25/cool-code/releases/download/v2.14.1/cool-code_linux_amd64.tar.gz) · [Linux Arm64](https://github.com/rushikeshg25/cool-code/releases/download/v2.14.1/cool-code_linux_arm64.tar.gz) · [macOS Intel](https://github.com/rushikeshg25/cool-code/releases/download/v2.14.1/cool-code_darwin_amd64.tar.gz) · [macOS Apple silicon](https://github.com/rushikeshg25/cool-code/releases/download/v2.14.1/cool-code_darwin_arm64.tar.gz) · [Windows x64](https://github.com/rushikeshg25/cool-code/releases/download/v2.14.1/cool-code_windows_amd64.tar.gz)
+
+Each download has a SHA-256 checksum, Sigstore bundle and SPDX software bill of materials.
+
 ### 2.14.0: Faster repository searches and smaller model requests
 
 Cool-Code now sends less repeated text when an agent explores a project. The agent still runs each read and keeps the original results in the conversation.
