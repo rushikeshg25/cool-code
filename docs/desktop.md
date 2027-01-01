@@ -139,7 +139,7 @@ Select the right pane icon in the header or **+** in an open pane. While the pic
 
 Press **Ctrl + backtick** or use `/terminal` to start an interactive shell in the project folder. Each folder has its own shell. It keeps running when you switch threads or projects. Return to the folder and reopen Terminal to use the same shell. On Unix the desktop starts zsh, bash or fish without your usual interactive configuration, or falls back to `/bin/sh`. On Windows it starts `cmd.exe /D`.
 
-- Scroll with the wheel, drag the scrollbar or use **Shift+Page Up** and **Shift+Page Down**. The shell keeps up to 2,000 lines of scrollback.
+- Scroll with the wheel, drag the scrollbar or use **Shift+Page Up** and **Shift+Page Down**. When you scroll back, the terminal tries to keep the same line at the top as you zoom or drag the divider. The shell keeps up to 2,000 lines of scrollback.
 - **Find & select** opens a local snapshot of the terminal and its scrollback. Type to find matching rows. Enter and Shift+Enter move between matches. Closing the snapshot returns to the shell.
 - **Copy view** copies the visible rows. **Ctrl+Shift+V** pastes a single line of up to 4 KiB without control characters. Press Enter to run it.
 - **Ctrl+C** interrupts the foreground command. **End shell** stops the shell. Choose **New shell** to start over. Closing the window ends all its project shells.

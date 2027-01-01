@@ -5,6 +5,7 @@ import (
 	"image/color"
 	"io"
 	"math"
+	"slices"
 	"strings"
 	"unicode"
 
@@ -249,9 +250,7 @@ func (s *screen) terminalGrid(g C) D {
 				t.problem = err.Error()
 			}
 		}
-		offset := vt.ScrollOffset()
-		vt.Resize(cols, rows)
-		vt.SetScrollOffset(offset)
+		resizeTerminal(vt, cols, rows)
 	}
 	if n := vt.ScrollbackLen(); n > 0 && !vt.IsAltScreen() {
 		total := float32(n + rows)
@@ -321,4 +320,44 @@ func (s *screen) drawTerminalLine(g C, vt *cvt.Emulator, row int, step float32, 
 			o.Pop()
 		}
 	}
+}
+
+// The emulator resets the scroll offset on resize. A saved offset counts from the
+// live grid, so adjust for rows that move across its top edge. When width
+// changes, soft wraps can also change the number of rows below the reader.
+func resizeTerminal(v *cvt.Emulator, cols, rows int) {
+	offset := v.ScrollOffset()
+	if offset == 0 {
+		v.Resize(cols, rows)
+		return
+	}
+	oldY := v.CursorPosition().Y
+	width := min(cols, v.Width())
+	var anchor uv.Line
+	if cols != v.Width() {
+		line := v.Scrollback().Line(v.ScrollbackLen() - offset)
+		// Resize can reuse the cells of the original line.
+		anchor = slices.Clone(line[:min(len(line), width)])
+	}
+	v.Resize(cols, rows)
+	n := v.ScrollbackLen()
+	offset = min(n, max(0, offset+oldY-v.CursorPosition().Y))
+	if len(anchor) > 0 {
+		// Prefer the closest match if the output contains repeated lines.
+		for delta := 0; delta <= max(offset, n-offset); delta++ {
+			for _, at := range []int{offset + delta, offset - delta} {
+				if at < 1 || at > n {
+					continue
+				}
+				line := v.Scrollback().Line(n - at)
+				if slices.EqualFunc(anchor, line[:min(len(line), width)], func(a, b uv.Cell) bool {
+					return a.Content == b.Content && a.Width == b.Width
+				}) {
+					v.SetScrollOffset(at)
+					return
+				}
+			}
+		}
+	}
+	v.SetScrollOffset(offset)
 }
