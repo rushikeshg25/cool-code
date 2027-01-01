@@ -370,6 +370,12 @@ See the [previous README](README-v1.md) for [earlier releases](README-v1.md#chan
 
 <!-- The release workflow extracts notes under a heading of the form ### X.Y.Z: Title. -->
 
+### 2.14.2-dev.1: Terminal paste and clearer test results
+
+- In the integrated terminal, Ctrl+Shift+V pastes a single line into the shell. On macOS, use Cmd+Shift+V. Press Enter to run it.
+- If the clipboard contains multiple lines, control characters or more than 4 KiB, the terminal now shows a warning immediately.
+- After a code change, the verification notice explains why a successful shell command can leave edits unverified. Ask the agent to use `run_tests` or configure a final check with `/checks verify`.
+
 ### 2.14.1-dev.1: Smoother scrolling and more precise search in Desktop
 
 Cool-Code Desktop keeps your place in long conversations when you zoom, resize the window or open a side panel.
