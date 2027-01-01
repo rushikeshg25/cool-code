@@ -64,7 +64,7 @@ func Execute() {
 	root.Flags().BoolVar(&flags.copy, "copy", false, "Copy final responses to the clipboard")
 	root.Flags().BoolVar(&flags.continueSess, "continue", false, "Resume the most recent session for this directory")
 	root.Flags().StringVar(&flags.resumeID, "resume", "", "Resume a session by full ID or unique 8-character ID from /sessions")
-	root.Flags().StringVar(&flags.effort, "effort", "", "Reasoning effort: minimal, low, medium, high, or xhigh")
+	root.Flags().StringVar(&flags.effort, "effort", "", "Reasoning effort (model-dependent): minimal, low, medium, high, xhigh, or max")
 	root.Flags().BoolVarP(&flags.print, "print", "p", false, "Run one turn without the TUI and print the result")
 	root.Flags().BoolVar(&flags.printJSON, "json", false, "Like --print, but emit a JSON object")
 	root.Flags().BoolVarP(&flags.verbose, "verbose", "v", false, "With --print, report tool activity on stderr")
@@ -93,8 +93,8 @@ func runInteractive(flags rootFlags) error {
 	cfg := config.Load(rootDir)
 	if flags.effort != "" {
 		flags.effort = strings.ToLower(flags.effort)
-		if !config.ValidReasoningEffort(flags.effort) {
-			return fmt.Errorf("invalid effort %q (use minimal, low, medium, high, or xhigh)", flags.effort)
+		if !llm.AllowsEffort(cfg.LLM, flags.effort) {
+			return fmt.Errorf("invalid effort %q (use %s)", flags.effort, strings.Join(llm.Efforts(llm.ResolveProvider(cfg.LLM), cfg.LLM.Model), ", "))
 		}
 		cfg.LLM.ReasoningEffort = flags.effort
 	}

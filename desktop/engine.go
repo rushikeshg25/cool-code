@@ -292,7 +292,7 @@ func supportsEffort(provider string) bool { return provider != "google" && provi
 func applyDefaultEffort(cfg *config.LLM, value string) {
 	if value == "default" {
 		cfg.ReasoningEffort = ""
-	} else if value != "" && config.ValidReasoningEffort(value) && supportsEffort(llm.ResolveProvider(*cfg)) {
+	} else if value != "" && llm.AllowsEffort(*cfg, value) && supportsEffort(llm.ResolveProvider(*cfg)) {
 		cfg.ReasoningEffort = value
 	}
 }
@@ -314,8 +314,8 @@ func (c *chat) configure(r request) error {
 		if r.value == "default" {
 			r.value = ""
 		}
-		if !config.ValidReasoningEffort(r.value) || r.value != "" && !supportsEffort(llm.ResolveProvider(cfg)) {
-			return errors.New("this provider cannot send that effort level")
+		if !llm.AllowsEffort(cfg, r.value) || r.value != "" && !supportsEffort(llm.ResolveProvider(cfg)) {
+			return errors.New("this model cannot use that effort level")
 		}
 		cfg.ReasoningEffort = r.value
 	case "model", "connect":

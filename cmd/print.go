@@ -11,6 +11,7 @@ import (
 
 	"github.com/rushikeshg25/cool-code/internal/agent"
 	"github.com/rushikeshg25/cool-code/internal/config"
+	"github.com/rushikeshg25/cool-code/internal/llm"
 	"github.com/rushikeshg25/cool-code/internal/security"
 	"github.com/rushikeshg25/cool-code/internal/types"
 )
@@ -40,8 +41,8 @@ func runPrint(flags rootFlags, args []string) error {
 	cfg := config.Load(rootDir)
 	if flags.effort != "" {
 		flags.effort = strings.ToLower(flags.effort)
-		if !config.ValidReasoningEffort(flags.effort) {
-			return fmt.Errorf("invalid effort %q (use minimal, low, medium, high, or xhigh)", flags.effort)
+		if !llm.AllowsEffort(cfg.LLM, flags.effort) {
+			return fmt.Errorf("invalid effort %q (use %s)", flags.effort, strings.Join(llm.Efforts(llm.ResolveProvider(cfg.LLM), cfg.LLM.Model), ", "))
 		}
 		cfg.LLM.ReasoningEffort = flags.effort
 	}

@@ -121,6 +121,7 @@ const updateTaskListTool = "update_task_list"
 // New constructs a Processor, returning an error (e.g. *llm.MissingKeyError)
 // when the provider can't be initialised.
 func New(rootDir string, cfg config.Config, opts Options) (*Processor, error) {
+	llm.ApplyCompatibleEffort(&cfg.LLM)
 	provider, err := llm.New(cfg.LLM)
 	if err != nil {
 		var mk *llm.MissingKeyError
@@ -792,6 +793,7 @@ func (p *Processor) contextWindow() int {
 // ConfigureLLM rebuilds the provider from new LLM settings (after /connect).
 // Only callable between turns: slash commands never run while processing.
 func (p *Processor) ConfigureLLM(llmCfg config.LLM) error {
+	llm.ApplyCompatibleEffort(&llmCfg)
 	provider, err := llm.New(llmCfg)
 	if err != nil {
 		return err

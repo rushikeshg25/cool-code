@@ -46,7 +46,7 @@ func TestModelPresentation(t *testing.T) {
 		}
 	}
 	for i, label := range []string{"Configured", "Provider Default", "Minimal", "Low", "Medium", "High", "Extra High"} {
-		if got := defaultLabel(effortLevels[i]); got != label {
+		if got := defaultLabel(modelEfforts("", "")[i]); got != label {
 			t.Errorf("reasoning label %q, want %q", got, label)
 		}
 	}
@@ -380,7 +380,7 @@ func TestModelPickerRevealsKeyboardSelectionAtMaximumZoom(t *testing.T) {
 	}
 	press("E", key.ModShortcut|key.ModShift)
 	check()
-	if p := s.modelMenu.list.Position; p.First != 0 || p.Offset != 0 || p.Count != len(effortLevels)-1 || p.OffsetLast < 0 {
+	if p := s.modelMenu.list.Position; p.First != 0 || p.Offset != 0 || p.Count != len(s.modelOptions()) || p.OffsetLast < 0 {
 		t.Fatalf("reasoning options should all fit at maximum zoom: %+v", p)
 	}
 	press(key.NameUpArrow, 0)

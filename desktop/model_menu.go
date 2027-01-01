@@ -22,7 +22,10 @@ import (
 
 // The empty preference follows the CLI/project. "default" explicitly leaves
 // reasoning to the provider, even if the project configured an effort.
-var effortLevels = []string{"", "default", "minimal", "low", "medium", "high", "xhigh"}
+
+func modelEfforts(provider, id string) []string {
+	return append([]string{"", "default"}, llm.Efforts(provider, id)...)
+}
 
 func defaultLabel(level string) string {
 	switch level {
@@ -96,7 +99,7 @@ func (s *screen) menuPage(reasoning bool) {
 			s.formAction = ""
 		}
 		s.pageError = ""
-		m.index = max(0, slices.Index(effortLevels, s.effort)-1)
+		m.index = max(0, slices.Index(s.modelOptions(), s.effort))
 		s.focus = nil
 	} else {
 		s.focus = &m.search
@@ -133,7 +136,7 @@ func (s *screen) selectChatOption(action, value string) {
 func (s *screen) modelOptions() []string {
 	m := s.modelMenu
 	if m.reasoning {
-		return effortLevels[1:]
+		return modelEfforts(m.provider, m.current)[1:]
 	}
 	query := strings.TrimSpace(m.search.Text())
 	q := strings.ToLower(query)

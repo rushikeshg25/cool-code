@@ -81,8 +81,11 @@ func (m *model) receiveCatalog(msg catalogMsg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-var effortLevels = []string{"", "minimal", "low", "medium", "high", "xhigh"}
-var effortDescriptions = []string{"Use the provider default", "Least reasoning", "Quick responses", "Balance speed and reasoning", "More reasoning for difficult tasks", "Most reasoning; can take longer"}
+var effortDescriptions = map[string]string{
+	"": "Use the provider default", "minimal": "Least reasoning", "low": "Quick responses",
+	"medium": "Balance speed and reasoning", "high": "More reasoning for difficult tasks",
+	"xhigh": "Extra reasoning for difficult tasks", "max": "Maximum reasoning",
+}
 
 func (m *model) supportsEffort() bool {
 	provider := llm.ResolveProvider(m.proc.LLMConfig())
@@ -93,11 +96,12 @@ func (m *model) openEffortPicker() (tea.Model, tea.Cmd) {
 	m.closePicker()
 	p := &selectionPicker{kind: "effort"}
 	m.picker = p
-	current := m.proc.LLMConfig().ReasoningEffort
-	levels := effortLevels
+	cfg := m.proc.LLMConfig()
+	current := cfg.ReasoningEffort
+	levels := append([]string{""}, llm.Efforts(llm.ResolveProvider(cfg), cfg.Model)...)
 	// These adapters currently do not send reasoning controls.
 	if !m.supportsEffort() {
-		levels = effortLevels[:1]
+		levels = levels[:1]
 	}
 	for i, level := range levels {
 		label := level
@@ -108,7 +112,7 @@ func (m *model) openEffortPicker() (tea.Model, tea.Cmd) {
 			label += " (current)"
 			p.selected = i
 		}
-		p.items = append(p.items, pickerItem{label: label, description: effortDescriptions[i], value: level})
+		p.items = append(p.items, pickerItem{label: label, description: effortDescriptions[level], value: level})
 	}
 	p.filter()
 	for i, item := range p.items {
@@ -122,10 +126,10 @@ func (m *model) setEffort(effort string) error {
 	if effort == "default" {
 		effort = ""
 	}
-	if !config.ValidReasoningEffort(effort) {
-		return fmt.Errorf("invalid effort: use default, minimal, low, medium, high, or xhigh")
-	}
 	cfg := m.proc.LLMConfig()
+	if !llm.AllowsEffort(cfg, effort) {
+		return fmt.Errorf("invalid effort: use default or %s", strings.Join(llm.Efforts(llm.ResolveProvider(cfg), cfg.Model), ", "))
+	}
 	cfg.ReasoningEffort = effort
 	if err := m.proc.ConfigureLLM(cfg); err != nil {
 		return fmt.Errorf("could not set effort: %w", err)
@@ -306,13 +310,7 @@ func (m *model) renderPicker() string {
 	return strings.Join(lines, "\n")
 }
 func effortMeter(effort string, frame int) string {
-	n := 0
-	for i, value := range effortLevels {
-		if value == effort {
-			n = i
-			break
-		}
-	}
+	n := map[string]int{"minimal": 1, "low": 2, "medium": 3, "high": 4, "xhigh": 5, "max": 5}[effort]
 	bars := strings.Repeat("▰", n) + strings.Repeat("▱", 5-n)
 	if effort == "xhigh" && frame%4 != 0 {
 		r := []rune(bars)

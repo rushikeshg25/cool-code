@@ -46,6 +46,7 @@ func ConfigForModel(current config.LLM, provider, id string) (config.LLM, error)
 	}
 	current.Provider = provider
 	current.Model = id
+	ApplyCompatibleEffort(&current)
 	return current, nil
 }
 

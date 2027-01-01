@@ -120,3 +120,19 @@ func TestProxyImageCapability(t *testing.T) {
 		}
 	}
 }
+
+func TestModelSwitchResetsIncompatibleEffort(t *testing.T) {
+	current := config.LLM{Provider: "cliproxy", Model: "gpt-6-astra", ReasoningEffort: "max"}
+	for _, tc := range []struct{ model, want string }{
+		{"gpt-6-sol", "max"}, {"codex-auto-review", ""}, {"private", ""},
+	} {
+		cfg, err := ConfigForModel(current, current.Provider, tc.model)
+		if err != nil || cfg.ReasoningEffort != tc.want {
+			t.Errorf("switch to %s: %q %v", tc.model, cfg.ReasoningEffort, err)
+		}
+	}
+	current.Provider = "openai"
+	if AllowsEffort(current, "max") || !AllowsEffort(current, "minimal") {
+		t.Fatal("proxy options leaked across providers")
+	}
+}

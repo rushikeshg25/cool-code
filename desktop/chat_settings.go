@@ -117,7 +117,7 @@ func (s *screen) chatRows() []W {
 		})),
 	}
 	if s.preferences.chooseDefault {
-		for _, level := range effortLevels {
+		for _, level := range modelEfforts(s.provider, s.model) {
 			controls = append(controls, s.option("default-"+level, defaultLabel(level), "", nil, opts.DefaultEffort == level, func() {
 				opts.DefaultEffort = level
 				s.setChat(opts)
