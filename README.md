@@ -14,6 +14,7 @@
 <p align="center">
   <a href="#quickstart"><strong>Quickstart</strong></a> ·
   <a href="#desktop">Desktop</a> ·
+  <a href="docs/mobile.md">Android</a> ·
   <a href="docs/benchmarks.md">Benchmarks</a> ·
   <a href="#working-with-the-agent">Working with the agent</a> ·
   <a href="#providers">Providers</a> ·
@@ -38,6 +39,8 @@ This is the **dev branch**. It includes [CLI proxy support](#cli-proxy) and
 [usage logs](#dev-token-metering). The
 [stable downloads](https://github.com/rushikeshg25/cool-code/releases/latest)
 use separate provider settings.
+
+**Android** · [Pair your phone with a laptop session](docs/mobile.md) to follow live replies, review changes, answer approvals and control agents on the go.
 
 **Desktop** · [Build the dev desktop](#desktop), open a trusted folder and
 press **Ctrl+M** (**Cmd+M** on macOS) to [choose a model](docs/desktop.md#first-conversation). For [CLI proxy](#cli-proxy), start

@@ -1,5 +1,9 @@
 # Benchmarks
 
+## Android companion
+
+[Mobile measurements and test coverage](benchmarks/mobile.md) cover update size, reconnection and the Android device checks.
+
 ## CLI speed and token use
 
 [Agent efficiency](benchmarks/agent-efficiency.md) measures repository mapping, repeated reads, search and streaming. Two live tasks used 27.7% and 17.8% fewer input tokens than the v2.13.0 development build. The report includes the [local samples](benchmarks/agent-efficiency.txt) and [all 13 live runs](benchmarks/agent-efficiency.jsonl), including retries.

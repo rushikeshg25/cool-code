@@ -93,5 +93,5 @@ jobs:
         working-directory: android
         run: |
           export JAVA_HOME="$JAVA_HOME_21_X64"
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37" "build-tools;37.0.0"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.0" "build-tools;37.0.0"
           ./gradlew --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest
