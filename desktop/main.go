@@ -207,6 +207,8 @@ func run(w *app.Window, root, resume string) error {
 		switch ev := w.Event().(type) {
 		case app.DestroyEvent:
 			return ev.Err
+		case app.ViewEvent:
+			matchEGLDisplay(ev)
 		case app.FrameEvent:
 			g := app.NewContext(&ops, ev)
 			for n := len(s.events); n > 0; n-- {
