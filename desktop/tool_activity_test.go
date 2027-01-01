@@ -89,6 +89,33 @@ func TestToolActivityFindAndPagination(t *testing.T) {
 	}
 }
 
+func TestDeclinesAreNotExecutionFailures(t *testing.T) {
+	for _, tc := range []struct{ tool, body, want string }{
+		{"shell_command", "User declined to run a potentially dangerous tool.", "Action declined"},
+		{"run_tests", "User declined to run tests.", "Tests declined"},
+		{"edit_file", "User declined to apply edits.", "Edit declined"},
+		{"shell_command", "User denied shell_command for this session.", "Tool blocked"},
+	} {
+		var s screen
+		b := &bridge{emit: s.receive}
+		b.ToolBlocked(tc.body)
+		saved := entry{role: toolPrefix + tc.tool, failed: true, body: toolBody(tc.tool, tc.body)}
+		for _, row := range []entry{s.messages[0], saved} {
+			if got := summarizeTools([]entry{row}); got.title != tc.want || row.toolCaption() != tc.want {
+				t.Fatalf("%s: %+v / %q", tc.tool, got, row.toolCaption())
+			}
+		}
+		saved.failed = false
+		if saved.declineLabel() != "" {
+			t.Fatal("successful output mistaken for an approval decision")
+		}
+		b.Tool("shell_command", "nonzero exit", true)
+		if got := summarizeTools(s.messages); got.failed != 2 || got.declined != 1 {
+			t.Fatalf("mixed outcomes: %+v", got)
+		}
+	}
+}
+
 func TestToolActivityFailuresAndBoundaries(t *testing.T) {
 	s, _ := keyboard(t)
 	b := &bridge{emit: s.receive}

@@ -389,7 +389,7 @@ func (p *Processor) processPrompt(ctx context.Context, query string, reporter Re
 				call.Arguments = prepared
 				resp.ToolCalls[i] = call
 				if declined, msg := p.gate(call); declined {
-					if report, ok := reporter.(blockedReporter); ok && p.Rule(call.Name) == "deny" {
+					if report, ok := reporter.(blockedReporter); ok && ctx.Err() == nil {
 						report.ToolBlocked(msg)
 					}
 					results[i] = &types.ToolResult{Failed: true, LLMResult: msg}

@@ -91,10 +91,33 @@ func toolAction(label string) string {
 
 func (m *entry) toolName() string { return strings.TrimPrefix(m.role, toolPrefix) }
 
+// Live declines arrive as Blocked. Saved results retain the original tool
+// name, so only recognize the specific gate responses on failed calls.
+func (m *entry) declineLabel() string {
+	if !m.failed {
+		return ""
+	}
+	switch m.body {
+	case "User declined to run a potentially dangerous tool.":
+		return "Action declined"
+	case "User declined to run tests.":
+		return "Tests declined"
+	case "User declined to apply edits.":
+		return "Edit declined"
+	}
+	if strings.HasPrefix(m.body, "User denied ") && strings.HasSuffix(m.body, " for this session.") {
+		return "Tool blocked"
+	}
+	return ""
+}
+
 // The list shows the operation, never a preview of stdout or file contents.
 func (m *entry) toolCaption() string {
 	if m.child != nil {
 		return m.child.name + " · " + short(m.child.task, 120)
+	}
+	if reason := m.declineLabel(); reason != "" {
+		return reason
 	}
 	label := m.toolLabel
 	if file, ok := strings.CutPrefix(label, "Reading file  "); ok && !m.running {
@@ -116,10 +139,11 @@ func (m *entry) toolCaption() string {
 }
 
 type toolSummary struct {
-	title   string
-	running bool
-	single  bool
-	failed  int
+	title    string
+	running  bool
+	single   bool
+	failed   int
+	declined int
 }
 
 func summarizeTools(rows []entry) toolSummary {
@@ -133,6 +157,9 @@ func summarizeTools(rows []entry) toolSummary {
 		total++
 		if m.failed {
 			sum.failed++
+			if m.declineLabel() != "" {
+				sum.declined++
+			}
 		}
 		if m.running {
 			active++
@@ -161,6 +188,10 @@ func summarizeTools(rows []entry) toolSummary {
 		return sum
 	}
 	if sum.single && sum.failed > 0 {
+		if sum.declined > 0 {
+			sum.title = rows[0].declineLabel()
+			return sum
+		}
 		switch rows[0].toolName() {
 		case "Blocked":
 			sum.title = "Tool blocked"

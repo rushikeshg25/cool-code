@@ -271,8 +271,11 @@ func TestAgentApprovalFlow(t *testing.T) {
 	defer cancel()
 	b.ctx = ctx
 	var view screen
-	var questions int
+	var questions, declines int
 	b.emit = func(e event) {
+		if e.kind == "tool" && e.name == "Blocked" && e.failed && strings.Contains(e.text, "declined") {
+			declines++
+		}
 		if e.kind != "prompt" {
 			return
 		}
@@ -300,6 +303,9 @@ func TestAgentApprovalFlow(t *testing.T) {
 		if err := w.run(ctx, r, b); err != nil {
 			t.Fatal(err)
 		}
+	}
+	if declines != 1 {
+		t.Fatalf("expected one visible decline, got %d", declines)
 	}
 	if questions != 3 || calls.Load() != 4 || w.active.proc.TestGrantCount() != 1 {
 		t.Fatalf("got %d prompts, %d calls and %d grants", questions, calls.Load(), w.active.proc.TestGrantCount())
