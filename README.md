@@ -370,6 +370,18 @@ See the [previous README](README-v1.md) for [earlier releases](README-v1.md#chan
 
 <!-- The release workflow extracts notes under a heading of the form ### X.Y.Z: Title. -->
 
+### 2.14.1-dev.1: Smoother scrolling and more precise search in Desktop
+
+Cool-Code Desktop keeps your place in long conversations when you zoom, resize the window or open a side panel.
+
+- Find jumps to the matching paragraph, table row or line of code in a reply. You can scroll away with Find still open.
+- Scroll from either margin of the chat. With an empty composer focused, Page Up and Page Down move through the conversation. Jump to latest resumes following the reply.
+- The integrated terminal keeps the top line in view when possible as you zoom or drag the divider.
+- Approval prompts keep long commands readable at higher zoom levels. Chat shows declined actions and marks unanswered prompts when you reopen a conversation.
+- Completed file operations use the past tense. Markdown file links have simpler labels.
+- On Linux, the desktop now matches EGL to the active X11 or Wayland window before drawing the first frame. This fixes a startup crash when the two display settings disagree.
+- The CLI proxy model picker offers the reasoning levels supported by each verified model. Astra, Sol, Terra and Luna support Max. Codex Auto Review stops at Extra High. Switching to an incompatible model resets the effort to the provider default.
+
 ### 2.14.0-dev.1: Faster repository searches and smaller model requests
 
 Cool-Code now sends less repeated text when an agent explores a project. The agent still runs each read and keeps the original results in the conversation.
