@@ -370,6 +370,21 @@ See the [previous README](README-v1.md) for [earlier releases](README-v1.md#chan
 
 <!-- The release workflow extracts notes under a heading of the form ### X.Y.Z: Title. -->
 
+### 2.14.0-dev.1: Faster repository searches and smaller model requests
+
+Cool-Code now sends less repeated text when an agent explores a project. The agent still runs each read and keeps the original results in the conversation.
+
+- Independent explorer reads run together, with up to four read slots shared across the session.
+- The repository map reuses path rankings within a turn and checks source contents before reusing declarations.
+- `grep` can return matching paths only. `read_file` accepts project-relative paths and treats two zero line bounds as a request for the first page.
+- Compact tool search accepts several keywords at once. New tools appear at the end of the list to keep existing entries in order.
+- Streamed replies avoid copying the full text for each fragment. In a local 32 KiB streaming test, total bytes allocated fell by 98.7%.
+- For direct Anthropic requests with tools, set `COOLCODE_ANTHROPIC_PROMPT_CACHE=1` to enable automatic prompt caching. It is off by default because cache writes cost extra.
+
+Two live tasks used 27.7% and 17.8% fewer input tokens than the previous development build. Each comparison used one run per build. Cache usage varied, so costs may differ. See the [benchmarks and retry results](https://github.com/rushikeshg25/cool-code/blob/dev/docs/benchmarks/agent-efficiency.md).
+
+This development build keeps CLI proxy support, usage logs and separate provider credentials.
+
 ### 2.13.0-dev.1: Compact tools and more reliable provider connections
 
 Use `--compact-tools` to start a terminal session or a scripted run with a smaller tool list. The agent can discover more tools as needed. The full list remains the default and permissions stay the same.
