@@ -95,7 +95,7 @@ func (h *Host) execute(ctx context.Context, a Action) (any, error) {
 				catalog = nil
 			}
 			h.mu.Lock()
-			if a.Session != h.state.Session || cfg.Model != h.cfg.Model || cfg.BaseURL != h.cfg.BaseURL {
+			if a.Session != h.state.Session || cfg.Model != h.cfg.Model || cfg.BaseURL != h.cfg.BaseURL || llm.ResolveProvider(cfg) != llm.ResolveProvider(h.cfg) {
 				h.mu.Unlock()
 				return nil, ErrStale
 			}

@@ -145,6 +145,9 @@ class Session(private val app: CompanionApp, val endpoint: Endpoint) {
                     if (reset || old.optLong("Cursor") != data.optLong("Cursor")) {
                         rows = ((if (reset) emptyList() else rows) + data.objects("Rows")).takeLast(80)
                     }
+                    if (!reset && data.optBoolean("AppendStream")) {
+                        data.put("Stream", old.optString("Stream") + data.optString("Stream"))
+                    }
                     state = data
                     connected = data.optString("Session").isNotEmpty()
                     if (app.watching) LiveService.alert(app, this@Session, old, data)

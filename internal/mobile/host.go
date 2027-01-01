@@ -178,8 +178,17 @@ func (h *Host) live(w http.ResponseWriter, r *http.Request) {
 	defer c.CloseNow()
 	ctx := c.CloseRead(h.ctx)
 	var cursor int64
+	var previous string
 	for {
 		state, changed := h.snapshot(cursor)
+		// Append only when the sanitized prefix is unchanged. Redaction, retries
+		// and reconnects may rewrite the stream and must replace it in full.
+		full := state.Stream
+		if !state.Reset && previous != "" && strings.HasPrefix(full, previous) {
+			state.AppendStream = true
+			state.Stream = full[len(previous):]
+		}
+		previous = full
 		send, cancel := context.WithTimeout(ctx, 6*time.Second)
 		err = wsjson.Write(send, c, state)
 		cancel()

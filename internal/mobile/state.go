@@ -20,7 +20,7 @@ type Prompt struct {
 type Child struct{ ID, Task, Status, Report string }
 type State struct {
 	Project, Kind, Session, Turn, Status, Model, Effort string
-	Busy, Fast, Reset                                   bool
+	Busy, Fast, Reset, AppendStream                     bool
 	Prompt                                              *Prompt
 	Rows                                                []Row
 	Children                                            []Child
@@ -137,7 +137,7 @@ func (h *Host) SetTasks(list *types.TaskList) {
 	var tasks []string
 	if list != nil {
 		for _, item := range list.Items[:min(40, len(list.Items))] {
-			tasks = append(tasks, clean(string(item.Status)+" · "+item.Title))
+			tasks = append(tasks, string(item.Status)+" · "+item.Title)
 		}
 	}
 	h.TaskLines(tasks)
@@ -173,8 +173,8 @@ func (h *Host) Ask(kind, title, detail string, options []string) {
 	for _, opt := range options {
 		p.Options = append(p.Options, clean(opt))
 	}
-	// An abbreviated approval cannot safely describe the complete operation.
-	if strings.HasSuffix(p.Title, "… truncated") || strings.HasSuffix(p.Detail, "… truncated") {
+	// Truncation or redaction may hide part of the requested operation.
+	if strings.HasSuffix(p.Title, "… truncated") || strings.HasSuffix(p.Detail, "… truncated") || kind == "approval" && (p.Title != title || p.Detail != detail) {
 		p.Kind = "local"
 	}
 	h.mu.Lock()
