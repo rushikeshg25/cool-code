@@ -65,7 +65,7 @@ func (p *Processor) checkedAnswer(ctx context.Context, v turnChecks, draft strin
 	if ctx.Err() != nil {
 		return "", ctx.Err()
 	}
-	note := "Unverified edits · no successful test command observed after the last edit."
+	note := "Unverified edits · no passing `run_tests` check since the last change. Shell commands don’t count."
 	if v.tested {
 		note = "Test command passed after the last edit. No independent check configured."
 	}

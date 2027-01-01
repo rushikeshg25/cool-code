@@ -196,3 +196,20 @@ func TestBrowserActionsDoNotClaimFileEdits(t *testing.T) {
 		t.Fatalf("browsing bypassed configured verification: %q", got)
 	}
 }
+
+func TestShellSuccessIsNotStructuredVerification(t *testing.T) {
+	p, _ := editingFixture(t)
+	var v turnChecks
+	v.record(llm.ToolCall{Name: "edit_file"}, types.ToolResult{}, true)
+	pass := types.ToolResult{LLMResult: `{"command":"go test ./...","exit_code":0,"success":true}`}
+	v.record(llm.ToolCall{Name: "shell_command"}, pass, false)
+	got, err := p.checkedAnswer(t.Context(), v, "Shell tests passed.", nil)
+	if err != nil || !strings.Contains(got, "Unverified edits") || !strings.Contains(got, "run_tests") || !strings.HasSuffix(got, "Shell tests passed.") {
+		t.Fatalf("missing explanation for shell-only tests: %q, %v", got, err)
+	}
+	v.record(llm.ToolCall{Name: "run_tests"}, pass, false)
+	got, err = p.checkedAnswer(t.Context(), v, "Done.", nil)
+	if err != nil || !strings.HasPrefix(got, "Test command passed") || strings.Contains(got, "Unverified") {
+		t.Fatalf("missing structured verification: %q, %v", got, err)
+	}
+}
