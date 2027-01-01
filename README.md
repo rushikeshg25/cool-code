@@ -347,6 +347,33 @@ See the [previous README](README-v1.md) for [earlier releases](README-v1.md#chan
 
 <!-- The release workflow extracts notes under a heading of the form ### X.Y.Z: Title. -->
 
+### 2.15.0: Control a laptop session from Android
+
+- Pair an Android 11 or newer phone with a running terminal or desktop session. You can also run `cool-code mobile` to share a project without opening a window.
+- Follow replies as they arrive, send prompts, inspect files and diffs, check subagents and answer approval requests. The laptop runs the tools and keeps your provider credentials.
+- Android 0.1.1 adds a more reliable USB connection and retries interrupted connections in the background. Keep the laptop awake. Phone power settings can delay alerts.
+- The CLI now catches retired mode commands before they reach the model.
+
+**Android companion**
+
+[Signed APK 0.1.1](https://github.com/rushikeshg25/cool-code/releases/download/v2.15.0/cool-code-0.1.1.apk) · [SHA-256](https://github.com/rushikeshg25/cool-code/releases/download/v2.15.0/cool-code-0.1.1.apk.sha256) · [Pair over Wi-Fi or USB](https://github.com/rushikeshg25/cool-code/blob/v2.15.0/docs/mobile.md)
+
+**Desktop downloads**
+
+| System | Intel / AMD x64 | Arm64 |
+| --- | --- | --- |
+| Ubuntu 24.04 | [Debian package](https://github.com/rushikeshg25/cool-code/releases/download/v2.15.0/cool-code-desktop_ubuntu_amd64.deb) | [Debian package](https://github.com/rushikeshg25/cool-code/releases/download/v2.15.0/cool-code-desktop_ubuntu_arm64.deb) |
+| macOS | [Intel app](https://github.com/rushikeshg25/cool-code/releases/download/v2.15.0/cool-code-desktop_macos_amd64.zip) | [Apple silicon app](https://github.com/rushikeshg25/cool-code/releases/download/v2.15.0/cool-code-desktop_macos_arm64.zip) |
+| Windows | [Portable ZIP](https://github.com/rushikeshg25/cool-code/releases/download/v2.15.0/cool-code-desktop_windows_amd64.zip) | — |
+
+The macOS apps are ad-hoc signed and have no Apple notarization. The Windows executable has no Authenticode signature. Your OS may show a warning. See the [installation guide](https://github.com/rushikeshg25/cool-code/blob/v2.15.0/docs/desktop.md#install-the-desktop) for setup and the optional browser driver.
+
+**Terminal downloads**
+
+[Linux x64](https://github.com/rushikeshg25/cool-code/releases/download/v2.15.0/cool-code_linux_amd64.tar.gz) · [Linux Arm64](https://github.com/rushikeshg25/cool-code/releases/download/v2.15.0/cool-code_linux_arm64.tar.gz) · [macOS Intel](https://github.com/rushikeshg25/cool-code/releases/download/v2.15.0/cool-code_darwin_amd64.tar.gz) · [macOS Apple silicon](https://github.com/rushikeshg25/cool-code/releases/download/v2.15.0/cool-code_darwin_arm64.tar.gz) · [Windows x64](https://github.com/rushikeshg25/cool-code/releases/download/v2.15.0/cool-code_windows_amd64.tar.gz)
+
+Each desktop and terminal download has a SHA-256 checksum, Sigstore bundle and SPDX software bill of materials.
+
 ### 2.14.2: Terminal paste and clearer test results
 
 - In the integrated terminal, Ctrl+Shift+V pastes a single line into the shell. On macOS, use Cmd+Shift+V. Press Enter to run it.
