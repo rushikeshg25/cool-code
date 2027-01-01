@@ -57,6 +57,9 @@ func (m *model) answerQuestion(answer string, err error) {
 	case m.question.request.reply <- questionReply{answer, err}:
 	default:
 	}
+	if m.phone != nil {
+		m.phone.Dismiss()
+	}
 	m.question = nil
 }
 func (m *model) handleQuestionKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {

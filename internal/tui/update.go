@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/rushikeshg25/cool-code/internal/mobile"
 	"strings"
 	"time"
 
@@ -11,6 +12,7 @@ import (
 	"github.com/charmbracelet/bubbles/spinner"
 	tea "github.com/charmbracelet/bubbletea"
 
+	"github.com/rushikeshg25/cool-code/internal/agent"
 	"github.com/rushikeshg25/cool-code/internal/app"
 	"github.com/rushikeshg25/cool-code/internal/config"
 	"github.com/rushikeshg25/cool-code/internal/creds"
@@ -19,6 +21,17 @@ import (
 )
 
 func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	if m.phone != nil {
+		if r, ok := msg.(*mobile.Request); ok {
+			defer m.syncPhone()
+			return m.fromPhone(r)
+		}
+		m.relay(msg)
+		switch msg.(type) {
+		case tea.KeyMsg, doneMsg, catalogMsg, compactDone:
+			defer m.syncPhone()
+		}
+	}
 	msg = enhancedKey(msg)
 	switch msg := msg.(type) {
 	case queueDeliveredMsg:
@@ -443,6 +456,10 @@ func (m *model) resumeSession(id string) (tea.Model, tea.Cmd) {
 		m.appendError(err.Error())
 		return m, nil
 	}
+	if m.phone != nil && len(data.ExtraDirs) > 0 {
+		m.appendError("Stop mobile sharing before opening a multi-directory chat.")
+		return m, nil
+	}
 	if data.ID == m.sessionID {
 		return m, nil
 	}
@@ -529,6 +546,9 @@ func (m *model) handleConnectKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 
 func (m *model) respondConfirm(v bool) {
 	if m.confirmResp != nil {
+		if m.phone != nil {
+			m.phone.Dismiss()
+		}
 		m.confirmResp <- v
 		m.confirmResp = nil
 	}
@@ -642,7 +662,11 @@ func (m *model) submit() (tea.Model, tea.Cmd) {
 
 func (m *model) runQuery(text string) (tea.Model, tea.Cmd) {
 	proc, br := m.proc, m.bridge
-	return m.runTurn(text, func(ctx context.Context) (string, error) { return proc.ProcessQuery(ctx, text, br) })
+	var rep agent.Reporter = br
+	if m.phone != nil {
+		rep = sharedReporter{br, m.phone}
+	}
+	return m.runTurn(text, func(ctx context.Context) (string, error) { return proc.ProcessQuery(ctx, text, rep) })
 }
 
 func (m *model) runTurn(text string, execute func(context.Context) (string, error)) (tea.Model, tea.Cmd) {
@@ -650,6 +674,10 @@ func (m *model) runTurn(text string, execute func(context.Context) (string, erro
 	m.processing = true
 	m.turnStart = time.Now()
 	m.ti.Placeholder = "Queue a follow-up…"
+	if m.phone != nil {
+		m.phone.Begin()
+		m.phone.Post("user", text)
+	}
 	m.appendUser(text)
 	m.status = "Thinking…"
 	ctx, cancel := context.WithCancel(context.Background())

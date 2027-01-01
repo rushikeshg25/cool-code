@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/rushikeshg25/cool-code/internal/mobile"
 	"os/exec"
 	"strings"
 	"sync"
@@ -30,6 +31,7 @@ type entry struct {
 	failed, unanswered               bool
 }
 type event struct {
+	phone            *mobile.Request
 	paths            []string
 	budget           *budgetView
 	selection        tools.LineSelection

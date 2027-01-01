@@ -5,6 +5,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"github.com/rushikeshg25/cool-code/internal/mobile"
 	"image"
 	"log"
 	"os"
@@ -27,7 +28,10 @@ const title = "Cool-Code Desktop"
 
 var version = "dev"
 
+var mobileAddress string
+
 func main() {
+	flag.StringVar(&mobileAddress, "mobile", "", "Share this project at a private IP:port until the window closes")
 	if len(os.Args) == 2 && os.Args[1] == "--voice-worker" {
 		_ = voice.Worker(os.Stdin, os.Stdout)
 		return
@@ -78,6 +82,8 @@ func projectRoot(path string) (string, error) {
 }
 
 type screen struct {
+	phone                      *mobile.Host
+	phoneNext                  string
 	chooser                    *fileChooser
 	jobView                    jobView
 	library                    projectLibrary
@@ -177,6 +183,17 @@ func run(w *app.Window, root, resume string) error {
 		}
 		root, s.root = selected, selected
 	}
+	if mobileAddress != "" {
+		h, code, err := mobile.Listen(root, mobileAddress, "Desktop")
+		if err != nil {
+			shutdown()
+			return err
+		}
+		defer h.Close()
+		s.phone = h
+		mobile.PrintPairing(os.Stderr, code)
+		go forwardPhone(h, s.events, w.Invalidate)
+	}
 	s.beginRecovery(true)
 	defer s.endRecovery()
 	s.loadKeys()
@@ -236,6 +253,14 @@ func (s *screen) start(r request) {
 	if s.busy() {
 		return
 	}
+	if s.phone != nil {
+		switch r.action {
+		case "project", "add-dir":
+			s.closePhone()
+		case "query":
+			s.phone.Begin()
+		}
+	}
 	s.budget = nil
 	if r.action == "open" && r.value == "" {
 		_, saved := s.drafts[""]
@@ -264,6 +289,10 @@ func (s *screen) start(r request) {
 func (s *screen) stop() {
 	if s.busy() {
 		s.stopping = true
+		s.phoneNext = ""
+		if s.phone != nil {
+			s.phone.Dismiss()
+		}
 		s.cancel()
 		s.pending = nil
 		s.status = "Stopping…"
@@ -378,6 +407,13 @@ func (s *screen) add(row entry) {
 	}
 }
 func (s *screen) receive(e event) {
+	if e.phone != nil {
+		e.phone.Finish(s.fromPhone(e.phone))
+		return
+	}
+	if s.phone != nil {
+		s.relayPhone(e)
+	}
 	switch e.kind {
 	case "budget":
 		if s.panel == "Activity" {
@@ -669,6 +705,12 @@ func (s *screen) receive(e event) {
 			s.prependPrompts(m.take())
 			s.current.mailbox = nil
 		}
+		if s.phoneNext != "" {
+			text := s.phoneNext
+			s.phoneNext = ""
+			s.start(request{action: "query", value: text})
+			return
+		}
 		if s.current.action == "query" && len(s.queue) > 0 {
 			if interrupted {
 				s.paused = true
@@ -749,6 +791,9 @@ func (s *screen) respond(d decision) {
 		return
 	}
 	s.pending = nil
+	if s.phone != nil {
+		s.phone.Dismiss()
+	}
 	s.focus = &s.editor
 	select {
 	case p.reply <- d:
