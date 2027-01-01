@@ -26,14 +26,43 @@ APKs also installed and launched separately. See the [device test procedure](../
 
 ## Physical device
 
-On Android 14 over USB, both signed builds installed and their on-device
-checksums matched. The locked phone rejected a bad pin, paired with the
-standalone service and listed a file in an instrumented run with monitoring
-enabled. Network requests timed out intermittently as the phone returned
-to sleep. The end-to-end chat check did not pass on that device. Unlocked
-interaction, biometric confirmation, camera scanning, speech recognition,
-background alert delivery and Wi-Fi to Tailscale handoff still need manual
-verification.
+The 0.1.0 client intermittently timed out listing files on the Realme RMX3392
+(Android 14) with TCP forwarding over USB. A separate echo probe on the
+locked phone timed out opening four of eight TCP connections. The Android
+abstract socket reached the same laptop listener on all eight attempts,
+then on 32 more connections. This isolates a problem on the phone's TCP
+route. It does not identify the operating system or driver responsible.
+
+The 0.1.1 client uses [named USB forwarding](../mobile.md#usb-with-adb).
+A second failure came from treating an interrupted TLS handshake as a
+permanently rejected identity. The [regression test](../../android/check_usb.py)
+drops the existing connection and interrupts the next handshake. Before
+the reconnect fix, this produced “Pair again”. Both final runs recovered
+automatically. Each local fixture received exactly one chat request.
+
+| Locked phone, activity in background | Pair through first snapshot | First run update | From disconnect to recovered reply |
+| --- | ---: | ---: | ---: |
+| Main, local fixture | 2,025 ms | 183 ms | 3,063 ms |
+| Dev, local fixture | 2,143 ms | 186 ms | 3,149 ms |
+
+Recovery here includes reconnect delays and the failed handshake. The earlier
+emulator table used a manual pause, so the recovery columns measure different
+intervals. These are individual instrumented runs on a charging device.
+
+- A separate dev desktop run over USB used a live provider. After an
+  intentional 1.8 second pause, the completed reply appeared in 985 ms.
+- Wi-Fi pairing, file access, chat, recovery and revocation passed on both
+  branches. One locked Wi-Fi run waited for a screen wake during test launch.
+  The final background test observes the activity launch without waiting for
+  a frame on the locked display.
+- Android 17 emulator monitoring posted a completion notification after
+  the interrupted handshake. Notification permission was off for the
+  Realme test packages, so this did not verify an alert on that phone.
+- Both installed signed 0.1.1 APKs matched their build checksums and the
+  previous signing certificates. Automated flows used debug APKs.
+- A locked screen while charging does not simulate prolonged Android Doze.
+  Camera scanning, biometric approvals, voice, extended idle and a Tailscale
+  handoff remain separate device checks.
 
 ## Laptop event cost
 

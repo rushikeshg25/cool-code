@@ -12,6 +12,7 @@
 </p>
 
 <p align="center">
+  <a href="docs/project-guide/README.md"><strong>How it works</strong></a> ·
   <a href="#quickstart"><strong>Quickstart</strong></a> ·
   <a href="#desktop">Desktop</a> ·
   <a href="docs/mobile.md">Android</a> ·
