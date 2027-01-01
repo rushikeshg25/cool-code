@@ -105,12 +105,16 @@ func TestPairStreamReconnectRevoke(t *testing.T) {
 	if s := read(c); s.Reset || s.Stream != "working" || len(s.Rows) != 0 {
 		t.Fatal("resent history")
 	}
+	h.Post("delta", " on it")
+	if s := read(c); !s.AppendStream || s.Stream != " on it" {
+		t.Fatal("resent partial reply")
+	}
 	c.CloseNow()
 	h.Ask("approval", "run tests", "go test ./...", nil)
 	c = dial()
 	defer c.CloseNow()
 	s := read(c)
-	if !s.Reset || s.Prompt == nil || !s.Busy {
+	if !s.Reset || s.Prompt == nil || !s.Busy || s.AppendStream || s.Stream != "working on it" {
 		t.Fatal("disconnect lost approval")
 	}
 	a := Action{Op: "approve", Session: s.Session, Turn: s.Turn, Prompt: s.Prompt.ID}
