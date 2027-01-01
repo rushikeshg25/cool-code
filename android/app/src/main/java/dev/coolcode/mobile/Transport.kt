@@ -44,6 +44,8 @@ class Endpoint private constructor(val address: String, val pin: String, private
         }
     }
 
+    val loopback get() = address.startsWith("127.0.0.1:")
+
     fun client(): OkHttpClient {
         val expected = Base64.getUrlDecoder().decode(pin)
         val trust = object : X509TrustManager {
@@ -60,6 +62,7 @@ class Endpoint private constructor(val address: String, val pin: String, private
         }
         val tls = SSLContext.getInstance("TLS").apply { init(null, arrayOf(trust), null) }
         return OkHttpClient.Builder().sslSocketFactory(tls.socketFactory, trust)
+            .apply { if (loopback) socketFactory(UsbSocketFactory) }
             .proxy(Proxy.NO_PROXY).followRedirects(false).followSslRedirects(false)
             .retryOnConnectionFailure(false).pingInterval(20, TimeUnit.SECONDS)
             .connectTimeout(6, TimeUnit.SECONDS).readTimeout(25, TimeUnit.SECONDS).build()
