@@ -1,61 +1,53 @@
-# Cool-Code Project Guide
+# How Cool-Code works
 
-> Generated: 2026-09-20 from commit `ed132aa` (103 tracked files before this guide).
+Cool-Code runs a coding agent on your laptop. You can type into the terminal,
+the desktop app or a paired Android phone. The laptop keeps the conversation,
+asks a model what to do next and runs the tools you allow.
 
-## What this is
+Imagine asking **“Why does this app reject a file that's exactly 10 MB?”**
+The model needs evidence. It might ask to search for the upload limit, read
+the matching function, change one comparison and run a test. Cool-Code
+supplies the code and test results for each step. This loop is what makes
+the conversation useful for work on a real folder.
 
-Cool-Code is a Go command-line coding agent for developers who want to ask questions, plan changes, or edit a local project through model-selected tools ([CLI entry](../../cmd/root.go#L39), [tool permissions](../../internal/agent/controls.go)). It runs either an interactive Bubble Tea terminal UI or a single non-interactive turn, sharing the same agent processor ([interactive](../../cmd/root.go#L109), [print](../../cmd/print.go#L58)). The processor repeatedly exchanges messages and structured tool calls with an Anthropic, OpenAI, or Google backend, executes permitted tools locally, and returns the answer ([loop](../../internal/agent/processor.go#L146), [provider selection](../../internal/llm/llm.go#L129)).
+## Start here
 
-## The five-file tour
+| Question | Read | What you can trace afterward |
+| --- | --- | --- |
+| What runs where? | [1. The moving parts](01-architecture.md) | Which device owns the code, the model connection and the conversation |
+| How does a prompt become a change? | [2. Follow a bug fix](02-flow.md) | How tool requests, approvals, edits and tests fit together |
+| Where should I look in the source? | [3. Code map](03-structure.md) | How to find the function responsible for a behavior |
+| How do I build and test it? | [4. Run it locally](04-tech-stack.md) | Which parts need Go, Android Studio, a model or a phone |
+| Why does it work this way? | [5. Design decisions](05-decisions.md) | Context limits, compaction, tool permissions, retries and stored data |
+| What happens when the phone sleeps? | [6. Android from pairing to reconnect](06-android.md) | How USB, Wi-Fi, live updates and background notifications work |
 
-Read these five source files in order; follow their calls into the other packages as needed.
+For everyday use, go straight to [terminal setup](../../README.md#quickstart),
+[desktop controls](../desktop.md), [phone setup](../mobile.md) or the
+[troubleshooting table](06-android.md#when-something-breaks).
 
-| # | File | Why this one | Then look at |
-| --- | --- | --- | --- |
-| 1 | [cmd/root.go](../../cmd/root.go#L39) | `main.go` immediately calls this CLI dispatcher; it assembles configuration, processor, session restoration, and UI. | [Startup](02-flow.md#startup) |
-| 2 | [internal/tui/update.go](../../internal/tui/update.go#L496) | Shows how an entered prompt becomes a cancellable processor turn and how completion returns to the UI. | [Flow](02-flow.md) |
-| 3 | [internal/agent/processor.go](../../internal/agent/processor.go#L146) | Owns the model/tool loop, execution policy, concurrency, and final answer. | [Boundaries](01-architecture.md#boundaries-and-contracts) |
-| 4 | [internal/tools/registry.go](../../internal/tools/registry.go#L15) | Shows the callable tool surface, dispatch, and approval reasons; follow individual tool definitions from here. | [Tool files](03-structure.md#internal-tools) |
-| 5 | [internal/session/session.go](../../internal/session/session.go#L16) | Defines what survives a restart and how session files are read and written. | [State and persistence](01-architecture.md#state-and-persistence) |
+This branch also supports the CLI proxy provider. The laptop connects to
+the proxy using the dev settings. Provider credentials stay on the laptop.
+See [CLI proxy setup](../../README.md#cli-proxy).
 
-## Run it
+## Six words you will see
 
-Use Go 1.27.3 or a compatible newer toolchain, as declared in [go.mod:3](../../go.mod#L3). From the repository root:
+- A **project** is the folder the laptop opened. This is the starting point for file tools.
+- A **session** is a conversation attached to a project. You can return to it later.
+- A **turn** starts with one request and includes the work needed to answer it.
+  It can involve several calls to a model.
+- A **provider** is the service that accepts model requests. The **model** is
+  the particular system you select through that service.
+- A **tool** is a function Cool-Code can run, such as reading a file or running a test.
+- The **harness** is the code around the model. It builds requests, checks
+  permissions, runs tools, remembers results and reports progress.
 
-```bash
-go mod download
-make build
-./cool-code
-# In the UI, use /connect to select a provider and enter its API key.
+## Try the smallest version first
 
-# After configuring a provider, ask for an explanation in a trusted project.
-./cool-code --print "Explain the agent loop"
+From a trusted folder with the CLI installed, run `cool-code-dev scan --refresh`.
+The scan identifies project information locally and can write a scan cache.
+It needs no provider. Next, start `cool-code-dev` and use `/context` to inspect
+the space available for the next model request.
 
-# Development checks:
-make test
-make vet
-```
-
-Build and check targets come from [Makefile:9](../../Makefile#L9); `--print` and `--json` are wired in [cmd/root.go:66](../../cmd/root.go#L66). The provider menu is defined in [internal/tui/app.go:140](../../internal/tui/app.go#L140). Interactive startup tolerates a missing key and offers `/connect`; print mode needs credentials immediately ([cmd/root.go:109](../../cmd/root.go#L109), [cmd/print.go:58](../../cmd/print.go#L58)).
-
-Alternatively, configure the matching provider environment variable: `GOOGLE_GENERATIVE_AI_API_KEY`, `OPENAI_API_KEY`, or `ANTHROPIC_API_KEY` ([provider map](../../internal/llm/llm.go#L89)). Select non-default models with `./cool-code config set llm.model MODEL_ID`; model/provider/endpoint settings are written to trusted global settings ([scope rules](../../internal/config/config.go#L202)). See [credential precedence](01-architecture.md#boundaries-and-contracts) before using a proxy.
-
-The core executable uses Go dependencies; individual tools additionally require programs such as Git, Bash, ripgrep, or a project-specific formatter/test runner. See the [tooling inventory](04-tech-stack.md). These commands are instructions for a maintainer, not a claim that a live provider session or the Go suite was run while preparing this guide.
-
-## Reading order for this guide
-
-1. [Architecture](01-architecture.md) — components, contracts, data, and runtime topology.
-2. [Flow](02-flow.md) — startup, turns, approvals, subagents, persistence, and other commands.
-3. [Structure](03-structure.md) — source files, exports, callers, and test coverage locations.
-4. [Tech stack](04-tech-stack.md) — versions, external dependencies, build, CI, and releases.
-5. [Decisions](05-decisions.md) — evidence-backed choices, tradeoffs, conventions, and gotchas.
-
-## Open questions
-
-- **Persistence failures:** should a failed session save be visible to the user? `persist` currently discards the error from `session.Save` ([app.go:429](../../internal/tui/app.go#L429)); the desired recovery behavior is not specified there.
-- **Queued follow-ups:** should a prompt queued during a final-answer-only response automatically start a new turn? The queue is consumed after tool batches, while the final-answer branch exits before that point ([processor.go:191](../../internal/agent/processor.go#L191), [processor.go:359](../../internal/agent/processor.go#L359)). The current behavior is documented in the flow; intended behavior needs a product decision.
-- **Concurrency budget:** what limit should apply to simultaneous read calls or explore agents? The parent starts a goroutine for each approved read/subagent call with no local worker-count limit; each child has a 15-iteration limit ([processor.go:251](../../internal/agent/processor.go#L251), [subagent.go:16](../../internal/agent/subagent.go#L16)). No throughput or cost target is specified by these implementations.
-- **Documentation contract:** should the README's older statements about final-only output, memory loading, and context budgeting be revised? The implementation keeps intermediate assistant prose, loads memory when constructing context, and subtracts the estimated system size when choosing history ([processor.go:202](../../internal/agent/processor.go#L202), [context.go:40](../../internal/agent/context.go#L40), [context.go:190](../../internal/agent/context.go#L190)). See [Gotchas](05-decisions.md#gotchas).
-- **Dependency and platform intent:** why is Lip Gloss pinned to its particular pseudo-version, and which external-command workflows are expected to work on Windows? The manifest supplies the pin but no rationale; the release matrix includes Windows while shell execution requires Bash ([go.mod:11](../../go.mod#L11), [release.yml:26](../../.github/workflows/release.yml#L26), [shell.go:30](../../internal/tools/shell.go#L30)).
-
-This guide describes checked-in source. It does not establish provider availability, deployed release health, or performance under load.
+When you send a prompt, the provider can receive code, instructions and tool
+results. Use the [tiny practice project](02-flow.md#make-a-practice-project)
+for your first agent run. Keep real credentials out of that folder.

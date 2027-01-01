@@ -1,83 +1,99 @@
-# Tech Stack
+# 4. Run it locally
 
-## Languages and runtimes
+[Guide](README.md) · Previous — [Code map](03-structure.md) · Next — [Design decisions](05-decisions.md)
 
-| Language or runtime | Version | Pinned at |
+Pick one component to start with. The CLI is the shortest route through
+the model and tool loop. Desktop and Android add their own interfaces.
+
+| Component | What builds it | What runs it |
 | --- | --- | --- |
-| Go | Module declares `1.27.3`; CI and releases select the toolchain from this declaration. | [`go.mod:3`](../../go.mod#L3), [CI:22](../../.github/workflows/ci.yml#L22), [release:34](../../.github/workflows/release.yml#L34) |
-| Bash | Host executable; no version pin. Used for approved command strings, including inferred test/lint commands. | [`shell.go:23`](../../internal/tools/shell.go#L23) |
+| CLI and agent | Go, with versions pinned in [go.mod](../../go.mod) | Laptop terminal. Cobra parses commands and Bubble Tea runs the interactive interface. |
+| Native desktop | A [second Go module](../../desktop/go.mod) with Gio and native graphics dependencies | A desktop session with a display. The module uses the local Go core. |
+| Mobile host | Part of the CLI and desktop binaries | A running laptop process with one shared project |
+| Android app | Kotlin, Jetpack Compose, Gradle and the Android SDK | Android 11 or newer. OkHttp provides HTTP and WebSocket connections. |
+| Tools | Built-in Go implementations plus selected project tools | The laptop environment. A Go test needs Go, a JavaScript test needs the project's runtime. |
 
-The application is one Go module with a local CLI entry point, rather than a Node application. Node and other language toolchains can still be runtime dependencies of tools operating on the user's project; see the external commands below. [Module](../../go.mod#L1) · [entry](../../main.go#L1) · [toolchain detection](../../internal/tools/lang_detect.go#L25).
+## Build the laptop components
 
-## Frameworks and major libraries
+Run these from the repository root. The Go toolchain can fetch dependencies
+the first time. The tests below exercise the code without requiring a
+paid model account.
 
-All direct dependencies are listed here. Provider HTTP and SSE handling use the Go standard library rather than a provider SDK. [HTTP implementation](../../internal/llm/http.go#L3).
+```sh
+go version
+go build -o cool-code-dev .
+./cool-code-dev --version
+go test ./internal/mobile ./internal/agent ./internal/tools
+```
 
-| Library | Version and manifest pin | Used for | Used in |
-| --- | --- | --- | --- |
-| Cobra | [`v1.10.2`](../../go.mod#L15) | CLI command tree and flags | [`cmd/root.go`](../../cmd/root.go#L12) |
-| Bubble Tea | [`v1.3.10`](../../go.mod#L9) | Terminal application event loop | [`internal/tui/run.go`](../../internal/tui/run.go#L4) |
-| Bubbles | [`v1.0.0`](../../go.mod#L8) | Spinner, textarea, text input, viewport | [`internal/tui/app.go`](../../internal/tui/app.go#L10) |
-| Lip Gloss | [`v1.1.1-0.20250404203927-76690c660834`](../../go.mod#L11) | Terminal styling and layout | [`internal/tui/styles.go`](../../internal/tui/styles.go#L4) |
-| Glamour | [`v1.0.0`](../../go.mod#L10) | Markdown rendering with width-specific cached renderers | [`internal/tui/markdown.go`](../../internal/tui/markdown.go#L14) |
-| Charm `x/ansi` | [`v0.11.9`](../../go.mod#L12) | Terminal text width and ANSI-aware handling | [`internal/tui/view.go`](../../internal/tui/view.go#L11), [`markdown.go`](../../internal/tui/markdown.go#L11) |
-| Doublestar v4 | [`v4.10.4`](../../go.mod#L7) | Recursive glob matching for search and read policy | [`internal/tools/glob_util.go`](../../internal/tools/glob_util.go#L9), [`safety.go`](../../internal/tools/safety.go#L10) |
-| Atotto clipboard | [`v0.1.4`](../../go.mod#L6) | Optional copying of completed answers | [`internal/tui/update.go`](../../internal/tui/update.go#L135) |
-| Google UUID | [`v1.6.0`](../../go.mod#L13) | Session IDs, skill staging names and scan-cache temporary names | [`internal/session/session.go`](../../internal/session/session.go#L33), [`internal/skills/installer.go`](../../internal/skills/installer.go#L14), [`cmd/scan.go`](../../cmd/scan.go#L9) |
-| Godotenv | [`v1.5.1`](../../go.mod#L14) | Parse a regular local `.env`; the caller selectively imports allowed key names | [`cmd/root.go`](../../cmd/root.go#L169) |
+To run only a connection test, use the following command. The Go test
+creates a temporary host and client on loopback, pairs, reads updates,
+checks a pending approval after reconnecting and revokes access.
 
-The Lip Gloss version is a pseudo-version pinned to a particular commit. The manifest does not explain why that commit was selected. Indirect rendering and terminal dependencies are recorded separately in [`go.mod:18`](../../go.mod#L18); they are not application-level service boundaries.
+```sh
+go test -count=1 -run '^TestPairStreamReconnectRevoke$' ./internal/mobile
+```
 
-## Data and infrastructure
+For the desktop, install the [platform dependencies](../desktop.md#build-on-linux)
+first. Run the desktop tests separately because Go treats a nested module as
+its own build. Open a trusted project in place of `.` when you start the GUI.
 
-| Service or storage | Role | Configured or implemented at |
+```sh
+(cd desktop && go test ./... && go build -o ../cool-code-desktop-dev .)
+./cool-code-desktop-dev .
+```
+
+## Build the phone app
+
+Use JDK 21, Android SDK platform 37.0, build tools 37.0.0 and the repository's
+Gradle wrapper. [The Android build file](../../android/app/build.gradle.kts)
+pins the plugins and libraries. A debug build gets its own package name so
+you can keep an installed release alongside it.
+
+```sh
+(cd android && ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest)
+```
+
+The first task builds the app. The second builds a separate test package
+that drives it. Neither task proves the phone can reach your laptop.
+Follow [the device checks](../mobile.md#build-and-test) for that.
+
+## Choose the right check
+
+| Change | First check | Next check |
 | --- | --- | --- |
-| Anthropic Messages API | Model completions and streaming | [Default `/v1/messages` endpoint](../../internal/llm/http.go#L30), [adapter](../../internal/llm/anthropic.go#L1) |
-| OpenAI Chat Completions API | Model completions and streaming, including compatible proxies | [Default `/v1/chat/completions` endpoint](../../internal/llm/http.go#L31), [adapter](../../internal/llm/openai.go#L1) |
-| Google Generative Language API | Gemini completions and streaming | [Default `/v1beta/models/` endpoint](../../internal/llm/http.go#L32), [adapter](../../internal/llm/google.go#L1) |
-| Optional custom provider endpoint | Trusted config or process environment selects the endpoint; explicit proxy credential required | [`llm.go:167`](../../internal/llm/llm.go#L167), [`llm.go:211`](../../internal/llm/llm.go#L211) |
-| DuckDuckGo HTML search | Web search result titles, URLs and snippets parsed from HTML; not a versioned search SDK | [`web_tools.go:109`](../../internal/tools/web_tools.go#L109), [endpoint](../../internal/tools/web_tools.go#L151) |
-| Local JSON files | Settings at `~/.coolcode/settings.json`, credentials at `~/.coolcode/credentials.json`, session snapshots at `~/.coolcode/sessions/<uuid>.json` | [`config.go:80`](../../internal/config/config.go#L80), [`creds.go:20`](../../internal/creds/creds.go#L20), [`session.go:28`](../../internal/session/session.go#L28) |
-| Project JSON files | Safe project preferences in `.coolcode.json`; optional scan cache in `.coolcode.scan.json` | [`config.go:75`](../../internal/config/config.go#L75), [`scan.go:80`](../../cmd/scan.go#L80) |
-| Local Markdown | `COOLCODE.md` project memory and project/global skill directories | [`memory.go:13`](../../internal/memory/memory.go#L13), [`installer.go:90`](../../internal/skills/installer.go#L90) |
+| Prompt or permission handling | `go test ./internal/agent ./internal/tools` | Trace an allowed action and a rejected one in a disposable project |
+| Model adapter | `go test ./internal/llm ./cmd` | Check one authorized connection with the configured provider |
+| Terminal behavior | `go test ./internal/tui` | Start the interactive CLI and try the exact key sequence |
+| Desktop interaction | `(cd desktop && go test ./...)` | Exercise the control in a real window |
+| Pairing or reconnect | `go test -race ./internal/mobile` | Interrupt a device connection during a turn and check for a single reply |
 
-These are local-file stores and outbound services. Session persistence uses JSON marshaling and filesystem calls, not a database driver. Releases distribute binaries; their workflow does not provision an application server. [Persistence](../../internal/session/session.go#L45) · [release packaging](../../.github/workflows/release.yml#L36).
+A **fixture** is a local program that returns a predictable model response.
+It makes timing and failure cases repeatable. A **live test** contacts the
+configured provider and can spend credits. [Benchmarks](../benchmarks.md)
+and [device checks](../benchmarks/mobile.md) describe which kind each run used.
 
-## Tooling
+## When a build succeeds but the app behaves differently
 
-| Tool | Role | Configured at |
-| --- | --- | --- |
-| Make / Go build | `make build` and `make install` add `-trimpath`, strip debug symbols, and inject `cmd.Version` from Git | [`Makefile:1`](../../Makefile#L1) |
-| Go test, vet and gofmt | Local `make test`, `make vet`, `make fmt`; CI checks formatting and runs tests with the race detector | [`Makefile:15`](../../Makefile#L15), [CI:25](../../.github/workflows/ci.yml#L25) |
-| Gosec | Static security analysis; CI installs `v2.30.0`, then runs the documented exclusion list | [CI:36](../../.github/workflows/ci.yml#L36), [`Makefile:21`](../../Makefile#L21) |
-| Govulncheck | Dependency/reachable vulnerability scan, CI installs `v1.9.0` | [CI:39](../../.github/workflows/ci.yml#L39) |
-| GitHub Actions CI | Ubuntu job on pushes/PRs to `main` or `master`; read-only content permission; build and version smoke check | [CI:3](../../.github/workflows/ci.yml#L3) |
-| GitHub Actions release | `v*` tag builds Linux amd64/arm64, macOS amd64/arm64 and Windows amd64 archives | [release:3](../../.github/workflows/release.yml#L3) |
-| Anchore SBOM action | SPDX JSON per binary; action pinned to SHA, annotated `v0.24.0` | [release:52](../../.github/workflows/release.yml#L52) |
-| Cosign installer / Cosign | Installer action pinned to SHA, annotated `v4.1.2`; signs each archive with a Sigstore bundle. The workflow does not explicitly pin the installed Cosign binary version. | [release:61](../../.github/workflows/release.yml#L61) |
-| GitHub release action / `gh` | Upload draft artifacts, then publish after all matrix builds finish; `gh` version is supplied by the runner | [release:67](../../.github/workflows/release.yml#L67), [publish:77](../../.github/workflows/release.yml#L77) |
-| Dependabot | Weekly Go module and GitHub Actions updates; at most five open PRs per ecosystem | [`.github/dependabot.yml:1`](../../.github/dependabot.yml#L1) |
+A file you built in this folder can differ from the one your shell starts.
+Compare `command -v cool-code-dev` with `./cool-code-dev --version` and check which
+desktop executable you launched. For Android, compare the application ID and
+version on the phone with the build file. A passing emulator test tells you
+about that virtual device. Test sleep and USB on the phone you intend to use.
 
-Checkout and setup-go actions are pinned to commit SHAs, annotated as `v7.0.1` and `v7.0.0`. Local `make sec` assumes `gosec` already exists; only CI installs its version. [CI action pins](../../.github/workflows/ci.yml#L17) · [`Makefile:28`](../../Makefile#L28).
+## From a source change to an installed app
 
-### External commands used by agent tools
+A Git commit records a source snapshot. Pushing it updates the remote branch.
+[Continuous integration](../../.github/workflows/ci.yml) defines automated
+checks for the project, including compilation of the Android debug app and
+its test package. Building a test package does not run the tests on a phone.
 
-These binaries are resolved on the host; their versions are not pinned by this repository.
+A signed APK is the installable Android file. For an in-place update, check
+the application ID, version code and signing certificate. An update preserves
+app data. Uninstalling can remove saved pairings. A hash match checks whether
+the file on the phone is the same file you built. Run the [USB check](../mobile.md#reproduce-a-broken-usb-connection)
+to exercise the connection itself.
 
-| Command | When needed | Source |
-| --- | --- | --- |
-| `git` | Git status/diff/commit tools and remote skill installation | [`git_tools.go`](../../internal/tools/git_tools.go#L1), [`installer.go:120`](../../internal/skills/installer.go#L120) |
-| `rg` | Symbol search | [`search_tools.go`](../../internal/tools/search_tools.go#L1) |
-| `bash` | Approved shell strings and test/lint execution | [`shell.go:23`](../../internal/tools/shell.go#L23) |
-| `go`, `gofmt` | Detected Go project tests, linting and formatting | [`lang_detect.go:60`](../../internal/tools/lang_detect.go#L60) |
-| `cargo`, `rustfmt` | Detected Rust project tests, linting and formatting | [`lang_detect.go:60`](../../internal/tools/lang_detect.go#L60) |
-| `pytest`, `ruff` | Detected Python project tests, linting and formatting | [`lang_detect.go:60`](../../internal/tools/lang_detect.go#L60) |
-| `npm`, `npx prettier` | Node package scripts and fallback file formatter | [`lang_detect.go:42`](../../internal/tools/lang_detect.go#L42), [`lang_detect.go:98`](../../internal/tools/lang_detect.go#L98) |
-
-## Notes
-
-- The default model is `gemini-2.5-flash`, but model choice is configuration, not a dependency version pin. [Default config](../../internal/config/config.go#L55).
-- The release job packages `.tar.gz`, checksums, an SBOM and a signature bundle for each target, including Windows. Cross-compilation is not evidence that all external-command workflows work on every target. [Release commands](../../.github/workflows/release.yml#L40) · [Bash dependency](../../internal/tools/shell.go#L30).
-- The publishing job requires a nonempty README changelog section headed `### <version>:` matching the tag without `v`; a new release needs that section. [Release notes extraction](../../.github/workflows/release.yml#L88).
-
-Next: [Decisions](05-decisions.md) · [Source map](03-structure.md).
+Publishing a [release](../../.github/workflows/release.yml) and installing
+a local build are separate steps. Check the listed assets for the platform
+and component you need. A CLI version and an Android version can differ.
