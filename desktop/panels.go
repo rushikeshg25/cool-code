@@ -9,25 +9,58 @@ import (
 	"gioui.org/layout"
 	"gioui.org/unit"
 	"gioui.org/widget/material"
+	"github.com/rushikeshg25/cool-code/internal/security"
 	"golang.org/x/exp/shiny/materialdesign/icons"
 )
 
-func (s *screen) promptView(g C) D {
-	p := s.pending
-	heading := "Approval required"
-	if p.question {
-		heading = "The agent has a question"
+// Keep the escaped command and directory from the gate intact. Only fold
+// metadata we can identify exactly. Other tools and questions pass through.
+func (p *prompt) presentation(root string) (heading, project, text string) {
+	heading, project, text = "Approval required", strconv.Quote(security.Redact(root)), p.title
+	commandText := func(body string) string {
+		command, rest, _ := strings.Cut(body, "\n")
+		dir, notes, _ := strings.Cut(rest, "\n")
+		if dir != "Directory: "+project {
+			return body
+		}
+		if notes == "" {
+			return command
+		}
+		return command + "\n" + notes
 	}
-	compact := g.Constraints.Max.X < g.Dp(540) || g.Constraints.Max.Y < g.Dp(340)
-	text := p.title
-	if compact {
-		text = s.root + "\n" + text
+	const testPrefix = "project code execution (run_tests): "
+	const shellPrefix = "shell command: "
+	scope := "\nOne action · shell_command · " + project
+	switch {
+	case p.question:
+		heading = "Question"
+	case p.test && strings.HasPrefix(text, testPrefix):
+		heading, text = "Run tests?", commandText(strings.TrimPrefix(text, testPrefix))
+	case strings.HasPrefix(text, shellPrefix) && strings.HasSuffix(text, scope):
+		heading = "Run shell command?"
+		text = commandText(strings.TrimSuffix(strings.TrimPrefix(text, shellPrefix), scope))
+	case text == "Apply this edit once? "+project:
+		heading, text = "Apply this edit once?", ""
 	}
 	if p.detail != "" {
-		text += "\n\n" + p.detail
+		if text != "" {
+			text += "\n\n"
+		}
+		text += p.detail
 	}
+	return
+}
+
+func (s *screen) promptView(g C) D {
+	p := s.pending
+	heading, project, text := p.presentation(s.root)
+	compact := g.Constraints.Max.X < g.Dp(540) || g.Constraints.Max.Y < g.Dp(340)
 	lines := strings.Split(text, "\n")
-	list := s.list(&s.panelList, len(lines)+len(p.choices), func(g C, i int) D {
+	list := s.list(&s.panelList, 1+len(lines)+len(p.choices), func(g C, i int) D {
+		if i == 0 {
+			return pad(5, 4, s.caption("Project · "+project, s.muted))(g)
+		}
+		i--
 		if i < len(lines) {
 			return s.codeLine(lines[i])(g)
 		}
@@ -63,12 +96,22 @@ func (s *screen) promptView(g C) D {
 		}
 		buttons = append(buttons, rigid(s.primary("allow"+id, "Allow once", icons.ActionDone, func() { s.respond(decision{allow: true}) })))
 	}
+	// Short prompts hug their content. Long diffs scroll between the title
+	// and fixed action row, even when the window is narrow or zoomed.
+	var margin, spacing, inset unit.Dp = 22, 14, 12
+	var size unit.Sp = 20
 	if compact {
-		return pad(12, 6, col(rigid(s.label(heading, 16, s.fg, true)), gap(5),
-			flex(surface(s.card, s.border, 8, pad(8, 5, list))), gap(4), rigid(answer), rigid(row(buttons...))))(g)
+		margin, spacing, inset, size = 10, 6, 5, 16
 	}
-	return pad(22, 18, col(rigid(s.label(heading, 21, s.fg, true)), gap(7), rigid(s.body(s.root, s.muted, false)), gap(14),
-		flex(surface(s.card, s.border, 10, pad(14, 12, list))), rigid(answer), gap(14), rigid(row(buttons...))))(g)
+	content := surface(s.card, s.border, 10, pad(inset, inset, list))
+	return center(width(760, pad(margin, spacing, col(
+		rigid(s.label(heading, size, s.fg, true)), gap(spacing),
+		flex(func(g C) D {
+			g.Constraints.Min.Y = 0
+			return content(g)
+		}),
+		rigid(answer), gap(spacing), rigid(row(buttons...)),
+	))))(g)
 }
 
 func (s *screen) panelView(g C) D {

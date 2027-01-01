@@ -40,6 +40,10 @@ The desktop reads the CLI’s `~/.coolcode/settings-dev.json`, `~/.coolcode/cred
 
 This build also exposes **CLI proxy** in Settings. Start your proxy, choose that provider and use a model it serves. The [dev connection instructions](../README.md#cli-proxy) cover credentials and endpoint overrides. The desktop shares the dev CLI’s settings and credentials.
 
+For shell commands, check the project path and the quoted command before choosing **Allow once**. A different working directory appears separately. Scroll inside a long approval to see all the details. The action buttons stay in place. **Deny** leaves a visible decline in the activity list without running the command.
+
+If a saved conversation ends with an unanswered prompt, the desktop marks it when you reopen the chat. Use the pencil beside a text prompt to edit it in a new thread. Reopening the original chat never sends the message again.
+
 ### Model and reasoning
 
 - Press **Ctrl+M** or use `/model` between turns. The current model starts at the top. An exact model ID takes priority when you search. Press **Enter** to choose the highlighted result. Refresh fetches the selected provider’s list again. If discovery fails, enter the full ID and choose **Use ID**.

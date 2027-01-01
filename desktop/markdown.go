@@ -142,8 +142,16 @@ func (r *replyMarkdown) inline(parent ast.Node, src []byte, base styledtext.Span
 			}
 			span.Color = r.accentText
 			spans = append(spans, r.inline(node, src, span)...)
-			if dest != "" && dest != string(node.Text(src)) {
+			label := string(node.Text(src))
+			if dest != "" && dest != label {
 				span.Content = " (" + dest + ")"
+				// Show [file.go](file.go#L4) as file.go:4. Keep the full
+				// destination for aliases, external links and images.
+				if _, link := node.(*ast.Link); link && label != "" && !strings.Contains(dest, "://") {
+					if suffix, ok := strings.CutPrefix(dest, label); ok && lineRef.FindString(suffix) == suffix {
+						span.Content = strings.Replace(suffix, "#L", ":", 1)
+					}
+				}
 			}
 		case *ast.AutoLink:
 			span.Content = string(n.Label(src))
