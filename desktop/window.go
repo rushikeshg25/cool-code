@@ -191,7 +191,6 @@ func (s *screen) conversation(g C) D {
 	if len(s.messages) == 0 && !s.more {
 		return s.welcome(g)
 	}
-	paneWidth := g.Constraints.Max.X
 	count := len(s.messages)
 	if s.more {
 		count++
@@ -204,6 +203,11 @@ func (s *screen) conversation(g C) D {
 			i--
 		}
 		if s.find.chat && s.find.selected(i) {
+			if s.messages[i].role == "Cool-Code" {
+				d := s.message(g, i)
+				s.highlightReply(g, s.messages[i].rendered)
+				return d
+			}
 			return wide(surface(s.tint, s.border, 6, func(g C) D { return s.message(g, i) }))(g)
 		}
 		return s.message(g, i)
@@ -218,13 +222,19 @@ func (s *screen) conversation(g C) D {
 			s.follow = false
 		}
 		s.historyViewport = viewport
+		anchor := s.readingAnchor(g)
 		s.updateProgress(g, count)
+		// Keep text at a readable width, but let the list receive wheel
+		// and trackpad events anywhere in the conversation pane.
 		d := s.history.Layout(g, count, func(g C, i int) D {
-			row := historyRow(g, i)
+			row := layout.N.Layout(g, width(chatWidth, func(g C) D { return historyRow(g, i) }))
 			s.progress.heights[i] = row.Size.Y
+			if i == s.history.Position.First {
+				s.positionChatRow(g, i, anchor)
+			}
 			return row
 		})
-		s.drawProgress(g, paneWidth, d.Size.Y)
+		s.drawProgress(g, d.Size.Y)
 		if wasReading != s.history.Position.BeforeEnd {
 			// The composer (including Jump to latest) is laid out first.
 			g.Execute(op.InvalidateCmd{})
@@ -234,14 +244,14 @@ func (s *screen) conversation(g C) D {
 	// A short pane can otherwise show just one line of the matching reply.
 	// Keep Stop, recording controls and the anchored model menu reachable.
 	if s.find.chat && s.find.open && g.Constraints.Max.Y < g.Dp(220) && !s.busy() && s.speech.task == nil && s.modelMenu == nil {
-		return layout.N.Layout(g, width(796, scrollable))
+		return wide(scrollable)(g)
 	}
 	inset := pad(22, 12, s.composer)
 	if g.Constraints.Max.Y < g.Dp(320) {
 		inset = pad(12, 4, s.composer)
 	}
-	chat := width(796, col(flex(scrollable), rigid(inset)))
-	return layout.N.Layout(g, chat)
+	composer := func(g C) D { return layout.N.Layout(g, width(chatWidth, inset)) }
+	return wide(col(flex(scrollable), rigid(composer)))(g)
 }
 
 func (s *screen) composer(g C) D {

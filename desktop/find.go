@@ -14,6 +14,7 @@ type findState struct {
 	input   widget.Editor
 	open    bool
 	chat    bool
+	seek    bool
 	query   string
 	scanned int
 	matches []int
@@ -64,7 +65,7 @@ func (s *screen) updateFind(g C) {
 	query := strings.ToLower(strings.TrimSpace(f.input.Text()))
 	changed := query != f.query
 	if changed {
-		f.query, f.index, f.scanned = query, 0, 0
+		f.query, f.index, f.scanned, f.seek = query, 0, 0, false
 		f.matches = f.matches[:0]
 	}
 	if query == "" {
@@ -134,6 +135,7 @@ func (s *screen) moveFind(step int) {
 	if s.more {
 		i++
 	}
+	f.seek = true
 	s.history.ScrollTo(i)
 }
 

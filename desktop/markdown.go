@@ -25,6 +25,8 @@ type replyMarkdown struct {
 	accentText ink
 	blocks     []replyBlock
 	refs       []fileRef
+	match      replyMatch
+	width      int
 }
 
 type replyBlock struct {
@@ -34,6 +36,9 @@ type replyBlock struct {
 	spans          []styledtext.SpanStyle
 	cells          [][]styledtext.SpanStyle
 	language, code string
+
+	// Last measured bounds within the reply.
+	top, height, width, textInset int
 }
 
 // Parse only visible replies, once per changed source. A later line can close
@@ -206,10 +211,11 @@ func (s *screen) richLine(spans []styledtext.SpanStyle) W {
 
 func (s *screen) markdown(key string, r *replyMarkdown) W {
 	var rows []layout.FlexChild
-	fence := 0
+	fence, y := 0, 0
 	for i, block := range r.blocks {
+		var space unit.Dp
 		if i > 0 && block.kind != table.KindTableRow {
-			space := unit.Dp(10)
+			space = 10
 			if block.indent > 0 && r.blocks[i-1].indent > 0 {
 				space = 4
 			}
@@ -221,7 +227,12 @@ func (s *screen) markdown(key string, r *replyMarkdown) W {
 			fence++
 			copyCode := s.copyAction("copy-code-"+key+"-"+strconv.Itoa(fence), "Copy code", block.code)
 			head := row(flex(s.label(block.language, 12, s.muted, false)), rigid(copyCode))
-			content = wide(surface(s.rail, s.border, 9, pad(12, 8, col(rigid(head), gap(4), rigid(s.body(block.code, s.fg, true)), gap(5)))))
+			header := func(g C) D {
+				d := head(g)
+				r.blocks[i].textInset = g.Dp(8) + d.Size.Y + g.Dp(4)
+				return d
+			}
+			content = wide(surface(s.rail, s.border, 9, pad(12, 8, col(rigid(header), gap(4), rigid(s.body(block.code, s.fg, true)), gap(5)))))
 		case ast.KindThematicBreak:
 			content = s.lineRule
 		case table.KindTableHeader, table.KindTableRow:
@@ -258,7 +269,19 @@ func (s *screen) markdown(key string, r *replyMarkdown) W {
 			inset := layout.Inset{Left: unit.Dp(22 * min(4, block.indent))}
 			content = func(g C) D { return inset.Layout(g, child) }
 		}
-		rows = append(rows, rigid(content))
+		rows = append(rows, rigid(func(g C) D {
+			d := content(g)
+			y += g.Dp(space)
+			b := &r.blocks[i]
+			b.top, b.height, b.width = y, d.Size.Y, g.Constraints.Max.X-g.Dp(unit.Dp(22*min(4, b.indent)))
+			y += d.Size.Y
+			return d
+		}))
 	}
-	return col(rows...)
+	layoutRows := col(rows...)
+	return func(g C) D {
+		y = 0
+		r.width = g.Constraints.Max.X
+		return layoutRows(g)
+	}
 }
